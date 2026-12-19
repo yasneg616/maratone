@@ -1,0 +1,290 @@
+/* ═══════════════════════════════════════════════════════════════════
+   桌面歌词 — the lyrics window (index.html#lyrics). Transparent, frameless,
+   always on top. One acid bar per line, black type, gray crop marks.
+   The entrance is timed on the game's //RUN_COMPLETE label (30 fps):
+     f0      crop marks stand where the bar will be
+     f0–f5   the bar runs out from the left, brightening from dark olive
+     f4–f7   the type inks in, olive to black
+     f6–f10  the bar settles ~5% wider from its left edge
+   ═══════════════════════════════════════════════════════════════════ */
+
+html.desk-page,
+html.desk-page body {
+  background: transparent;
+  overflow: hidden;
+}
+html.desk-page #root {
+  display: block;
+  height: 100vh;
+  background: transparent;
+}
+.desk {
+  --c: #c4ef1c;
+  --on: #151517;
+  --crop: #8b8e96;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 100vh;
+  padding: 0 40px 10px;
+  user-select: none;
+  cursor: default;
+}
+.desk-zone {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  /* room for the crop marks, which stand 24px clear of the bar */
+  gap: 32px;
+  min-width: 360px;
+  max-width: 100%;
+  padding: 10px 34px 30px;
+}
+/* unlocked and hovered: a charcoal backing shows the grab area */
+.desk.hover:not(.locked) .desk-zone {
+  background: rgba(21, 21, 23, 0.55);
+  box-shadow: inset 0 0 0 1px rgba(139, 142, 150, 0.45);
+  -webkit-app-region: drag;
+}
+.desk-zone button {
+  -webkit-app-region: no-drag;
+}
+
+/* control strip, only while hovered and unlocked */
+.desk-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  height: 26px;
+  visibility: hidden;
+}
+.desk.hover:not(.locked) .desk-bar {
+  visibility: visible;
+}
+.desk-grip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 26px;
+  padding: 0 10px 0 0;
+  background: #151517;
+  font: 9px/1 var(--mono);
+  letter-spacing: 0.14em;
+  color: #e4e5e8;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.desk-grip em {
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  padding: 0 7px;
+  background: var(--c);
+  color: var(--on);
+  font: 10px/1 var(--grid);
+  font-style: normal;
+}
+.desk-grip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--ui);
+  letter-spacing: 0.02em;
+  color: #9a9da5;
+}
+.desk-bar button,
+.desk-unlock {
+  height: 26px;
+  padding: 0 10px;
+  background: #151517;
+  font: 11px/1 var(--ui);
+  color: #e4e5e8;
+}
+.desk-bar button:hover:not(:disabled),
+.desk-unlock:hover {
+  background: #c4ef1c;
+  color: #151517;
+}
+/* transport: three keys in a row, play in acid */
+.desk-keys {
+  display: flex;
+  gap: 2px;
+}
+.desk-keys button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  padding: 0;
+}
+.desk-keys svg {
+  width: 15px;
+  height: 15px;
+}
+.desk-keys .desk-play {
+  width: 44px;
+  background: #c4ef1c;
+  color: #151517;
+}
+.desk-keys .desk-play svg {
+  fill: currentColor;
+}
+.desk-keys .desk-play:hover:not(:disabled) {
+  background: #d4ff2c;
+}
+.desk-keys button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.desk-unlock {
+  position: absolute;
+  top: 10px;
+  right: 34px;
+  visibility: hidden;
+}
+.desk.hover .desk-unlock {
+  visibility: visible;
+}
+
+/* one line */
+.run {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+}
+.run-frame {
+  position: relative;
+  max-width: 100%;
+}
+/* crop marks: at each end, a tick outward along the top and bottom edges
+   and a tick up and down from the corner (the gap keeps them off the bar) */
+.run-crop {
+  position: absolute;
+  inset: -24px -26px;
+  pointer-events: none;
+  --g: linear-gradient(var(--crop), var(--crop));
+  background:
+    var(--g) 0 24px / 16px 1px no-repeat,
+    var(--g) 0 calc(100% - 24px) / 16px 1px no-repeat,
+    var(--g) 100% 24px / 16px 1px no-repeat,
+    var(--g) 100% calc(100% - 24px) / 16px 1px no-repeat,
+    var(--g) 26px 0 / 1px 16px no-repeat,
+    var(--g) calc(100% - 26px) 0 / 1px 16px no-repeat,
+    var(--g) 26px 100% / 1px 16px no-repeat,
+    var(--g) calc(100% - 26px) 100% / 1px 16px no-repeat;
+}
+.run-bar {
+  display: block;
+  max-width: 100%;
+  padding: 0.2em 0.5em 0.16em;
+  background: #c4ef1c;
+  transform-origin: 0 50%;
+}
+.run-text {
+  display: block;
+  overflow: hidden;
+  font:
+    700 var(--size, 30px) / 1.15 'Bahnschrift',
+    'Microsoft YaHei UI',
+    'Microsoft YaHei',
+    sans-serif;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #151517;
+}
+.run-sub {
+  display: block;
+  margin-top: 0.3em;
+  padding: 0.32em 0 0.04em;
+  overflow: hidden;
+  border-top: 1px solid rgba(21, 21, 23, 0.4);
+  font:
+    600 calc(var(--size, 30px) * 0.48) / 1.25 'Bahnschrift',
+    'Microsoft YaHei UI',
+    sans-serif;
+  letter-spacing: 0.04em;
+  color: #151517;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* the entrance; FX off or reduced motion shows the end state */
+.run-crop {
+  animation: run-marks 66ms steps(2) both;
+}
+.run-bar {
+  animation:
+    run-out 170ms steps(5) both,
+    run-settle 130ms steps(4) 200ms both;
+}
+.run-text {
+  animation: run-ink 110ms steps(3) 135ms both;
+}
+.run-sub {
+  animation: run-sub 160ms steps(4) 260ms both;
+}
+@keyframes run-marks {
+  from {
+    opacity: 0.4;
+  }
+}
+@keyframes run-out {
+  from {
+    clip-path: inset(0 100% 0 0);
+    background: #3b4808;
+  }
+  60% {
+    background: #93b414;
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+@keyframes run-settle {
+  from {
+    transform: scaleX(0.95);
+  }
+}
+@keyframes run-ink {
+  from {
+    color: rgba(21, 21, 23, 0);
+  }
+  50% {
+    color: rgba(21, 21, 23, 0.45);
+  }
+}
+@keyframes run-sub {
+  from {
+    color: rgba(21, 21, 23, 0);
+    border-top-color: transparent;
+  }
+}
+/* leaving: the type and the tag go at once, the empty bar wipes off */
+.run.out :is(.run-text, .run-sub) {
+  visibility: hidden;
+}
+.run.out .run-bar {
+  animation: run-off 120ms steps(3) forwards;
+}
+.run.out .run-crop {
+  animation: run-marks 120ms steps(2) reverse forwards;
+}
+@keyframes run-off {
+  to {
+    clip-path: inset(0 0 0 100%);
+  }
+}
+html[data-fx='off'] .desk *,
+html[data-fx='off'] .desk *::before {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .desk * {
+    animation: none !important;
+  }
+}

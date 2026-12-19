@@ -1,0 +1,881 @@
+import { useEffect, useState } from 'react'
+import {
+  ChevronLeft,
+  Play,
+  Plus,
+  RefreshCw,
+  X,
+  Minus,
+  ListPlus,
+  ListStart,
+} from 'lucide-react'
+import { Tall } from './frame'
+
+type Named = { id: number; name: string }
+type Entity = { id: number | string; name: string }
+export type Source = 'cloud' | 'qq'
+export const names = { cloud: '网易云音乐', qq: 'QQ 音乐' }
+export const charts = { cloud: 3778678, qq: 26 }
+export type List = Named & {
+  count: number
+  own: boolean
+  special?: boolean
+  dirId?: number
+  cover?: string
+  songs?: Song[]
+}
+export type Song = {
+  id: number
+  title: string
+  artist: string
+  mid?: string
+  mediaMid?: string
+  artists: Entity[]
+  album?: Entity
+  cover?: string
+  duration: number
+  vip: boolean
+  /** the platform's music video for this song, if there is one */
+  mv?: number | string
+}
+const categories = {
+  song: '歌曲',
+  artist: '歌手',
+  album: '专辑',
+  playlist: '歌单',
+}
+type Search = {
+  type: 'search'
+  keyword: string
+  kind: keyof typeof categories
+  offset: number
+}
+type Hit = Entity & { cover?: string; subtitle?: string; count?: number }
+type Detail = {
+  note?: string
+  items?: Hit[]
+  total?: number
+  name: string
+  description?: string
+  cover?: string
+  songs: Song[]
+}
+type Edit = {
+  op: 'create' | 'rename' | 'delete' | 'add' | 'del'
+  track?: number | number[]
+  name?: string
+}
+export type Page =
+  | Search
+  | { type: 'artist' | 'album'; id: number | string }
+  | { type: 'list'; list: List }
+export const qualities: Record<string, string> = {
+  standard: '标准',
+  higher: '较高',
+  exhigh: '极高',
+  lossless: '无损',
+  hires: 'Hi-Res',
+}
+export type CloudApi = {
+  (action: 'account'): Promise<Named | null>
+  (action: 'recommend'): Promise<{ songs: Song[]; lists: Named[] }>
+  (action: 'recommendSongs', id: number): Promise<Song[]>
+  (action: 'lists'): Promise<List[] | null>
+  (action: 'songs', id: number): Promise<Song[]>
+  (
+    action: 'stream',
+    id: number,
+    quality: string,
+    info?: { mid?: string; mediaMid?: string },
+  ): Promise<{ url?: string; level?: string; br?: number; error?: string }>
+  (
+    action: 'mv',
+    id: number | string,
+  ): Promise<{ url?: string; spare?: string; height?: number; error?: string }>
+  (
+    action: 'sound',
+    id: number,
+    options: {
+      mv: number | string
+      /** all of both files, not only the first part */
+      rest?: boolean
+      mid?: string
+      mediaMid?: string
+    },
+  ): Promise<{ song: Uint8Array; film: Uint8Array } | null>
+  (
+    action: 'lyrics',
+    id: number,
+  ): Promise<{ original: string; translated: string }>
+  (action: 'search', keyword: string, options: Search): Promise<Detail>
+  (action: 'album' | 'artist', id: number | string): Promise<Detail>
+  (
+    action: 'edit',
+    id: number,
+    edit: Edit,
+  ): Promise<{ id: number; error?: string }>
+  (action: 'login' | 'logout' | 'manage'): Promise<void>
+}
+export function Cover({ url, size = 96 }: { url?: string; size?: number }) {
+  const src = url
+    ? url.includes('.music.126.net/')
+      ? url.split('?')[0] + '?param=' + size + 'y' + size
+      : url
+    : './1.jpg'
+  return (
+    <img
+      loading="lazy"
+      src={src}
+      alt=""
+      onError={(e) => {
+        if (e.currentTarget.getAttribute('src') !== './1.jpg')
+          e.currentTarget.src = './1.jpg'
+      }}
+    />
+  )
+}
+export function Credits({
+  song,
+  visit,
+  artistsOnly,
+}: {
+  song: Song
+  visit: (page: Page) => void
+  artistsOnly?: boolean
+}) {
+  return (
+    <div className="credits">
+      <div>
+        {song.artists.map((a, i) =>
+          a.id ? (
+            <button
+              key={i}
+              title={a.name}
+              onClick={() => visit({ type: 'artist', id: a.id })}
+            >
+              {a.name}
+            </button>
+          ) : (
+            <small key={i}>{a.name}</small>
+          ),
+        )}
+      </div>
+      {!artistsOnly && song.album && !!song.album.id && (
+        <button
+          title={song.album.name}
+          onClick={() => visit({ type: 'album', id: song.album!.id })}
+        >
+          {song.album.name}
+        </button>
+      )}
+    </div>
+  )
+}
+type Task =
+  | { kind: 'create' | 'rename' | 'delete' | 'copy' }
+  | { kind: 'del'; song: Song }
+  | { kind: 'add'; songs: Song[]; label: string }
+export function Cloud({
+  source,
+  play,
+  enqueue,
+  local,
+  persist,
+  refreshLikes,
+  logout,
+  close,
+  initial,
+  connected,
+  save,
+}: {
+  source: Source
+  play: (songs: Song[]) => void
+  enqueue: (song: Song, next: boolean) => void
+  local: List[]
+  persist: (lists: List[]) => boolean
+  refreshLikes: (lists: List[]) => Promise<void>
+  logout: () => void
+  close: () => void
+  connected: (lists: List[]) => Promise<void>
+  initial?: Page
+  save?: Song
+}) {
+  const cloud = window.media[source]
+  const qq = source === 'qq'
+  const hot: List = {
+    id: charts[source],
+    name: '热歌榜',
+    count: qq ? 100 : 200,
+    own: false,
+  }
+  const [user, setUser] = useState<Named | null>(null)
+  const [lists, setLists] = useState<List[]>([])
+  const [newTarget, setNewTarget] = useState(false)
+  const [history, setHistory] = useState<Page[]>(initial ? [initial] : [])
+  const page = history.at(-1)
+  const search = page?.type === 'search' ? page : undefined
+  const selected = page?.type === 'list' ? page.list : undefined
+  const [detail, setDetail] = useState<Detail>()
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [query, filter] = useState('')
+  const [task, setTask] = useState<Task | undefined>(
+    save ? { kind: 'add', songs: [save], label: save.title } : undefined,
+  )
+  const [revision, refresh] = useState(0)
+  const all = [...lists, ...local]
+  const owned = all.filter((l) => l.own && (!qq || l.songs || l.dirId))
+  const editable =
+    selected?.own && (!qq || !!selected.songs || !!selected.dirId)
+  async function run(fn: () => Promise<void>) {
+    setBusy(true)
+    setMessage('')
+    try {
+      await fn()
+    } catch {
+      setMessage(
+        task?.kind === 'add'
+          ? '平台未确认添加，请核对账号或选择本机歌单。'
+          : '请求失败，请刷新核对结果后再操作。',
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function sync() {
+    const account = await cloud('account')
+    setUser(account)
+    const items = account ? await cloud('lists') : []
+    setLists(items || [])
+    return items || []
+  }
+  useEffect(() => {
+    void run(async () => {
+      await sync()
+    })
+  }, [])
+  useEffect(() => {
+    let stale = false
+    setDetail(undefined)
+    filter('')
+    if (!page) return
+    const load = async () => {
+      if (page.type === 'search') return cloud('search', page.keyword, page)
+      if (page.type !== 'list') return cloud(page.type, page.id)
+      const list = page.list
+      return {
+        name: list.name,
+        cover: list.cover,
+        songs: list.songs || (await cloud('songs', list.id)),
+      }
+    }
+    load()
+      .then((d) => {
+        if (!stale) setDetail(d)
+      })
+      .catch(() => {
+        if (!stale) setMessage('详情加载失败，请重试')
+      })
+    return () => {
+      stale = true
+    }
+  }, [page, revision])
+  function visit(p: Page) {
+    setMessage('')
+    setHistory((h) => [...h, p])
+  }
+  function resultPage(hit: Hit): Exclude<Page, Search> {
+    if (search?.kind === 'artist' || search?.kind === 'album')
+      return { type: search.kind, id: hit.id }
+    return {
+      type: 'list',
+      list: lists.find((l) => l.id === hit.id) || {
+        ...hit,
+        id: Number(hit.id),
+        count: hit.count || 0,
+        own: false,
+      },
+    }
+  }
+  function openResult(hit: Hit, action: 'play' | 'add') {
+    const p = resultPage(hit)
+    void run(async () => {
+      const songs =
+        p.type === 'list'
+          ? await cloud('songs', p.list.id)
+          : (await cloud(p.type, p.id)).songs
+      if (!songs.length) setMessage('没有可播放的歌曲')
+      else if (action === 'play') play(songs)
+      else setTask({ kind: 'add', songs, label: hit.name })
+    })
+  }
+  function changeSearch(next: Search) {
+    setMessage('')
+    setHistory([...history.slice(0, -1), next])
+  }
+  function show(list: List) {
+    setMessage('')
+    setHistory([{ type: 'list', list }])
+  }
+  async function apply(form: FormData) {
+    if (!task) return
+    const name = String(form.get('name') || '').trim()
+    const kind = task.kind
+    const target =
+      kind === 'add'
+        ? owned.find((l) => l.id === Number(form.get('target')))
+        : selected
+    const createTarget = task.kind === 'add' && form.get('target') === 'new'
+    if (
+      (createTarget || ['create', 'copy', 'rename'].includes(kind)) &&
+      !name
+    ) {
+      setMessage('请输入歌单名')
+      return
+    }
+    if (
+      createTarget ||
+      kind === 'copy' ||
+      (kind === 'create' && form.get('where') === 'local')
+    ) {
+      const songs =
+        task.kind === 'add' ? task.songs : kind === 'copy' ? detail!.songs : []
+      const list = {
+        id: -Date.now(),
+        name,
+        own: true,
+        count: songs.length,
+        songs,
+        cover: songs[0]?.cover,
+      }
+      if (!persist([list, ...local])) return
+      if (!createTarget) show(list)
+    } else if (kind !== 'create' && target?.songs) {
+      if (kind === 'delete') {
+        if (!persist(local.filter((l) => l.id !== target.id))) return
+        setHistory([])
+      } else {
+        let songs = target.songs
+        if (task.kind === 'add') {
+          const ids = new Set(songs.map((s) => s.id))
+          const additions = task.songs.filter((s) => !ids.has(s.id))
+          if (!additions.length) {
+            setMessage('歌曲已在该歌单中')
+            return
+          }
+          songs = [...songs, ...additions]
+        }
+        if (task.kind === 'del')
+          songs = songs.filter((s) => s.id !== task.song.id)
+        const list = {
+          ...target,
+          name: name || target.name,
+          songs,
+          count: songs.length,
+          cover: songs[0]?.cover,
+        }
+        if (!persist(local.map((l) => (l.id === target.id ? list : l)))) return
+        if (kind !== 'add' || selected?.id === list.id) show(list)
+      }
+    } else {
+      if (kind !== 'create' && !target) return
+      const result = await cloud('edit', target?.id || 0, {
+        op: kind,
+        name,
+        track:
+          task.kind === 'add'
+            ? task.songs.map((s) => s.id)
+            : task.kind === 'del'
+              ? task.song.id
+              : undefined,
+      })
+      if (result.error) {
+        setMessage(result.error)
+        return
+      }
+      setTask(undefined)
+      const updated = await sync()
+      if (target?.special) await refreshLikes(updated)
+      const item = updated.find((l) => l.id === result.id)
+      if (kind === 'delete') setHistory([])
+      else if (item && (kind !== 'add' || selected?.id === item.id)) show(item)
+    }
+    setTask(undefined)
+    setNewTarget(false)
+    if (kind === 'add')
+      setMessage('已添加至「' + (createTarget ? name : target?.name) + '」')
+  }
+  const matches = (s: string) =>
+    s.toLowerCase().includes(query.trim().toLowerCase())
+  const rows =
+    detail?.songs.filter((s) =>
+      matches(s.title + ' ' + s.artist + ' ' + (s.album?.name || '')),
+    ) || []
+  const labels = {
+    create: '新建歌单',
+    rename: '重命名',
+    copy: '另存到本机',
+    delete: '删除歌单',
+    add: '加入歌单',
+    del: '移除歌曲',
+  }
+  return (
+    <section className="cloud">
+      <nav>
+        <div className="railhead">
+          音乐库
+          <button title="新建歌单" onClick={() => setTask({ kind: 'create' })}>
+            <Plus />
+            新建歌单
+          </button>
+        </div>
+        <button onClick={() => show(hot)}>浏览公开歌单 · 热歌榜</button>
+        {['本机歌单', '我创建的', '我收藏的'].map((label, i) => (
+          <div key={label}>
+            <h4>{label}</h4>
+            {(i === 0 ? local : lists.filter((l) => l.own === (i === 1))).map(
+              (l) => (
+                <button
+                  key={l.id}
+                  className={selected?.id === l.id ? 'active' : ''}
+                  onClick={() => show(l)}
+                >
+                  <Cover url={l.cover} />
+                  <b>{l.name}</b>
+                  <small>{l.count}</small>
+                </button>
+              ),
+            )}
+          </div>
+        ))}
+      </nav>
+      <article>
+        <div className="tools">
+          {page && (
+            <button
+              aria-label="返回"
+              onClick={() => {
+                setHistory(history.slice(0, -1))
+                setMessage('')
+              }}
+            >
+              <ChevronLeft />
+            </button>
+          )}
+          {user ? (
+            <>
+              <b>{user.name}</b>
+              <button
+                disabled={busy}
+                onClick={() =>
+                  run(async () => {
+                    const fresh = await sync()
+                    await refreshLikes(fresh)
+                    setHistory([])
+                    if (selected) {
+                      const item = [...local, ...fresh, hot].find(
+                        (l) => l.id === selected.id,
+                      )
+                      if (item) show(item)
+                    }
+                    refresh(revision + 1)
+                  })
+                }
+              >
+                <RefreshCw />
+                同步歌单
+              </button>
+              <button
+                disabled={busy}
+                onClick={() =>
+                  run(async () => {
+                    await cloud('logout')
+                    logout()
+                    setUser(null)
+                    setLists([])
+                    setHistory([])
+                  })
+                }
+              >
+                退出登录
+              </button>
+            </>
+          ) : (
+            <button
+              disabled={busy}
+              className="acid"
+              onClick={() =>
+                run(async () => {
+                  await cloud('login')
+                  const fresh = await sync()
+                  if (await cloud('account')) await connected(fresh)
+                  else setMessage('尚未检测到登录，请在官网完成确认。')
+                })
+              }
+            >
+              {qq ? 'QQ 音乐官网登录' : '网易云官网登录'}
+            </button>
+          )}
+          {qq && user && (
+            <button
+              disabled={busy}
+              onClick={() =>
+                run(async () => {
+                  await cloud('manage')
+                  await sync()
+                  setHistory([])
+                })
+              }
+            >
+              官网管理
+            </button>
+          )}
+          {!search && (
+            <input
+              aria-label="筛选"
+              placeholder={page ? '筛选歌曲、歌手或专辑' : '筛选歌单'}
+              value={query}
+              onChange={(e) => filter(e.target.value)}
+            />
+          )}
+          <button
+            style={{ marginLeft: search ? 'auto' : 0 }}
+            aria-label="关闭"
+            onClick={close}
+          >
+            <X />
+          </button>
+        </div>
+        {qq && !user && !search && (
+          <small>请在官网点击登录，确认后关闭官网窗口返回。</small>
+        )}
+        {detail?.note && <small>{detail.note}</small>}
+        {!task && (message || busy) && (
+          <p role="status">{message || '正在同步…'}</p>
+        )}
+        {search && (
+          <div className="tools results">
+            <b title={search.keyword}>{search.keyword}</b>
+            {(Object.keys(categories) as Search['kind'][]).map((kind) => (
+              <button
+                key={kind}
+                className={kind === search.kind ? 'active' : ''}
+                onClick={() => changeSearch({ ...search, kind, offset: 0 })}
+              >
+                {categories[kind]}
+              </button>
+            ))}
+            <small>{detail?.total ?? '…'} 条</small>
+            <button
+              disabled={!search.offset}
+              onClick={() =>
+                changeSearch({ ...search, offset: search.offset - 30 })
+              }
+            >
+              上一页
+            </button>
+            {1 + search.offset / 30}
+            <button
+              disabled={!detail || search.offset + 30 >= (detail.total || 0)}
+              onClick={() =>
+                changeSearch({ ...search, offset: search.offset + 30 })
+              }
+            >
+              下一页
+            </button>
+          </div>
+        )}
+        {!page ? (
+          <div className="overview">
+            <h2>
+              全部歌单 <span>{all.length + 1}</span>
+            </h2>
+            <div className="tiles">
+              {[...all, hot]
+                .filter((l) => matches(l.name))
+                .map((l) => (
+                  <button key={l.id} onClick={() => show(l)}>
+                    <Cover url={l.cover} size={320} />
+                    <b>{l.name}</b>
+                    <small>
+                      {l.songs
+                        ? '本机'
+                        : l === hot
+                          ? '公开榜单'
+                          : l.own
+                            ? names[source] + ' · 创建'
+                            : names[source] + ' · 收藏'}
+                      　/　{l.count} 首
+                    </small>
+                  </button>
+                ))}
+            </div>
+          </div>
+        ) : detail ? (
+          <>
+            {!search && (
+              <div className="summary">
+                <Cover
+                  url={detail.cover || detail.songs[0]?.cover}
+                  size={320}
+                />
+                <div>
+                  <span>
+                    {page.type === 'album'
+                      ? '专辑 / ALBUM'
+                      : page.type === 'artist'
+                        ? '歌手 / ARTIST'
+                        : selected?.songs
+                          ? '本机歌单'
+                          : names[source]}
+                    　·　{detail.songs.length} 首
+                  </span>
+                  <h2>
+                    <Tall text={detail.name} />
+                  </h2>
+                  {detail.description && <p>{detail.description}</p>}
+                  <div className="tools">
+                    <button
+                      className="acid"
+                      disabled={!rows.length}
+                      onClick={() => play(rows)}
+                    >
+                      <Play />
+                      {query ? '播放筛选结果' : '播放全部'}
+                    </button>
+                    {!selected?.songs && (
+                      <button onClick={() => setTask({ kind: 'copy' })}>
+                        另存到本机
+                      </button>
+                    )}
+                    {editable &&
+                      (!qq || selected.songs) &&
+                      !selected.special && (
+                        <>
+                          <button onClick={() => setTask({ kind: 'rename' })}>
+                            重命名
+                          </button>
+                          <button onClick={() => setTask({ kind: 'delete' })}>
+                            删除歌单
+                          </button>
+                        </>
+                      )}
+                  </div>
+                </div>
+              </div>
+            )}
+            {search && search.kind !== 'song' ? (
+              <div className="library hits">
+                {!detail.items?.length && <p>没有匹配结果</p>}
+                {detail.items?.map((hit) => (
+                  <div className="songrow" key={hit.id}>
+                    <button onClick={() => visit(resultPage(hit))}>
+                      <Cover url={hit.cover} />
+                      <b>{hit.name}</b>
+                    </button>
+                    <small>{hit.subtitle}</small>
+                    <button
+                      disabled={busy}
+                      aria-label={'播放 ' + hit.name}
+                      onClick={() => openResult(hit, 'play')}
+                    >
+                      <Play />
+                      {search.kind === 'artist' ? '播放热门' : '播放全部'}
+                    </button>
+                    <button
+                      aria-label={'添加 ' + hit.name}
+                      disabled={busy}
+                      onClick={() => openResult(hit, 'add')}
+                    >
+                      <Plus />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="library" key={detail.name}>
+                {!rows.length && <p>没有匹配的歌曲</p>}
+                {rows.map((s, i) => (
+                  <div className="songrow with-queue" key={i}>
+                    <button onClick={() => play([s])}>
+                      <Cover url={s.cover} />
+                      <b>{s.title}</b>
+                      {s.vip && <span>VIP</span>}
+                    </button>
+                    <Credits song={s} visit={visit} />
+                    <small>
+                      {Math.floor(s.duration / 60)}:
+                      {String(Math.floor(s.duration % 60)).padStart(2, '0')}
+                    </small>
+                    <div className="queue-actions">
+                      {['下一首播放', '加入队尾'].map((action, i) => (
+                        <button
+                          key={action}
+                          title={action}
+                          aria-label={action + ' ' + s.title}
+                          onClick={() => {
+                            enqueue(s, i === 0)
+                            setMessage(
+                              '「' +
+                                s.title +
+                                '」' +
+                                (i ? '已加入队尾' : '将在下一首播放'),
+                            )
+                          }}
+                        >
+                          {i ? <ListPlus /> : <ListStart />}
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      aria-label={'添加 ' + s.title}
+                      onClick={() =>
+                        setTask({ kind: 'add', songs: [s], label: s.title })
+                      }
+                    >
+                      <Plus />
+                    </button>
+                    {editable && (
+                      <button
+                        aria-label={'移除 ' + s.title}
+                        onClick={() => setTask({ kind: 'del', song: s })}
+                      >
+                        <Minus />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        ) : (
+          <p>
+            {message ? (
+              <button
+                onClick={() => {
+                  setMessage('')
+                  refresh(revision + 1)
+                }}
+              >
+                重新加载
+              </button>
+            ) : (
+              '读取中…'
+            )}
+          </p>
+        )}
+      </article>
+      {task && (
+        <Editor
+          cancel={() => {
+            setTask(undefined)
+            setNewTarget(false)
+            setMessage('')
+          }}
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              const form = new FormData(e.currentTarget)
+              void run(() => apply(form))
+            }}
+          >
+            <h2>{labels[task.kind]}</h2>
+            {task.kind === 'create' && (
+              <select name="where">
+                <option value="local">本机</option>
+                {user && !qq && (
+                  <option value="cloud">网易云 · 新建私密歌单</option>
+                )}
+              </select>
+            )}
+            {['create', 'copy', 'rename'].includes(task.kind) && (
+              <input
+                name="name"
+                placeholder="歌单名"
+                required
+                maxLength={40}
+                defaultValue={
+                  task.kind === 'create' ? '' : detail?.name.slice(0, 40)
+                }
+              />
+            )}
+            {task.kind === 'add' && (
+              <>
+                <p>
+                  {task.label} · {task.songs.length} 首
+                </p>
+                <select
+                  name="target"
+                  aria-label="目标歌单"
+                  key={owned.map((l) => l.id).join(',')}
+                  disabled={busy}
+                  onChange={(e) => setNewTarget(e.target.value === 'new')}
+                >
+                  {owned.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.songs ? '本机' : names[source]} · {l.name}
+                    </option>
+                  ))}
+                  <option value="new">＋ 新建本机歌单并加入</option>
+                </select>
+                {(newTarget || !owned.length) && (
+                  <input
+                    name="name"
+                    required
+                    placeholder="歌单名"
+                    maxLength={40}
+                  />
+                )}
+              </>
+            )}
+            {['del', 'delete', 'rename'].includes(task.kind) && (
+              <p>
+                {selected?.songs
+                  ? '本机'
+                  : '将直接修改' + names[source] + '账号'}{' '}
+                · {selected?.name}{' '}
+                {task.kind === 'del' && ' / ' + task.song.title}
+              </p>
+            )}
+            {message && <p role="status">{message}</p>}
+            <div className="tools">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setTask(undefined)
+                  setNewTarget(false)
+                  setMessage('')
+                }}
+              >
+                取消
+              </button>
+              <button className="acid" disabled={busy}>
+                确认{labels[task.kind]}
+              </button>
+            </div>
+          </form>
+        </Editor>
+      )}
+    </section>
+  )
+}
+function Editor({
+  children,
+  cancel,
+}: {
+  children: React.ReactNode
+  cancel: () => void
+}) {
+  return (
+    <dialog
+      ref={(el) => {
+        if (el && !el.open) el.showModal()
+      }}
+      onCancel={cancel}
+    >
+      {children}
+    </dialog>
+  )
+}

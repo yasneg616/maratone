@@ -1,0 +1,182 @@
+const { app, ipcMain } = require('electron')
+const { spawn } = require('node:child_process')
+const { join } = require('node:path')
+const { createInterface } = require('node:readline')
+const { AsyncLocalStorage } = require('node:async_hooks')
+
+const platforms = ['cloud', 'qq', 'spotify', 'apple']
+module.exports = function connections(win) {
+  let active
+  let browser
+  let controller = new AbortController()
+  const context = new AsyncLocalStorage()
+  let switching = false
+  function notify(state) {
+    if (!win.isDestroyed())
+      win.webContents.send('connection-state', { active, ...state })
+  }
+  function closeWeb() {
+    const child = browser
+    if (!child) return
+    browser = undefined
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => child.kill(), 3500)
+      child.once('close', () => {
+        clearTimeout(timer)
+        resolve()
+      })
+      child.stdin.end('close\n')
+    })
+  }
+  function openWeb() {
+    const hwnd = win.getNativeWindowHandle().readBigUInt64LE().toString()
+    const exe = join(__dirname, '../native/out/MusicView.exe')
+    const child = spawn(
+      exe,
+      [hwnd, active, join(app.getPath('userData'), 'embedded', active)],
+      { windowsHide: true },
+    )
+    browser = child
+    child.stdin.on('error', () => {})
+    child.stderr.resume()
+    const lines = createInterface({ input: child.stdout })
+    lines.on('line', (line) => {
+      if (child !== browser) return
+      if (line.startsWith('{')) {
+        try {
+          notify({ media: JSON.parse(line) })
+        } catch {}
+      } else if (line.startsWith('auth ')) notify({ auth: line.slice(5, 260) })
+      else notify({ event: line })
+    })
+    function stopped() {
+      if (child === browser) {
+        browser = undefined
+        notify({ event: 'stopped' })
+      }
+    }
+    child.once('error', stopped)
+    child.once('close', stopped)
+  }
+  ipcMain.handle('connection', async (event, action, next) => {
+    if (event.senderFrame !== win.webContents.mainFrame || switching)
+      throw Error('Connection busy')
+    switching = true
+    try {
+      if (action === 'select' && platforms.includes(next)) {
+        if (next !== active) {
+          await closeWeb()
+          for (const child of win.getChildWindows()) child.destroy()
+          controller.abort()
+          controller = new AbortController()
+          active = next
+        }
+        if (!browser && ['spotify', 'apple'].includes(active)) openWeb()
+      } else if (action !== 'status') throw Error('Invalid connection')
+      return { active, opened: !!browser }
+    } finally {
+      switching = false
+    }
+  })
+  ipcMain.on('web-control', (event, key, command, values) => {
+    if (
+      event.senderFrame !== win.webContents.mainFrame ||
+      key !== active ||
+      !browser ||
+      switching
+    )
+      return
+    if (
+      (command === 'search' || command === 'name') &&
+      Array.isArray(values) &&
+      values.length === 1 &&
+      typeof values[0] === 'string'
+    ) {
+      const term = values[0].trim()
+      if (term && term.length <= 100)
+        browser.stdin.write(
+          command + ' ' + Buffer.from(term).toString('base64') + '\n',
+        )
+      return
+    }
+    if (
+      !Array.isArray(values) ||
+      !values.every(
+        (n) =>
+          Number.isInteger(n) &&
+          n >= 0 &&
+          n <=
+            ([
+              'pick',
+              'more',
+              'choose',
+              'like',
+              'unlike',
+              'currentMore',
+            ].includes(command)
+              ? 2147483647
+              : 32768),
+      )
+    )
+      return
+    if (command === 'bounds') {
+      if (values.length !== 4) return
+      const [x, y, width, height] = values
+      if (y < 40 || x > 100 || width > 20000 || height > 20000) return
+    } else if (
+      ![
+        'login',
+        'pick',
+        'sync',
+        'more',
+        'manage',
+        'create',
+        'choose',
+        'dismiss',
+        'lyrics',
+        'translate',
+        'line',
+        'previous',
+        'toggle',
+        'pause',
+        'like',
+        'unlike',
+        'currentMore',
+        'next',
+        'volume',
+        'seek',
+        'home',
+        'recommend',
+        'back',
+        'reload',
+        'mute',
+      ].includes(command) ||
+      values.length !== 1
+    )
+      return
+    browser.stdin.write([command, ...values].join(' ') + '\n')
+  })
+  // Each async operation keeps the signal it started with, including pagination.
+  function gate(source) {
+    return {
+      run: async (fn) => {
+        if (active !== source || switching) throw Error('Inactive platform')
+        const signal = controller.signal
+        const result = await context.run(signal, fn)
+        signal.throwIfAborted()
+        return result
+      },
+      signal: () =>
+        AbortSignal.any([context.getStore(), AbortSignal.timeout(15000)]),
+      /** for a long download: ends only when the platform is left */
+      life: () => context.getStore(),
+    }
+  }
+  win.on('close', (event) => {
+    if (!browser) return
+    event.preventDefault()
+    switching = true
+    closeWeb().then(() => win.destroy())
+  })
+  return gate
+}

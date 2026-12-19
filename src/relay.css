@@ -1,0 +1,3731 @@
+/* ═══════════════════════════════════════════════════════════════════
+   RELAY — the MARATONE terminal language. Rules: design/RELAY.md
+   Split frame: an acid console half printed in black, a hard seam with the
+   node tabs crossing it, and the record's cover edge to edge on the right.
+   On acid, black is action and selection; on charcoal (cover half, dialogs,
+   the immersive wall) acid is action and chalk is selection. The node's
+   faction colour = identity. Every motion is stepped; every mount
+   animation ends where its base state already is.
+   ═══════════════════════════════════════════════════════════════════ */
+
+@font-face {
+  font-family: "Relay Grid";
+  src: url("./fonts/eventide-grid.woff2") format("woff2");
+  font-display: block;
+}
+@font-face {
+  font-family: "Relay Mono";
+  src: url("./fonts/eventide-signal.woff2") format("woff2");
+  font-display: block;
+}
+/* song titles: drawn by design/font/tall.cjs */
+@font-face {
+  font-family: "Relay Tall";
+  src: url("./fonts/relay-tall.ttf") format("truetype");
+  font-display: block;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+:root {
+  --void: #0e0e10;
+  --ink: #151517;
+  --panel: #1c1d21;
+  --slab: #27292e;
+  --slab-hi: #33353b;
+  --line: #3a3c43;
+  --dim: #80838c;
+  --text: #e4e5e8;
+  --chalk: #d7d9dd;
+  --chalk-dim: #55585f;
+  --acid: #c4ef1c;
+  --acid-hi: #d4ff2c;
+  --cyan: #34e6e0;
+  --pink: #ff2f6e;
+  --fac: #ff5a1f;
+  --on-fac: #151517;
+  --ui:
+    "Bahnschrift", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI",
+    sans-serif;
+  --grid: "Relay Grid", "Bahnschrift", "Microsoft YaHei UI", sans-serif;
+  --mono:
+    "Relay Mono", "Cascadia Mono", Consolas, "Microsoft YaHei UI", monospace;
+  --tall:
+    "Relay Tall", "Bahnschrift Condensed", "Bahnschrift", "Microsoft YaHei UI",
+    sans-serif;
+  --top: 48px;
+  --head: 60px;
+  /* console half: the seam is the middle of the window, so the block on it is
+     the middle of the page; only very small windows push it right */
+  --lw: max(600px, 50vw);
+  /* the block on the seam: half of it lies on the console */
+  --block: clamp(96px, 14.2vh, 168px);
+  --seek: 12px;
+  --deckrow: 62px;
+  --cmd: 26px;
+  /* native caption buttons (Window Controls Overlay) own the top-right corner */
+  --wco: clamp(
+    138px,
+    calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)),
+    168px
+  );
+  --slash: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M0 100L100 0' stroke='%233A3C43' stroke-width='1' vector-effect='non-scaling-stroke' fill='none'/%3E%3C/svg%3E");
+  --plus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10'%3E%3Cpath d='M5 2v6M2 5h6' stroke='black' stroke-width='1.4'/%3E%3C/svg%3E");
+  --dots: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4'%3E%3Crect width='2' height='2'/%3E%3C/svg%3E");
+  --grid-plus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72'%3E%3Cpath d='M36 31v11M30.5 36.5h11' stroke='%233A3C43' stroke-width='1'/%3E%3C/svg%3E");
+  /* hover glitch: blocks of chalk and one acid cell, tiled across the slab */
+  --glitch: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 8' preserveAspectRatio='none'%3E%3Cg fill='%23D7D9DD'%3E%3Crect x='0' y='0' width='4' height='3' opacity='.5'/%3E%3Crect x='6' y='5' width='6' height='3' opacity='.35'/%3E%3Crect x='14' y='1' width='3' height='4' opacity='.55'/%3E%3Crect x='19' y='4' width='5' height='2' opacity='.4'/%3E%3C/g%3E%3Crect x='10' y='1' width='2' height='2' fill='%23C4EF1C'/%3E%3C/svg%3E");
+  --chev-a: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='5'%3E%3Cpath d='M0 0h9L4.5 5z' fill='%23C4EF1C'/%3E%3C/svg%3E");
+  --chev-k: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='5'%3E%3Cpath d='M0 0h9L4.5 5z' fill='%23151517'/%3E%3C/svg%3E");
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256'%3E%3Cfilter id='n' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.62 .74' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.6 1.6 0 0 -1.1'/%3E%3C/filter%3E%3Cfilter id='w' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.7 .58' numOctaves='2' seed='31' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1.6 1.6 0 0 -1.15'/%3E%3C/filter%3E%3Crect width='256' height='256' filter='url(%23n)'/%3E%3Crect width='256' height='256' filter='url(%23w)'/%3E%3C/svg%3E");
+  --chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0h10L5 6z' fill='%2380838C'/%3E%3C/svg%3E");
+  color-scheme: dark;
+  color: var(--text);
+  background: var(--ink);
+  font: 14px/1.4 var(--ui);
+  font-synthesis: none;
+  font-variant-numeric: tabular-nums;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+}
+body {
+  overflow: hidden;
+  background: var(--ink);
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+::selection {
+  background: var(--acid);
+  color: var(--ink);
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+button {
+  cursor: pointer;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  padding: 0;
+  text-align: inherit;
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.38;
+}
+img {
+  display: block;
+}
+h1,
+h2,
+h3,
+h4,
+p,
+dl,
+dd {
+  margin: 0;
+}
+svg.lucide {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+:focus-visible {
+  outline: 2px solid var(--acid);
+  outline-offset: -2px;
+}
+select {
+  appearance: none;
+  -webkit-appearance: none;
+}
+option {
+  background: var(--panel);
+  color: var(--text);
+}
+kbd.key {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 17px;
+  padding: 0 5px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  font: 9px/1 var(--mono);
+  letter-spacing: 0.08em;
+  opacity: 0.8;
+}
+
+/* ───────── two papers ─────────
+   The console half is acid stock printed in black. The cover half, dialogs
+   (even one opened from inside the console) and the immersive wall stay on
+   charcoal. Each scope restates its inks; --fac stays inherited from html. */
+dialog,
+.plate {
+  --ink: #151517;
+  --void: #0e0e10;
+  --panel: #1c1d21;
+  --slab: #27292e;
+  --slab-hi: #33353b;
+  --line: #3a3c43;
+  --dim: #80838c;
+  --text: #e4e5e8;
+  --chalk: #d7d9dd;
+  --chalk-dim: #55585f;
+  --acid: #c4ef1c;
+  --acid-hi: #d4ff2c;
+  --cyan: #34e6e0;
+  color-scheme: dark;
+  color: var(--text);
+}
+.topbar,
+.rail,
+.bay,
+.cloud,
+.waiting:not(.boot-wait),
+.web-slot,
+.deck {
+  --ink: #c4ef1c;
+  --void: #b9e313;
+  --panel: #b9e313;
+  --slab: rgba(21, 21, 23, 0.07);
+  --slab-hi: rgba(21, 21, 23, 0.16);
+  --line: #151517;
+  --dim: #55650e;
+  --text: #151517;
+  --chalk: #151517;
+  --chalk-dim: #a9cf17;
+  --acid: #151517;
+  --acid-hi: #34373d;
+  --cyan: #151517;
+  --x-c: #151517;
+  /* one left margin for the whole console, and a soft rule between rows */
+  --m: clamp(34px, 4vw, 84px);
+  /* on the right the seam block's half lies over the console */
+  --mr: max(var(--m), calc(var(--block) / 2 + 12px));
+  --rule: rgba(21, 21, 23, 0.24);
+  /* hover glitch on acid: black blocks and one chalk cell */
+  --glitch: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 8' preserveAspectRatio='none'%3E%3Cg fill='%23151517'%3E%3Crect x='0' y='0' width='4' height='3' opacity='.55'/%3E%3Crect x='6' y='5' width='6' height='3' opacity='.4'/%3E%3Crect x='14' y='1' width='3' height='4' opacity='.6'/%3E%3Crect x='19' y='4' width='5' height='2' opacity='.45'/%3E%3C/g%3E%3Crect x='10' y='1' width='2' height='2' fill='%23F2F3F5'/%3E%3C/svg%3E");
+  color-scheme: light;
+  color: var(--text);
+}
+
+/* ───────── dot-matrix sprites ───────── */
+.sprite {
+  display: block;
+  flex: none;
+  color: var(--text);
+}
+.sprite .on {
+  fill: currentColor;
+}
+.sprite .core {
+  fill: var(--acid);
+}
+.sprite .off {
+  fill: currentColor;
+  opacity: 0.12;
+}
+
+/* ───────── registration crosshairs ───────── */
+.cross {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--x-c, var(--dim)), var(--x-c, var(--dim))) 50% 0 / 1px
+      100% no-repeat,
+    linear-gradient(var(--x-c, var(--dim)), var(--x-c, var(--dim))) 0 50% / 100%
+      1px no-repeat;
+}
+.cross.tl {
+  top: 8px;
+  left: 8px;
+}
+.cross.tr {
+  top: 8px;
+  right: 8px;
+}
+.cross.bl {
+  bottom: 8px;
+  left: 8px;
+}
+.cross.br {
+  bottom: 8px;
+  right: 8px;
+}
+
+/* ───────── frame: console half │ seam │ cover half ───────── */
+#root {
+  position: relative;
+  height: 100vh;
+  display: grid;
+  grid-template-columns: var(--lw) minmax(0, 1fr);
+  grid-template-rows: var(--head) minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    "top cover"
+    "body cover"
+    "rail cover"
+    "deck cover";
+  overflow: clip;
+  background: #050409;
+  transition: grid-template-columns 240ms steps(6);
+}
+/* the library needs the room: the seam slides right */
+#root:has(> .cloud) {
+  --lw: max(760px, 62vw);
+}
+#root > .topbar {
+  grid-area: top;
+}
+#root > .rail {
+  grid-area: rail;
+}
+#root > :is(main, .cloud, .waiting, .web-slot),
+.web-slot > main {
+  grid-area: body;
+  min-width: 0;
+  min-height: 0;
+}
+/* The web player's slot steps aside so its bay and plate join the frame.
+   While it holds the platform's own login page it spans both halves. */
+.web-slot:has(> main) {
+  display: contents;
+}
+#root > .web-slot:not(:has(> main)) {
+  grid-column: 1 / -1;
+}
+.plate {
+  grid-area: cover;
+}
+#root > .deck {
+  grid-area: deck;
+}
+#root > .waiting.boot-wait {
+  grid-area: 1 / 1 / -1 / -1;
+}
+/* 环盘视图: the plate is the whole window; the console and the deck stay laid
+   out underneath and drop out once they are covered. Only the deck's message
+   comes through, at the foot of the ring.
+   While the node tabs are pulled the plate grows left over the console. */
+.ring-drag #root .plate,
+.ring-snap #root .plate {
+  z-index: 5;
+  margin-left: calc(-1 * var(--pull, 0px));
+}
+.ring-snap #root .plate {
+  transition: margin-left 160ms steps(4);
+}
+.ring-view #root:has(.plate) {
+  & .plate {
+    grid-area: 1 / 1 / -1 / -1;
+    z-index: 5;
+    margin-left: 0;
+    clip-path: inset(0 0 0 var(--pull, 0px));
+  }
+  & > :is(.topbar, .rail, .deck, main, .cloud, .waiting),
+  & > .web-slot > main {
+    visibility: hidden;
+    transition: visibility 0s 240ms;
+  }
+  & > .deck {
+    z-index: 6;
+    transition:
+      visibility 0s 240ms,
+      z-index 0s 240ms;
+  }
+  & .seam {
+    left: var(--pull, 0px);
+  }
+}
+.ring-view.ring-snap #root .plate {
+  transition: clip-path 160ms steps(4);
+}
+/* pulled back, springing back or sliding shut: the console shows again */
+.ring-view:is(.ring-drag, .ring-snap, .ring-closing) #root:has(.plate) {
+  & > :is(.topbar, .rail, .deck, main, .cloud, .waiting),
+  & > .web-slot > main {
+    visibility: visible;
+    transition: none;
+  }
+  & > .deck {
+    z-index: 3;
+  }
+}
+.ring-view.ring-closing #root:has(.plate) {
+  & .plate {
+    animation: ring-close 240ms steps(6) forwards;
+  }
+  & .seam {
+    left: var(--lw);
+  }
+}
+.ring-opening #root .plate {
+  animation: ring-open 240ms steps(6);
+}
+@keyframes ring-open {
+  from {
+    clip-path: inset(0 0 0 calc(var(--lw) - var(--from, 0px)));
+  }
+}
+@keyframes ring-close {
+  from {
+    clip-path: inset(0 0 0 var(--from, 0px));
+  }
+  to {
+    clip-path: inset(0 0 0 var(--lw));
+  }
+}
+
+/* ───────── top strip ─────────
+   Nothing stands here but the search icon at the right: the corner belongs to
+   the song title under it. The strip itself moves the window. */
+.topbar {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 0 var(--mr) 0 var(--m);
+  background: var(--ink);
+  -webkit-app-region: drag;
+}
+.topbar :is(button, input) {
+  -webkit-app-region: no-drag;
+}
+/* search, folded into its icon; the field unfolds to the left of it */
+.global {
+  display: flex;
+  width: 40px;
+  height: 40px;
+  margin: 0 -8px 0 auto;
+  overflow: hidden;
+  transition: width 200ms steps(7);
+}
+.global.open {
+  width: min(440px, 100%);
+  margin-right: 0;
+}
+.global input {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  padding: 0 14px;
+  border: 0;
+  border-bottom: 2px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  font: 600 17px/1 var(--ui);
+  outline: 0;
+}
+.global:not(.open) input {
+  visibility: hidden;
+  flex: 0;
+  padding: 0;
+}
+.global input::placeholder {
+  font-weight: 400;
+  color: var(--dim);
+}
+.global input::-webkit-search-cancel-button {
+  display: none;
+}
+.global button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 100%;
+}
+.global.open button,
+.global button:hover {
+  background: var(--chalk);
+  color: #c4ef1c;
+}
+.find-icon {
+  width: 24px;
+  height: 24px;
+  fill: currentColor;
+}
+/* the sight in the lens hunts, the handle springs out */
+.global button:hover .find-dot {
+  animation: find-hunt 640ms steps(1) infinite;
+}
+.global button:hover .find-grip {
+  animation: find-grip 240ms steps(3);
+}
+@keyframes find-hunt {
+  25% {
+    transform: translate(2px, -2px);
+  }
+  50% {
+    transform: translate(2px, 2px);
+  }
+  75% {
+    transform: translate(-2px, 2px);
+  }
+}
+@keyframes find-grip {
+  from {
+    transform: translate(-4px, -4px);
+  }
+}
+.host {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 11px/1 var(--mono);
+  color: var(--dim);
+}
+
+/* ───────── plate: the cover half ─────────
+   In the split it is the record edge to edge. In the 环盘视图 (and while the
+   node tabs are being pulled toward it) the same cover turns as a disc in the
+   hole of the glitch ring. Both are sized from the plate's free area under
+   the code strip: --m is its short side, the hole is 0.57 --m across, the
+   disc 0.5, the green line between them 0.535, the rim 1.55 (so it runs off the
+   top and bottom). rings.tsx holds the same numbers in its shader. */
+.plate {
+  position: relative;
+  z-index: 0;
+  container-type: size;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: #050409 var(--grid-plus) center / 72px 72px;
+}
+.orbit,
+.orbit > .art {
+  position: absolute;
+  inset: 0;
+}
+.orbit > .art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.plate-ring,
+.orbit-press,
+.orbit-track,
+.orbit-plane {
+  display: none;
+}
+/* split: nothing but the picture, edge to edge, and a thin cross on its centre.
+   The camera creeps in on it, and it is printed with a coarse grain. */
+.plate-x {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--acid), var(--acid)) 50% 0 / 1px 100% no-repeat,
+    linear-gradient(var(--acid), var(--acid)) 0 50% / 100% 1px no-repeat;
+}
+.plate-x {
+  top: 50%;
+  left: 50%;
+  width: 36px;
+  height: 36px;
+  translate: -50% -50%;
+}
+.plate-grain {
+  position: absolute;
+  inset: -64px;
+  z-index: 1;
+  pointer-events: none;
+  background: var(--grain) 0 0 / 256px 256px;
+  mix-blend-mode: overlay;
+  opacity: 0.42;
+}
+/* 环盘视图: the rings. A new track shows in the ring itself: the cover slides and
+   the wall comes out from behind it, so no mosaic falls over them. */
+.ring-view .plate .mosaic,
+:is(.ring-view, .ring-drag, .ring-snap) .plate-x,
+:is(.ring-view, .ring-drag, .ring-snap) .plate-grain {
+  display: none;
+}
+:is(.ring-view, .ring-drag, .ring-snap) .orbit {
+  --m: min(100cqw, calc(100cqh - var(--top)));
+  inset: auto;
+  left: 50%;
+  top: calc(var(--top) + (100cqh - var(--top)) / 2);
+  width: calc(var(--m) * 1.36);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  /* the eye in front of the ring's funnel; rings.tsx steps it aside */
+  perspective: var(--m);
+}
+:is(.ring-view, .ring-drag, .ring-snap) .plate {
+  background: #050409;
+}
+:is(.ring-view, .ring-drag, .ring-snap) .plate-ring {
+  display: block;
+}
+.plate-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+:is(.ring-view, .ring-drag, .ring-snap) .orbit-plane {
+  display: block;
+}
+.orbit-plane {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  /* --z towards the eye, drawn smaller so it rests at its size on screen */
+  transform: translateZ(calc(var(--z) * var(--m))) scale(calc(1 - var(--z)));
+}
+/* close to the eye, so out of focus */
+.orbit-plane.far {
+  filter: blur(calc(var(--m) * 0.0024));
+}
+.orbit-marks {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: var(--pink);
+}
+/* the record: the violet print of the cover, a still disc.
+   The ring moves round it. The real cover stays laid out under it for the split. */
+:is(.ring-view, .ring-drag, .ring-snap) .orbit > .art {
+  visibility: hidden;
+}
+:is(.ring-view, .ring-drag, .ring-snap) :is(.orbit-press, .orbit-track) {
+  display: block;
+}
+/* It is the one big control: a round window on black, the print slides in it. */
+.orbit-press {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 3;
+  width: 36.8%;
+  aspect-ratio: 1;
+  margin: -18.4% 0 0 -18.4%;
+  padding: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #0e0e10;
+  cursor: pointer;
+  touch-action: none;
+  -webkit-app-region: no-drag;
+}
+.orbit-press:hover:not(:disabled),
+.orbit-press:active:not(:disabled) {
+  background: #0e0e10;
+}
+.orbit-press[data-held] {
+  cursor: grabbing;
+}
+.orbit-press[data-armed],
+.orbit-press[data-armed]:hover:not(:disabled) {
+  background: var(--acid);
+}
+.orbit-press:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: -8px;
+}
+.orbit-disc {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: #07051a;
+  will-change: translate;
+}
+/* what a slide uncovers: which way it goes, in acid once letting go would do it */
+.press-way {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: 30%;
+  visibility: hidden;
+  color: var(--dim);
+}
+.press-way.prev {
+  left: 0;
+}
+.press-way.next {
+  right: 0;
+}
+.press-way svg.lucide {
+  width: clamp(22px, 4cqh, 40px);
+  height: auto;
+  fill: currentColor;
+}
+[data-way="prev"] > .press-way.prev,
+[data-way="next"] > .press-way.next {
+  visibility: visible;
+}
+[data-armed] > .press-way {
+  color: #151517;
+}
+/* play stands on the cover while it is paused, pause only under the pointer */
+.press-cue {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: clamp(44px, 8cqh, 76px);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  background: var(--acid);
+  color: #151517;
+  pointer-events: none;
+}
+.press-cue svg.lucide {
+  width: 44%;
+  height: 44%;
+  fill: currentColor;
+  stroke-width: 1.5;
+}
+.plate.live .press-cue {
+  visibility: hidden;
+}
+.plate.live .orbit-press:is([data-awake], :focus-visible) .press-cue {
+  visibility: visible;
+}
+.orbit-press:is([data-way], [data-held]) .press-cue {
+  visibility: hidden !important;
+}
+/* the gap round the cover: the shader draws the line, this takes the pointer */
+.orbit-track {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.orbit-track circle {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 5.2;
+  pointer-events: stroke;
+  cursor: pointer;
+  touch-action: none;
+  outline: none;
+}
+.orbit-track circle[aria-disabled="true"] {
+  pointer-events: none;
+}
+.orbit-track circle:focus-visible {
+  stroke: rgba(228, 229, 232, 0.28);
+}
+/* the title and the artist, printed on the funnel's wall at three o'clock: they
+   start at the far end and run towards the eye, in the slot the shader cuts for
+   them. --reach is how much of the wall they have (rings.tsx), in short sides. */
+:is(.ring-view, .ring-drag, .ring-snap) .orbit-tag {
+  display: block;
+}
+.orbit-tag {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 2;
+  translate: 0 -50%;
+  transform-origin: 0 50%;
+  /* out to the wall (RHO), then along it: it leans out by atan(1 / FLARE). Set at
+     twice the size, so it is still sharp at the near end */
+  transform: translateX(calc(var(--m) * 0.285)) rotateY(-33.69deg)
+    translateX(calc(var(--m) * 0.03)) scale(0.5);
+  --u: calc(var(--m) * 2);
+}
+.credit {
+  display: grid;
+  align-content: center;
+  gap: calc(var(--u) * 0.008);
+  width: calc(var(--u) * var(--reach, 0.32));
+  height: calc(var(--u) * 0.124);
+  color: #c4ef1c;
+  white-space: nowrap;
+}
+.credit b {
+  --size: clamp(0.024, var(--reach, 0.32) / var(--em) * 0.98, 0.07);
+  overflow: hidden;
+  padding-bottom: 0.04em;
+  font: 400 calc(var(--u) * var(--size)) / 1 var(--tall);
+  text-overflow: ellipsis;
+}
+/* two lines: closer to the artist, and taller line boxes, or the strokes of Chinese are cut at the foot */
+.credit.two {
+  gap: calc(var(--u) * 0.004);
+}
+.credit.two b {
+  --size: clamp(0.03, var(--reach, 0.32) / var(--em) * 0.98, 0.036);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.1;
+  text-wrap: balance;
+  white-space: normal;
+}
+.credit small {
+  overflow: hidden;
+  font: calc(var(--u) * 0.0165) / 1.1 var(--mono);
+  letter-spacing: 0.12em;
+  color: var(--text);
+  text-overflow: ellipsis;
+}
+.credit b i::after,
+.credit small::after {
+  content: attr(data-t);
+}
+/* black strip over the ring: the codes, then the time, the loop mode and the
+   volume, then the window's caption buttons. In the split it is only the handle
+   that moves the window. */
+html:not(.ring-view, .ring-drag, .ring-snap) .plate-head {
+  background: none;
+}
+html:not(.ring-view, .ring-drag, .ring-snap) .plate-head > * {
+  display: none;
+}
+.plate-head {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 30px;
+  height: var(--top);
+  padding: 0 calc(var(--wco) + 12px) 0 14px;
+  background: #151517;
+  -webkit-app-region: drag;
+}
+.plate-head .codes {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+}
+.plate-head .codes > :first-child {
+  background: var(--acid);
+  color: #151517;
+}
+.plate-tools {
+  --rule: #55585f;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.plate-tools :is(button, input) {
+  -webkit-app-region: no-drag;
+}
+.plate-tools .meter {
+  width: 96px;
+}
+.plate-tools .level {
+  color: var(--text);
+}
+.plate-time {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-right: 8px;
+  font: 12px/1 var(--mono);
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+.plate-time b {
+  font-weight: 400;
+  color: var(--acid);
+}
+.plate-time small {
+  font-size: 10px;
+  color: var(--dim);
+}
+.plate-time :is(b, small)::after {
+  content: attr(data-t);
+}
+/* ───────── rail: an index of columns over the deck ─────────
+   Number then label, columns split by hairlines; the open one is inked. The
+   last, narrow one changes the platform. */
+.rail {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  min-width: 0;
+  padding: 0 calc(var(--m) - 12px);
+  background: var(--ink);
+  border-top: 1px solid var(--line);
+}
+.rail-head {
+  display: none;
+}
+.rail > :is(button, span) {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 40px;
+  padding: 0 12px;
+  font: 500 13px/1 var(--ui);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.rail > :is(button, span) + :is(button, span)::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 12px;
+  bottom: 12px;
+  width: 1px;
+  background: var(--rule);
+}
+.rail > button:hover:not(:disabled, .active) {
+  background: var(--slab);
+}
+.rail > :is(button, span).active {
+  background: var(--chalk);
+  color: var(--ink);
+}
+.rail > .active::before,
+.rail > .active + :is(button, span)::before {
+  visibility: hidden;
+}
+.item-icon {
+  display: none;
+}
+.item-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.item-no {
+  order: -1;
+  font: 9px/1 var(--mono);
+  letter-spacing: 0.1em;
+  color: var(--dim);
+}
+.active .item-no {
+  color: var(--chalk-dim);
+}
+.item-tab {
+  display: grid;
+  place-items: center;
+  margin-left: auto;
+}
+.item-tab svg.lucide {
+  width: 14px;
+  height: 14px;
+}
+.rail > .back {
+  flex: 0 0 auto;
+  color: var(--dim);
+}
+.rail > .linked .item-icon {
+  display: grid;
+  order: 1;
+}
+.rail > .linked .item-icon svg.lucide {
+  width: 14px;
+  height: 14px;
+}
+.rail > .swap {
+  flex: 0 0 44px;
+  justify-content: center;
+  padding: 0;
+}
+.rail > .swap:hover {
+  background: var(--chalk);
+  color: #c4ef1c;
+}
+.rail > .swap:hover::before {
+  visibility: hidden;
+}
+.swap-icon {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+}
+.swap select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+/* ───────── seam: the logo, dead centre on the seam and on the window ─────────
+   Half of the block belongs to the console, half stands on the cover. It shows
+   our logo, or the mark of the platform whose account is connected, and it is
+   the handle of the 环盘视图. */
+.logo {
+  display: block;
+  fill: currentColor;
+}
+.logo-cut {
+  clip-path: inset(0 100% 0 0);
+}
+.logo-cut.b {
+  clip-path: inset(0 0 0 100%);
+}
+.logo-cut.c {
+  clip-path: inset(100% 0 0);
+}
+.logo-cut.d {
+  clip-path: inset(0 0 100%);
+}
+.seam {
+  position: absolute;
+  top: 50%;
+  left: var(--lw);
+  z-index: 6;
+  display: grid;
+  place-content: center;
+  width: var(--block);
+  height: var(--block);
+  padding: 0;
+  background: linear-gradient(#c4ef1c, #c4ef1c) 0 0 / 100% 100% no-repeat;
+  color: #151517;
+  translate: -50% -50%;
+  transition:
+    left 240ms steps(6),
+    top 240ms steps(6),
+    translate 240ms steps(6),
+    background-size 120ms steps(4),
+    color 0s 40ms;
+  touch-action: none;
+  user-select: none;
+  cursor: ew-resize;
+}
+.seam .logo {
+  width: calc(var(--block) * 0.54);
+  height: calc(var(--block) * 0.54);
+}
+.seam .platform-mark {
+  width: calc(var(--block) * 0.58);
+  height: calc(var(--block) * 0.58);
+}
+/* open, the block stands at the window's left edge, level with the cover and the
+   title. At rest only its mark is there, in green; the block comes out from the
+   edge again as soon as it is pressed or pulled. */
+.ring-view .seam {
+  top: calc(50% + var(--top) / 2);
+  translate: 0 -50%;
+}
+.ring-view:not(.ring-drag, .ring-snap, .ring-opening, .ring-closing)
+  .seam:not(:active) {
+  background-size: 0% 100%;
+  color: #c4ef1c;
+}
+.ring-view.ring-closing .seam {
+  top: 50%;
+  translate: -50% -50%;
+}
+.ring-drag .seam {
+  left: calc(var(--lw) - var(--pull, 0px));
+  transition:
+    background-size 120ms steps(4),
+    color 0s 40ms;
+}
+.ring-drag.ring-view .seam {
+  left: var(--pull, 0px);
+}
+.ring-drag,
+.ring-drag * {
+  cursor: ew-resize !important;
+  user-select: none;
+}
+/* printed marks: the dots close up into solid shapes */
+.tally .sprite rect {
+  fill: #151517;
+  stroke: #151517;
+  stroke-width: 0.29;
+}
+
+/* ───────── bay: stage (transparent over the scene) + manifest ───────── */
+.bay,
+.web-slot {
+  position: relative;
+  z-index: 1;
+}
+.web-slot {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.web-slot > * {
+  min-width: 0;
+  min-height: 0;
+}
+.bay {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+  background: var(--ink);
+}
+/* with the queue or the lyrics unfolded under it */
+.bay.open {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+/* the record's sheet: the title at the top, the line of marks at the foot and
+   nothing between them */
+.stage {
+  position: relative;
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: 0 var(--mr) 20px var(--m);
+  overflow: hidden;
+}
+.stage .tally {
+  margin-top: auto;
+}
+.bay.open .stage {
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.codes {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 8px;
+  height: 20px;
+  font: 10px/1 var(--mono);
+  letter-spacing: 0.12em;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.codes i {
+  flex: 1;
+  min-width: 12px;
+  height: 1px;
+  background: var(--text);
+  opacity: 0.35;
+}
+.codes > :first-child {
+  padding: 3px 6px;
+  background: var(--ink);
+}
+.decode {
+  font-style: normal;
+}
+.decode::after {
+  content: attr(data-t);
+}
+/* the title as a wordmark, as large as the line and the window allow; the
+   quality stands after its last word, on the same foot */
+.title {
+  --size: min(
+    calc((100cqw - var(--tag, 0px)) / var(--em)),
+    calc(var(--cap) * var(--k, 1) * 1vh)
+  );
+  /* the whole line: a box fitted to its text would not count the room kept
+     after a last Chinese character */
+  align-self: stretch;
+  max-width: 100%;
+  margin-left: -0.015em;
+  font: 400 clamp(26px, var(--size), 300px) / 1 var(--tall);
+  overflow-wrap: anywhere;
+  transition: font-size 200ms steps(5);
+}
+.title h1 {
+  display: inline;
+  font: inherit;
+}
+.title:has(.quality) {
+  --tag: 146px;
+}
+.title.fine:has(.quality) {
+  --tag: 226px;
+}
+/* the quality never goes to a line of its own: a word joiner ties it to the last
+   word, and a last Chinese character (a box, which no joiner holds) keeps the
+   room for it */
+.title:has(.quality) h1::after {
+  content: "\2060";
+}
+.title:has(.quality) .han.end {
+  margin-right: calc(var(--tag) - 0.24em);
+}
+.title:has(.han.end) .quality {
+  margin-left: calc(14px - var(--tag));
+}
+.bay.open .title {
+  --k: 0.58;
+}
+.han {
+  position: relative;
+  top: -0.035em;
+  display: inline-block;
+  width: 1em;
+  margin-right: -0.24em;
+  font: 700 1em / 1 var(--ui);
+  -webkit-text-stroke: 0.022em currentColor;
+  transform: scaleX(0.74);
+  transform-origin: 0 50%;
+}
+/* ▮▯▮ ✕ ◉ 02/12 ▽ ................ ■ ON AIR */
+.tally {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  height: 22px;
+}
+.tally .barcode {
+  width: 84px;
+  height: 100%;
+  fill: currentColor;
+}
+@media (max-width: 1120px) {
+  .tally .barcode { display: none; }
+}
+.tally .sprite {
+  width: 21px;
+  height: 21px;
+}
+.tally button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 30px;
+  margin: 0 -6px;
+  padding: 0 6px;
+}
+.tally button:hover:not(:disabled) {
+  background: var(--chalk);
+  color: #c4ef1c;
+}
+.tally button:hover:not(:disabled) .sprite rect {
+  fill: #c4ef1c;
+  stroke: #c4ef1c;
+}
+.tally-queue[aria-expanded="true"] .sprite {
+  rotate: 180deg;
+}
+.tally-lyrics {
+  position: relative;
+  font: 600 14px/1 var(--ui);
+  white-space: nowrap;
+}
+.recent-tracks button {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  text-align: left;
+  border-top: 1px solid var(--ink);
+}
+.recent-tracks button:hover, .recent-tracks button:focus-visible {
+  background: var(--fac);
+  color: var(--on-fac);
+}
+.recent-tracks :is(b, small) {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.recent-tracks small {
+  margin-top: 3px;
+  opacity: 0.75;
+}
+.recent-tracks time {
+  font: 12px var(--mono);
+}
+.tally-lyrics[aria-expanded="true"]::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 2px;
+  height: 2px;
+  background: currentColor;
+}
+.tally b {
+  font: 400 21px/1 var(--grid);
+  letter-spacing: 0.04em;
+}
+.tally .status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: auto;
+  font: 10px/1 var(--mono);
+  letter-spacing: 0.18em;
+}
+.tally .status::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  background: currentColor;
+}
+/* credits read as type: artist, album, then the small tools */
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  min-width: 0;
+}
+.artist {
+  font-size: 16px;
+  font-weight: 600;
+}
+.meta .credits {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  min-width: 0;
+}
+.meta .credits > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.meta .credits :is(button, small) {
+  display: block;
+  max-width: 260px;
+  font: 600 16px/1.3 var(--ui);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.meta .credits > button {
+  font-weight: 400;
+  color: var(--dim);
+}
+.meta .credits button:hover {
+  color: var(--text);
+  text-decoration: underline 1px;
+  text-underline-offset: 3px;
+}
+.quality {
+  position: relative;
+  display: inline-block;
+  margin-left: 14px;
+  font: 700 13px/1 var(--ui);
+  white-space: nowrap;
+}
+.quality select {
+  height: 26px;
+  padding: 0 24px 0 9px;
+  border: 0;
+  border-radius: 0;
+  background: var(--chalk) var(--chev-a) right 9px center no-repeat;
+  font: inherit;
+  color: #c4ef1c;
+  cursor: pointer;
+}
+.quality select:hover {
+  background-color: var(--acid-hi);
+}
+/* what the platform really sends, over the choice */
+.quality small {
+  position: absolute;
+  left: 0;
+  bottom: 100%;
+  margin-bottom: 6px;
+  font: 10px/1 var(--mono);
+  letter-spacing: 0;
+}
+.title.fine .quality {
+  vertical-align: 0.06em;
+}
+.title.fine .quality small {
+  position: static;
+  margin: 0 0 0 8px;
+}
+/* keep this song in a list */
+.keep {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+}
+.keep:hover {
+  background: var(--chalk);
+  color: #c4ef1c;
+}
+.keep svg.lucide {
+  width: 18px;
+  height: 18px;
+}
+.heart, .heart .keep, .sleep, .queue-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.heart .keep {
+  width: auto;
+  padding: 0 5px;
+}
+.heart [aria-pressed="true"] svg {
+  color: #c11642;
+}
+.heart small {
+  font-size: 11px;
+}
+.heart small button {
+  margin-left: 6px;
+  text-decoration: underline;
+}
+.sleep {
+  position: relative;
+  padding: 3px;
+}
+.sleep select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.sleep:hover, .sleep:focus-within, .sleep:has(b) {
+  color: var(--ink);
+  background: var(--chalk);
+}
+.saved-list summary {
+  padding: 12px 8px;
+  cursor: pointer;
+  border-top: 1px solid var(--rule);
+  font-weight: 600;
+}
+.saved-list summary:hover {
+  background: var(--slab);
+}
+.caption svg.lucide {
+  vertical-align: middle;
+}
+/* ───────── manifest: queue / lyrics ───────── */
+.manifest {
+  position: relative;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  animation: rows-in 220ms steps(6);
+}
+/* the list scrolls in its own row, with or without a line over it */
+.manifest:has(> .caption) {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.caption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 14px var(--mr) 8px var(--m);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.caption > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+.caption select {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  border: 0;
+  padding: 0 24px 0 9px;
+  appearance: none;
+  background: var(--chalk) var(--chev-a) right 9px center no-repeat;
+  color: var(--ink);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.caption button {
+  height: 26px;
+  padding: 0 10px;
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: 12px;
+}
+.caption button:hover:not(:disabled, .active) {
+  background: var(--chalk);
+  color: var(--ink);
+}
+.caption button.active {
+  background: var(--chalk);
+  color: var(--ink);
+}
+.caption small {
+  margin-left: auto;
+  font: 9px/1 var(--mono);
+  letter-spacing: 0.16em;
+  color: var(--dim);
+}
+/* the queue: ruled rows of type; the playing row is inked */
+.list {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 var(--mr) 16px var(--m);
+  overflow: auto;
+}
+.list > button,
+.web-row > button:first-child {
+  position: relative;
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+  min-height: 46px;
+  padding: 6px 10px 6px 8px;
+  border-top: 1px solid var(--rule);
+  font: 10px/1 var(--mono);
+  letter-spacing: 0.06em;
+  color: var(--dim);
+}
+.list > button:last-child,
+.web-row:last-child {
+  border-bottom: 1px solid var(--rule);
+}
+/* covers stay in the document (the record is on the right) but not in view */
+.list > button img,
+.web-row img {
+  display: none;
+}
+.list > button div,
+.web-row span {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+}
+.list b,
+.web-row b {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 600 14px/1.2 var(--ui);
+  letter-spacing: 0;
+  color: var(--text);
+}
+.list > button small,
+.web-row span small {
+  flex: 0 10 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 12px/1.2 var(--ui);
+  letter-spacing: 0;
+  color: var(--dim);
+}
+.list > button:hover:not(:disabled, .active),
+.web-row > button:hover:not(:disabled, .active) {
+  background: var(--slab);
+}
+.list > button.active,
+.web-row > button.active {
+  border-color: transparent;
+  background: var(--chalk);
+  color: var(--chalk-dim);
+  padding-right: 44px;
+}
+.list > button.active + button {
+  border-top-color: transparent;
+}
+.list > button.active :is(b, small),
+.web-row > button.active :is(b, small) {
+  color: var(--ink);
+}
+/* the playing mark on the inked row */
+.now {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  color: var(--ink);
+}
+.now svg.lucide {
+  width: 16px;
+  height: 16px;
+}
+.list > p,
+.lyrics > p,
+.library > p,
+.cloud article > p {
+  display: grid;
+  place-items: center;
+  min-height: 96px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  background: var(--slash) 0 0 / 100% 100%;
+  color: var(--dim);
+  font-size: 13px;
+  text-align: center;
+}
+.list > p[role="status"] {
+  border-color: var(--pink);
+  color: var(--text);
+}
+.web-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.web-row > button:first-child {
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+}
+.web-row > button:first-child > small {
+  font: 10px/1 var(--ui);
+}
+.web-row > button.active {
+  padding-right: 10px;
+}
+.web-more {
+  width: 38px;
+  border-top: 1px solid var(--rule);
+  color: var(--dim);
+  font-size: 12px;
+  text-align: center;
+}
+.web-more:hover {
+  background: var(--chalk);
+  color: var(--ink);
+}
+.web-row:has(> button.active) .web-more {
+  border-top-color: transparent;
+  background: var(--chalk);
+  color: var(--ink);
+  box-shadow: inset 1px 0 var(--chalk-dim);
+}
+.lyrics {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  padding: 8px var(--mr) 0 var(--m);
+  overflow: auto;
+}
+/* room for the last line to stand in the middle; as a padding it would keep the
+   whole box from getting lower than this */
+.lyrics::after {
+  content: "";
+  flex: none;
+  padding-bottom: 45%;
+}
+.lyrics > button {
+  flex: none;
+  padding: 6px 10px 6px 14px;
+  color: var(--dim);
+  font-size: 15px;
+  line-height: 1.45;
+}
+.lyrics > button small {
+  display: block;
+  font-size: 12px;
+  opacity: 0.8;
+}
+.lyrics > button:hover:not(:disabled) {
+  background: var(--slab);
+  color: var(--text);
+}
+.lyrics > button.active {
+  box-shadow: inset 3px 0 var(--line);
+  color: var(--text);
+  font-weight: 700;
+}
+.web-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  padding: 2px var(--mr) 14px var(--m);
+  overflow: auto;
+}
+.web-options p {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  color: var(--dim);
+  font-size: 13px;
+}
+.web-options p strong {
+  display: block;
+  color: var(--text);
+}
+.web-options > button {
+  flex: none;
+  height: 38px;
+  padding: 0 12px;
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: 13px;
+}
+.web-options > button:hover:not(:disabled) {
+  background: var(--chalk);
+  color: var(--ink);
+}
+.web-options form {
+  display: flex;
+  gap: 4px;
+}
+.web-options input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  outline: 0;
+}
+.web-options input:focus {
+  box-shadow: 0 1px 0 var(--line);
+}
+.web-options form button {
+  padding: 0 12px;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+/* ───────── acid: the action colour ───────── */
+.acid {
+  background: var(--acid) !important;
+  color: var(--ink) !important;
+}
+.acid:hover:not(:disabled) {
+  background: var(--acid-hi) !important;
+}
+
+/* ───────── deck: seek rule · readout · transport · aux · key line ───────── */
+.deck {
+  position: relative;
+  z-index: 3;
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  column-gap: 22px;
+  grid-template-rows: var(--seek) var(--deckrow) var(--cmd);
+  grid-template-areas:
+    "seek seek seek"
+    "readout controls aux"
+    "cmd cmd cmd";
+  background: var(--ink);
+  border-top: 1px solid var(--line);
+}
+/* registration marks where the deck's rule meets the frame */
+.deck::before,
+.deck::after {
+  content: "";
+  position: absolute;
+  top: -6px;
+  z-index: 2;
+  width: 11px;
+  height: 11px;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--text), var(--text)) 50% 0 / 1px 100% no-repeat,
+    linear-gradient(var(--text), var(--text)) 0 50% / 100% 1px no-repeat;
+}
+.deck::before {
+  left: 5px;
+}
+.deck::after {
+  right: 5px;
+}
+.deck > .seek {
+  grid-area: seek;
+}
+.deck > .readout {
+  grid-area: readout;
+}
+.deck > .controls {
+  grid-area: controls;
+}
+.deck > .aux {
+  grid-area: aux;
+}
+.deck > .cmd {
+  grid-area: cmd;
+}
+/* seek: a hairline, the played part a solid 3px bar, the head a tick */
+.seek {
+  position: relative;
+  display: block;
+  margin: 0 var(--mr) 0 var(--m);
+}
+.seek::before,
+.seek-lit {
+  content: "";
+  position: absolute;
+  left: 0;
+}
+.seek::before {
+  right: 0;
+  top: 7px;
+  height: 1px;
+  background: var(--rule);
+}
+.seek-lit {
+  top: 6px;
+  width: calc(var(--p) * 100%);
+  height: 3px;
+  background: var(--acid);
+}
+.seek-head {
+  position: absolute;
+  top: 2px;
+  bottom: 0;
+  left: calc(var(--p) * 100%);
+  width: 2px;
+  background: var(--chalk);
+}
+.seek input,
+.meter input {
+  position: absolute;
+  inset: -6px 0 -4px;
+  width: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.seek input:disabled {
+  cursor: default;
+}
+.readout {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  align-self: center;
+  padding-left: var(--m);
+  white-space: nowrap;
+}
+.readout b {
+  font: 400 24px/1 var(--grid);
+  letter-spacing: 0.02em;
+}
+.readout small {
+  font: 11px/1 var(--mono);
+  letter-spacing: 0.1em;
+  color: var(--dim);
+}
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  align-self: center;
+}
+.controls > button {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 40px;
+}
+.controls > button:hover:not(:disabled, .acid) {
+  background: var(--chalk);
+  color: var(--ink);
+}
+.controls > .play {
+  grid-template-columns: auto auto auto;
+  gap: 10px;
+  width: 156px;
+  padding: 0 10px 0 14px;
+  justify-content: space-between;
+}
+.play svg.lucide {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+}
+.play-label {
+  font: 400 13px/1 var(--grid);
+  letter-spacing: 0.08em;
+}
+.aux {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  min-width: 0;
+  padding-right: var(--mr);
+}
+.mode {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  min-width: 0;
+  padding: 0 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.mode:hover:not(:disabled) {
+  background: var(--chalk);
+  color: var(--ink);
+}
+.mode svg.lucide {
+  width: 15px;
+  height: 15px;
+}
+.web-track {
+  display: grid;
+  gap: 2px;
+  max-width: 240px;
+  padding: 0 16px;
+  text-align: left;
+}
+.web-track :is(b, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.web-track b {
+  font-size: 12px;
+  line-height: 1.1;
+}
+.web-track small {
+  font-size: 10px;
+  line-height: 1.1;
+  color: var(--dim);
+}
+.volume {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.volume > button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+}
+.volume > button:hover:not(:disabled) {
+  background: var(--chalk);
+  color: var(--ink);
+}
+.volume svg.lucide {
+  width: 16px;
+  height: 16px;
+}
+/* volume: the same rule and bar as the seek */
+.meter {
+  position: relative;
+  display: block;
+  width: 84px;
+  height: 12px;
+  background: linear-gradient(var(--rule), var(--rule)) 0 50% / 100% 1px
+    no-repeat;
+}
+.meter i {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  height: 4px;
+  width: calc(var(--v) * 100%);
+  max-width: 100%;
+  background: var(--acid);
+}
+.level {
+  min-width: 26px;
+  font: 400 11px/1 var(--mono);
+  letter-spacing: 0.08em;
+  color: var(--dim);
+}
+/* the key line: shortcuts flush left, switches flush right */
+.cmd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  padding: 0 var(--mr) 0 var(--m);
+  border-top: 1px solid var(--rule);
+  font-size: 11px;
+  color: var(--dim);
+}
+.cmd-keys {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.cmd-keys .key:nth-of-type(n + 2) {
+  margin-left: 12px;
+}
+.deck kbd.key {
+  border-radius: 0;
+}
+.fx-switch {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 18px;
+  font: 9px/1 var(--mono);
+  letter-spacing: 0.16em;
+  color: var(--text);
+}
+.fx-switch i {
+  padding: 3px 5px;
+  font-style: normal;
+  box-shadow: inset 0 0 0 1px currentColor;
+  color: var(--dim);
+}
+.fx-switch[aria-pressed="true"] i {
+  background: var(--acid);
+  box-shadow: none;
+  color: var(--ink);
+}
+output {
+  position: absolute;
+  /* over the rail and the line of marks, and never in the way of a press */
+  bottom: calc(100% + 106px);
+  left: var(--m);
+  z-index: 6;
+  pointer-events: none;
+  padding: 7px 14px;
+  border-radius: 3px;
+  background: var(--pink);
+  color: #151517;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ring-view #root:has(.plate) output {
+  visibility: visible;
+  bottom: 40px;
+  left: 44px;
+}
+.connection-error {
+  position: fixed;
+  top: calc(var(--head) + 10px);
+  left: calc(var(--lw) / 2);
+  z-index: 40;
+  transform: translateX(-50%);
+  padding: 8px 16px;
+  border-radius: 3px;
+  background: var(--pink);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* ───────── waiting / link loader ───────── */
+.waiting {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+  padding: 24px;
+  background: var(--ink) linear-gradient(var(--line), var(--line)) 50% 0 / 1px
+    100% no-repeat;
+  color: var(--dim);
+  text-align: center;
+}
+.waiting > button:not(.acid) {
+  padding: 10px 16px;
+  border-radius: 3px;
+  background: var(--slab);
+}
+.waiting > .acid {
+  height: 38px;
+  padding: 0 18px;
+  border-radius: 3px;
+}
+.linking {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  padding: 18px 26px;
+  background: var(--ink);
+  font-size: 13px;
+  color: var(--acid);
+}
+.link {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.link .sprite {
+  width: 46px;
+  height: 46px;
+}
+.link .sprite.phones {
+  color: var(--text);
+}
+.link .sprite.tower {
+  color: var(--dim);
+}
+.link.lock .sprite.tower {
+  color: var(--acid);
+}
+.link-line {
+  position: relative;
+  width: 150px;
+  height: 1px;
+  background: var(--dim);
+}
+.link-line i {
+  position: absolute;
+  top: -2px;
+  left: 0;
+  width: 5px;
+  height: 5px;
+  background: var(--acid);
+}
+.link-line i + i {
+  left: auto;
+  right: 0;
+}
+.link.lock .link-line {
+  background: var(--acid);
+}
+
+/* ───────── library (.cloud): playlist index + article ───────── */
+.cloud {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 252px minmax(0, 1fr);
+  min-height: 0;
+  background: var(--ink);
+}
+.cloud > nav {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 12px 16px 16px var(--m);
+  overflow: auto;
+  border-right: 1px solid var(--line);
+}
+.railhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 2px 6px;
+  font-weight: 700;
+  font-size: 15px;
+  white-space: nowrap;
+}
+.railhead button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px 0 7px;
+  background: var(--acid);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+.railhead svg.lucide {
+  width: 15px;
+  height: 15px;
+}
+.cloud > nav > button {
+  flex: none;
+  height: 34px;
+  margin: 4px 0 2px;
+  padding: 0 10px;
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: 13px;
+}
+.cloud > nav > button:hover {
+  background: var(--chalk);
+  color: var(--ink);
+}
+.cloud > nav h4 {
+  padding: 16px 0 7px;
+  font: 600 11px/1 var(--ui);
+  letter-spacing: 0.08em;
+  color: var(--dim);
+}
+.cloud > nav > div:not(.railhead) {
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid var(--rule);
+}
+.cloud > nav > div:not(.railhead) > button {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  min-height: 40px;
+  padding: 5px 8px 5px 0;
+  border-top: 1px solid var(--rule);
+}
+.cloud > nav > div:not(.railhead) > button img {
+  width: 30px;
+  height: 30px;
+  object-fit: cover;
+}
+.cloud > nav > div:not(.railhead) > button b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 500;
+}
+.cloud > nav > div:not(.railhead) > button small {
+  font: 10px/1 var(--mono);
+  color: var(--dim);
+}
+.cloud > nav > div:not(.railhead) > button:hover:not(.active) {
+  background: var(--slab);
+}
+.cloud > nav > div:not(.railhead) > button.active {
+  padding-left: 5px;
+  border-color: transparent;
+  background: var(--chalk);
+  color: var(--ink);
+}
+.cloud > nav > div:not(.railhead) > button.active + button {
+  border-top-color: transparent;
+}
+.cloud > nav > div:not(.railhead) > button.active small {
+  color: var(--chalk-dim);
+}
+.cloud > article {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+  padding: 16px var(--mr) 28px 28px;
+  overflow: auto;
+}
+.cloud > article > small {
+  color: var(--dim);
+  font-size: 12px;
+}
+.cloud > article > p[role="status"] {
+  min-height: 0;
+  padding: 9px 12px;
+  background: none;
+  border-color: var(--acid);
+  color: var(--text);
+  text-align: left;
+  place-items: start;
+}
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.cloud .tools > button,
+.cloud .tools > input,
+dialog .tools > button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 3px;
+  background: var(--slab);
+  font-size: 13px;
+}
+/* on the acid paper: ruled, square, unfilled */
+.cloud .tools > button {
+  border-radius: 0;
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.cloud .tools > input {
+  border-radius: 0;
+  background: none;
+}
+.cloud .tools > button:hover:not(:disabled, .acid, .active) {
+  background: var(--chalk);
+  color: var(--ink);
+}
+.cloud .tools > button.active {
+  background: var(--chalk);
+  color: var(--ink);
+}
+.cloud .tools > button svg.lucide {
+  width: 16px;
+  height: 16px;
+}
+.cloud .tools > button[aria-label] {
+  justify-content: center;
+  width: 32px;
+  padding: 0;
+}
+.cloud .tools > input {
+  flex: 1;
+  min-width: 140px;
+  max-width: 320px;
+  border-bottom: 1px solid var(--line);
+  outline: 0;
+}
+.cloud .tools > input:focus {
+  box-shadow: 0 1px 0 var(--line);
+}
+.cloud .tools > input::placeholder {
+  color: var(--dim);
+}
+.cloud .tools > b {
+  padding: 0 8px;
+  font-size: 14px;
+}
+.results {
+  padding: 6px 0;
+  border-block: 1px solid var(--rule);
+  font: 11px/1 var(--mono);
+  color: var(--dim);
+}
+.results > b {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--ui);
+  color: var(--text);
+}
+.results > small {
+  margin: 0 6px 0 auto;
+}
+.overview h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font: 400 20px/1 var(--grid);
+}
+.overview h2 span {
+  font: 11px/1 var(--mono);
+  color: var(--acid);
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  gap: 18px 14px;
+  margin-top: 12px;
+}
+.tiles > button {
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  padding: 0 0 8px;
+  min-width: 0;
+}
+.tiles > button img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  margin-bottom: 6px;
+}
+.tiles b {
+  padding: 0 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+}
+.tiles small {
+  padding: 0 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--dim);
+}
+.tiles > button:hover {
+  background: var(--chalk);
+  color: var(--ink);
+}
+.tiles > button:hover small {
+  color: var(--chalk-dim);
+}
+.summary {
+  display: grid;
+  grid-template-columns: 172px minmax(0, 1fr);
+  gap: 20px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.summary > img {
+  width: 172px;
+  height: 172px;
+  object-fit: cover;
+}
+.summary > div {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.summary span {
+  font: 10px/1 var(--mono);
+  letter-spacing: 0.12em;
+  color: var(--dim);
+}
+.summary h2 {
+  font: 400 46px/1 var(--tall);
+  overflow-wrap: anywhere;
+}
+.summary p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--dim);
+}
+.summary .tools {
+  margin-top: auto;
+}
+.library {
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid var(--rule);
+}
+.songrow {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1.4fr) minmax(0, 1fr) 44px 32px
+    auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 5px 6px 5px 0;
+  border-top: 1px solid var(--rule);
+}
+.songrow:hover {
+  background: var(--slab);
+}
+.library .songrow.with-queue {
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) 40px auto 32px auto;
+  gap: 5px;
+}
+.queue-actions button {
+  display: grid;
+  width: 27px;
+  height: 32px;
+  place-items: center;
+}
+.queue-actions button:hover {
+  background: var(--chalk);
+  color: var(--ink);
+}
+.songrow > button:first-child {
+  display: grid;
+  grid-template-columns: 36px minmax(0, auto) auto;
+  justify-content: start;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.songrow > button:first-child img {
+  width: 36px;
+  height: 36px;
+  object-fit: cover;
+}
+.songrow > button:first-child b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+}
+.songrow > button:first-child span {
+  padding: 2px 5px;
+  border: 1px solid var(--acid);
+  font: 9px/1 var(--mono);
+  color: var(--acid);
+}
+.songrow > button:first-child:hover b {
+  text-decoration: underline 1px;
+  text-underline-offset: 3px;
+}
+.songrow > small {
+  font: 10px/1 var(--mono);
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.songrow > button:not(:first-child) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 32px;
+  min-width: 32px;
+  padding: 0 8px;
+  box-shadow: inset 0 0 0 1px var(--rule);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.songrow > button:not(:first-child):hover {
+  background: var(--chalk);
+  color: var(--ink);
+}
+.songrow > button svg.lucide {
+  width: 15px;
+  height: 15px;
+}
+.songrow .credits {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--dim);
+  white-space: nowrap;
+}
+.songrow .credits > div {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+.songrow .credits :is(button, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+}
+.songrow .credits button:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+.hits .songrow {
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto 32px;
+}
+
+/* ───────── dialogs: faction header, charcoal body, chamfered corner ───────── */
+dialog {
+  width: min(560px, calc(100vw - 48px));
+  max-height: calc(100vh - 80px);
+  padding: 0 0 18px;
+  border: 0;
+  background: var(--panel);
+  color: var(--text);
+  clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%);
+  overflow: auto;
+  counter-reset: sec;
+}
+dialog::backdrop {
+  background: rgba(8, 8, 12, 0.76);
+}
+dialog[data-form]::before {
+  content: attr(data-form);
+  display: block;
+  padding: 9px 18px 7px;
+  background: var(--void);
+  font: 9px/1 var(--mono);
+  letter-spacing: 0.22em;
+  color: var(--dim);
+}
+dialog h2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 10px 8px 18px;
+  background: var(--fac);
+  color: var(--on-fac);
+  font-size: 19px;
+  font-weight: 700;
+}
+dialog h2 button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 8px 0 10px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.14);
+}
+dialog h2 button:hover {
+  background: var(--ink);
+  color: var(--text);
+}
+dialog > :not(h2),
+dialog > form > :not(h2) {
+  margin-left: 18px;
+  margin-right: 18px;
+}
+dialog > form {
+  margin: 0;
+}
+dialog > form > h2 {
+  margin-bottom: 4px;
+}
+dialog h3 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 18px;
+  margin-bottom: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+dialog h3::before {
+  counter-increment: sec;
+  content: counter(sec, decimal-leading-zero);
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 20px;
+  border-radius: 2px;
+  background: var(--chalk);
+  color: var(--ink);
+  font: 10px/1 var(--mono);
+}
+dialog h3 svg.lucide {
+  width: 16px;
+  height: 16px;
+  color: var(--dim);
+}
+dialog p {
+  margin-top: 8px;
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: var(--dim);
+}
+dialog p[role="status"] {
+  color: var(--text);
+}
+.remote {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+.remote button {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 12px 6px 10px;
+  border-radius: 3px;
+  background: var(--slab);
+  font-size: 12px;
+  text-align: center;
+}
+.remote button:hover:not(:disabled) {
+  background: var(--chalk);
+  color: var(--ink);
+}
+button.platform {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: calc(100% - 36px);
+  height: 42px;
+  margin-top: 4px;
+  padding: 0 14px;
+  border-radius: 3px;
+  background: var(--slab);
+  font-weight: 600;
+}
+button.platform span {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--dim);
+}
+button.platform:hover {
+  background: var(--chalk);
+  color: var(--ink);
+}
+button.platform:hover span {
+  color: var(--chalk-dim);
+}
+dialog label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 104px;
+  margin-top: 18px;
+  border: 1px dashed var(--line);
+  background: var(--slash) 0 0 / 100% 100%;
+  font-weight: 600;
+  cursor: pointer;
+}
+dialog label:hover {
+  border-color: var(--acid);
+  color: var(--acid);
+}
+dialog label input[type="file"] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+dialog input:not([type="file"]),
+dialog select {
+  display: block;
+  width: calc(100% - 36px);
+  height: 40px;
+  margin-top: 10px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: var(--slab);
+  outline: 0;
+}
+dialog select {
+  padding-right: 30px;
+  background: var(--slab) var(--chev) right 12px center no-repeat;
+}
+dialog input:focus {
+  border-color: var(--acid);
+}
+dialog form > button.acid {
+  display: block;
+  width: calc(100% - 36px);
+  height: 44px;
+  margin-top: 12px;
+  border-radius: 3px;
+  font-weight: 700;
+  text-align: center;
+}
+dialog .tools {
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+/* ───────── 沉浸模式: the curved wall (dialog.arc, full window) ───────── */
+dialog.arc {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  background: #050409;
+  clip-path: none;
+  overflow: hidden;
+  outline: 0;
+  user-select: none;
+}
+.arc-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: #050409;
+}
+dialog.arc::backdrop {
+  background: #050409;
+}
+dialog.arc > * {
+  margin: 0;
+}
+dialog.arc.idle {
+  cursor: none;
+}
+.defs {
+  position: absolute;
+}
+.arc-wall {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+/* LED face: a 1px dark lattice over the wall */
+.arc-screen {
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(5, 4, 9, 0.34) 0 1px,
+      transparent 1px 3px
+    ),
+    repeating-linear-gradient(
+      0deg,
+      rgba(5, 4, 9, 0.34) 0 1px,
+      transparent 1px 3px
+    );
+  pointer-events: none;
+}
+.arc-intro {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #050409;
+}
+.arc-intro.boot {
+  background: #050409 var(--grid-plus) center / 72px 72px;
+}
+/* the slot loader (load.tsx): one canvas, a wall bent round the viewer */
+.load-wall {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* HUD in front of the wall */
+.arc-hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.arc-hud.off {
+  visibility: hidden;
+}
+.arc-hud button {
+  pointer-events: auto;
+}
+.arc-top {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  transform: translateX(-50%);
+  font: 10px/1 var(--mono);
+  letter-spacing: 0.16em;
+  color: var(--text);
+  white-space: nowrap;
+}
+.arc-top i {
+  width: 1px;
+  height: 9px;
+  background: var(--line);
+}
+.arc-top .on {
+  color: var(--acid);
+}
+.arc-x {
+  --x-c: rgba(228, 229, 232, 0.55);
+}
+.arc-x.a {
+  left: 27%;
+  top: 30%;
+}
+.arc-x.b {
+  right: 27%;
+  top: 30%;
+}
+.arc-x.c {
+  left: 27%;
+  top: 70%;
+}
+.arc-x.d {
+  right: 27%;
+  top: 70%;
+}
+.arc-read {
+  position: absolute;
+  top: calc(57% - 6px);
+  display: grid;
+  gap: 4px;
+  font: 10px/1 var(--mono);
+  letter-spacing: 0.14em;
+  color: var(--cyan);
+}
+.arc-read.l {
+  right: calc(50% + clamp(110px, 15vw, 280px) + 72px);
+  justify-items: end;
+}
+.arc-read.l b {
+  font-weight: 400;
+  color: var(--text);
+}
+.arc-read.r {
+  left: calc(50% + clamp(110px, 15vw, 280px) + 72px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.arc-read.r .logo {
+  width: 26px;
+  height: 26px;
+  color: var(--cyan);
+}
+.arc-read.r span {
+  display: grid;
+  gap: 4px;
+}
+.arc-read em {
+  font-style: normal;
+}
+.arc-read em::after {
+  content: attr(data-t);
+}
+.arc-core {
+  position: absolute;
+  left: 50%;
+  top: 57%;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  width: min(1040px, 86vw);
+  transform: translate(-50%, -25px);
+  text-align: center;
+}
+.arc-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.arc-link .sprite {
+  width: 34px;
+  height: 34px;
+}
+.arc-link .sprite.phones {
+  color: var(--text);
+}
+.arc-link .sprite.tower {
+  color: var(--acid);
+}
+/* the song as a line from the listener to the mast; taller than it looks, so it
+   is easy to take hold of */
+.arc-wire {
+  --half: clamp(110px, 15vw, 280px);
+  position: relative;
+  width: calc(var(--half) * 2);
+  height: 44px;
+  background: linear-gradient(var(--acid), var(--acid)) 0 50% / 100% 1px
+    no-repeat;
+  outline: none;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: pointer;
+}
+.arc-wire[aria-disabled="true"] {
+  pointer-events: none;
+}
+.arc-wire[data-held] {
+  cursor: grabbing;
+}
+.arc-wire i {
+  position: absolute;
+  top: calc(50% - 2px);
+  width: 5px;
+  height: 5px;
+  background: var(--acid);
+  pointer-events: none;
+}
+.arc-wire .arc-done {
+  top: calc(50% - 1px);
+  left: 0;
+  width: calc(var(--p) * 100%);
+  height: 3px;
+}
+.arc-wire .arc-at {
+  left: calc(var(--p) * 100%);
+  translate: -50% 0;
+}
+.arc-wire:is(:hover, :focus-visible, [data-held]) .arc-at {
+  top: calc(50% - 8px);
+  width: 9px;
+  height: 17px;
+  outline: 2px solid #050409;
+}
+.arc-at em {
+  position: absolute;
+  bottom: calc(100% + 9px);
+  left: 50%;
+  padding: 4px 6px;
+  translate: -50% 0;
+  background: var(--acid);
+  font: normal 11px/1 var(--mono);
+  letter-spacing: 0.08em;
+  color: var(--ink);
+  visibility: hidden;
+}
+.arc-at em::after {
+  content: attr(data-t);
+}
+.arc-wire:is(:hover, :focus-visible, [data-held]) em {
+  visibility: visible;
+}
+/* the signal runs from the mast to where the song is */
+.arc-run {
+  right: 0;
+}
+.arc-link:not(.live) .arc-run,
+.arc-wire[data-held] .arc-run {
+  visibility: hidden;
+}
+/* small type keeps its own ground over a bright picture */
+.arc.film :is(.arc-state, .arc-read > b, .arc-read > span) {
+  padding: 3px 6px;
+  background: rgba(5, 4, 9, 0.82);
+}
+.arc.film .arc-line small {
+  width: fit-content;
+  margin-inline: auto;
+  padding: 3px 8px;
+  background: rgba(5, 4, 9, 0.82);
+}
+.arc.film .arc-read {
+  gap: 0;
+}
+.arc.film .arc-read.r {
+  gap: 8px;
+}
+/* a film is for watching: while the pointer rests, only the words stay */
+.arc.film.idle .arc-hud > :not(.arc-core),
+.arc.film.idle .arc-core > :not(.arc-line) {
+  visibility: hidden;
+}
+.arc-state {
+  margin-top: 5px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--acid);
+}
+.arc-title {
+  max-width: 100%;
+  overflow: hidden;
+  font: 400 clamp(36px, min(6vw, 10vh), 112px) / 1 var(--tall);
+  color: var(--chalk);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.arc-title span,
+.arc-sub span,
+.arc-line span {
+  padding: 0 0.22em;
+  background: rgba(5, 4, 9, 0.82);
+}
+.arc-sub {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 13px;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.arc-line {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  margin-top: 8px;
+  font-size: clamp(14px, 1.3vw, 19px);
+  font-style: normal;
+  color: var(--acid);
+}
+.arc-line small {
+  font-size: 12px;
+  color: var(--text);
+}
+.arc-pads {
+  position: absolute;
+  left: 50%;
+  bottom: 60px;
+  display: flex;
+  gap: 4px;
+  transform: translateX(-50%);
+}
+.arc-pads button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: clamp(104px, 8.4vw, 140px);
+  height: 30px;
+  border-radius: 2px;
+  background: rgba(215, 217, 221, 0.26);
+  font-size: 13px;
+  color: var(--chalk);
+}
+.arc-pads button svg.lucide {
+  width: 14px;
+  height: 14px;
+}
+.arc-pads button:hover:not(:disabled) {
+  background: var(--chalk);
+  color: var(--ink);
+}
+.arc-pads button:disabled {
+  color: var(--chalk-dim);
+}
+.arc-bar {
+  position: absolute;
+  inset: auto 0 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  height: 36px;
+  padding: 0 14px;
+  border-top: 1px solid #1d1b26;
+  background: #0b0a10;
+}
+.arc-keys {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--text);
+  white-space: nowrap;
+}
+.arc-keys .key:not(:first-child) {
+  margin-left: 12px;
+}
+.arc-pill {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 22px;
+  padding: 0 20px;
+  border-radius: 3px;
+  background: var(--slab);
+  font-size: 13px;
+  color: var(--chalk);
+  white-space: nowrap;
+}
+.arc-pill b {
+  font: 400 11px/1 var(--mono);
+  letter-spacing: 0.1em;
+  color: var(--fac);
+}
+.arc-pill i {
+  width: 1px;
+  height: 11px;
+  background: var(--line);
+}
+.arc-count {
+  justify-self: end;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: var(--slab);
+  font: 11px/1 var(--mono);
+  letter-spacing: 0.1em;
+  color: var(--acid);
+}
+.arc-count.hot {
+  background: var(--acid);
+  color: var(--ink);
+}
+.arc-ghost {
+  position: absolute;
+  left: 14px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  color: var(--dim);
+}
+.arc-switch {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 18px;
+  padding: 0 6px 0 0;
+  font: 9px/1 var(--mono);
+  letter-spacing: 0.16em;
+  color: var(--text);
+}
+.arc-switch .key {
+  min-width: 16px;
+  height: 18px;
+  padding: 0 4px;
+  border: 0;
+  background: var(--chalk);
+  color: var(--ink);
+  font-size: 8px;
+  opacity: 1;
+}
+.arc-switch:hover:not(:disabled),
+.desk-switch[aria-pressed="true"] {
+  background: var(--chalk);
+  color: var(--ink);
+}
+.cmd-end {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+/* ───────── handshake (boot), relink (node change), mosaic (track change) ───────── */
+.handshake {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  place-items: center;
+  background: var(--ink);
+  pointer-events: none;
+}
+.handshake.out {
+  background: transparent;
+}
+.hs-grid {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(var(--panel), var(--panel)) 25% 0 / 1px 100% no-repeat,
+    linear-gradient(var(--panel), var(--panel)) 50% 0 / 1px 100% no-repeat,
+    linear-gradient(var(--panel), var(--panel)) 75% 0 / 1px 100% no-repeat,
+    linear-gradient(var(--panel), var(--panel)) 0 33.3% / 100% 1px no-repeat,
+    linear-gradient(var(--panel), var(--panel)) 0 66.6% / 100% 1px no-repeat;
+}
+.handshake > .cross.tl,
+.handshake > .cross.tr {
+  top: 18px;
+}
+.handshake > .cross.tl,
+.handshake > .cross.bl {
+  left: 18px;
+}
+.handshake > .cross.tr,
+.handshake > .cross.br {
+  right: 18px;
+}
+.handshake > .cross.bl,
+.handshake > .cross.br {
+  bottom: 18px;
+}
+.hs-core {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+}
+.hs-core .link .sprite {
+  width: 58px;
+  height: 58px;
+}
+.hs-core .link-line {
+  width: 190px;
+}
+.hs-core b {
+  margin-top: 8px;
+  font-size: 14px;
+  color: var(--acid);
+}
+.hs-core span {
+  font: 10px/1 var(--mono);
+  letter-spacing: 0.2em;
+  color: var(--dim);
+}
+.handshake.lock .hs-core span {
+  color: var(--text);
+}
+:is(.mosaic, .relink, .hs-out, .arc-drop) {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  grid-template-columns: repeat(var(--cols), 1fr);
+  grid-template-rows: repeat(var(--rows), 1fr);
+  pointer-events: none;
+}
+.relink {
+  position: fixed;
+  z-index: 60;
+}
+:is(.mosaic, .relink, .hs-out, .arc-drop) > i {
+  visibility: hidden;
+  animation: hold calc((var(--d) + 1) * 58ms) steps(1);
+}
+.relink > i {
+  animation-duration: calc((var(--d) + 2) * 64ms);
+}
+.hs-out > i {
+  animation-duration: calc((var(--d) + 1) * 60ms);
+}
+@keyframes hold {
+  from,
+  to {
+    visibility: visible;
+  }
+}
+.mosaic .m0,
+.mosaic .m1 {
+  background: var(--fac);
+}
+.mosaic .m2,
+.relink .m3 {
+  background: var(--fac);
+  -webkit-mask: var(--plus) 0 0 / 10px 10px;
+  mask: var(--plus) 0 0 / 10px 10px;
+}
+.mosaic .m3 {
+  background: var(--ink);
+  -webkit-mask: var(--dots) 0 0 / 4px 4px;
+  mask: var(--dots) 0 0 / 4px 4px;
+}
+.mosaic .m4 {
+  background: var(--ink);
+}
+.relink :is(.m0, .m1, .m2) {
+  background: var(--fac);
+}
+.relink .m4 {
+  background: var(--ink);
+}
+.relink .m5 {
+  background: var(--void);
+  -webkit-mask: var(--dots) 0 0 / 4px 4px;
+  mask: var(--dots) 0 0 / 4px 4px;
+}
+.arc-drop > i {
+  animation-duration: calc((var(--d) + 1) * 52ms);
+}
+.arc-drop :is(.m0, .m1, .m2) {
+  background: #050409;
+}
+.arc-drop .m3 {
+  background: var(--fac);
+}
+.arc-drop .m4 {
+  background: var(--acid);
+  -webkit-mask: var(--plus) 0 0 / 10px 10px;
+  mask: var(--plus) 0 0 / 10px 10px;
+}
+.arc-drop .m5 {
+  background: #050409;
+  -webkit-mask: var(--dots) 0 0 / 4px 4px;
+  mask: var(--dots) 0 0 / 4px 4px;
+}
+.hs-out :is(.m0, .m1, .m2, .m3) {
+  background: var(--ink);
+}
+.hs-out .m4 {
+  background: var(--acid);
+  -webkit-mask: var(--plus) 0 0 / 10px 10px;
+  mask: var(--plus) 0 0 / 10px 10px;
+}
+.hs-out .m5 {
+  background: var(--ink);
+  -webkit-mask: var(--dots) 0 0 / 4px 4px;
+  mask: var(--dots) 0 0 / 4px 4px;
+}
+
+/* ───────── stepped motion ───────── */
+@keyframes cut-in {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+}
+@keyframes rows-in {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+}
+@keyframes drop {
+  from {
+    transform: translateY(-40%);
+    opacity: 0;
+  }
+}
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+@keyframes rain {
+  to {
+    transform: translateY(-50%);
+  }
+}
+@keyframes run {
+  from {
+    left: 0;
+  }
+  to {
+    left: calc(100% - 5px);
+  }
+}
+@keyframes run-back {
+  from {
+    right: 0;
+  }
+  to {
+    right: calc((1 - var(--p, 0)) * (100% - 5px));
+  }
+}
+.title {
+  animation: cut-in 380ms steps(10);
+}
+.art {
+  animation: rows-in 300ms steps(6) both;
+}
+/* waiting for a key, the state breathes like the prompt on a title screen */
+.tally .status:not(.on) {
+  animation: breathe 2.4s ease-in-out infinite;
+}
+@keyframes breathe {
+  50% {
+    opacity: 0.12;
+  }
+}
+/* the cover: a camera that creeps in and out, grain that never sits still */
+.art img {
+  animation: creep 48s ease-in-out infinite alternate;
+}
+.plate-grain {
+  animation: grain 0.8s steps(1) infinite;
+}
+.plate:not(.live) :is(.art img, .plate-grain) {
+  animation-play-state: paused;
+}
+@keyframes creep {
+  to {
+    transform: scale(1.1);
+  }
+}
+@keyframes grain {
+  0% {
+    transform: translate(0, 0);
+  }
+  17% {
+    transform: translate(-38px, 22px);
+  }
+  34% {
+    transform: translate(27px, -51px);
+  }
+  51% {
+    transform: translate(-14px, -33px);
+  }
+  68% {
+    transform: translate(49px, 18px);
+  }
+  85% {
+    transform: translate(-52px, 41px);
+  }
+}
+.list > button,
+.web-row,
+.tiles > button,
+.songrow {
+  animation: cut-in 200ms steps(5) both;
+  animation-delay: calc(var(--i, sibling-index()) * 28ms);
+}
+.tiles > button,
+.songrow {
+  animation-delay: calc(min(sibling-index(), 24) * 22ms);
+}
+.status.on::before {
+  animation: blink 1.1s steps(1) infinite;
+}
+.rain span {
+  animation: rain calc(12 * 420ms) steps(12) infinite;
+}
+.link:not(.lock) .link-line i {
+  animation: run 1.2s steps(10) infinite;
+}
+.link:not(.lock) .link-line i + i {
+  animation: run-back 1.2s steps(10) infinite;
+}
+.link:not(.lock) .sprite.tower .core {
+  animation: blink 0.5s steps(1) infinite;
+}
+
+/* the logo: its two slashes are cut again, from the edges in, on a new track
+   and under the pointer */
+.logo-cut {
+  animation: cut-open 360ms steps(6) both;
+}
+.logo-cut.b {
+  animation: cut-open-b 360ms steps(6) 120ms both;
+}
+.logo-cut:is(.c, .d) {
+  animation-delay: 240ms;
+}
+.seam:hover:not(:disabled) .logo-cut {
+  animation-name: cut-again;
+}
+.seam:hover:not(:disabled) .logo-cut.b {
+  animation-name: cut-again-b;
+}
+@keyframes cut-open {
+  from {
+    clip-path: inset(0);
+  }
+}
+@keyframes cut-open-b {
+  from {
+    clip-path: inset(0);
+  }
+}
+@keyframes cut-again {
+  from {
+    clip-path: inset(0);
+  }
+}
+@keyframes cut-again-b {
+  from {
+    clip-path: inset(0);
+  }
+}
+
+/* plate: the ring and its camera run themselves (rings.tsx) and move smoothly,
+   not in steps: at this size a stepped turn reads as dropped frames. The disc
+   holds still; the title types in, then the artist. */
+.credit b {
+  animation: cut-in 420ms steps(8) 240ms both;
+}
+.credit small {
+  animation: cut-in 300ms steps(6) 520ms both;
+}
+
+/* 沉浸模式 motion: the slot board draws in, its slots fill in a sweep,
+   the log types out; the HUD types in after the wall drops, and the wall
+   folds shut on exit. */
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@keyframes ring-in {
+  from {
+    visibility: hidden;
+  }
+}
+@keyframes arc-off {
+  55% {
+    transform: scaleY(0.012);
+  }
+  to {
+    transform: scale(0, 0.012);
+  }
+}
+@keyframes type {
+  from {
+    width: 0;
+  }
+}
+.arc.intro .arc-top,
+.arc.intro .arc-bar {
+  animation: rows-in 220ms steps(4) 420ms both;
+}
+.arc.intro .arc-read {
+  animation: rows-in 260ms steps(5) 700ms both;
+}
+.arc.intro .arc-x {
+  animation: ring-in 1ms 640ms backwards;
+}
+.arc.intro .arc-link {
+  animation: cut-in 300ms steps(8) 520ms both;
+}
+.arc-state,
+.arc-title,
+.arc-sub,
+.arc-line {
+  animation: cut-in 300ms steps(9) both;
+}
+.arc.intro .arc-state {
+  animation-delay: 760ms;
+}
+.arc.intro .arc-title {
+  animation-delay: 820ms;
+}
+.arc.intro .arc-sub {
+  animation-delay: 900ms;
+}
+.arc.intro .arc-pads button {
+  animation: drop 180ms steps(3) calc(960ms + sibling-index() * 60ms) both;
+}
+.arc-link.live .arc-run {
+  animation: run-back 1.4s steps(14) infinite;
+}
+.arc-link.live .sprite.tower .core,
+.arc-count.hot {
+  animation: blink 0.5s steps(1) infinite;
+}
+.arc[data-phase="out"] .arc-hud,
+.arc[data-phase="out"] .arc-ghost {
+  display: none;
+}
+.arc[data-phase="out"] :is(.arc-wall, .arc-screen) {
+  animation: arc-off 380ms steps(7) forwards;
+}
+
+/* Main-screen motion lifted from the game's menus: a slab glitches through
+   three pixel frames on hover, dialog rows drop in one by one. */
+:is(
+  .rail > button,
+  .controls > button,
+  .tiles > button,
+  .arc-pads button,
+  .arc-switch
+) {
+  position: relative;
+}
+:is(
+  .rail > button,
+  .list > button,
+  .web-row > button:first-child,
+  .controls > button,
+  .tiles > button,
+  .arc-pads button
+)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  visibility: hidden;
+  pointer-events: none;
+  background: var(--glitch) 0 0 / 48px 100%;
+}
+:is(
+    .rail > button,
+    .list > button,
+    .web-row > button:first-child,
+    .controls > button,
+    .tiles > button,
+    .arc-pads button
+  ):hover:not(:disabled)::after {
+  animation: glitch 210ms steps(1) 1;
+}
+@keyframes glitch {
+  0% {
+    visibility: visible;
+    clip-path: inset(0 62% 0 0);
+  }
+  34% {
+    visibility: visible;
+    clip-path: inset(0 30% 0 34%);
+    background-position: 17px 0;
+  }
+  67% {
+    visibility: visible;
+    clip-path: inset(0 0 0 70%);
+    background-position: 31px 0;
+  }
+  100% {
+    visibility: hidden;
+  }
+}
+@keyframes snapdialog[open]:not(.arc) > *,
+dialog[open]:not(.arc) > form > * {
+  animation: rows-in 200ms steps(4) both;
+  animation-delay: calc(min(sibling-index(), 10) * 36ms);
+}
+
+/* FX off and reduced motion: every layer is already in its end state. */
+html[data-fx="off"] *,
+html[data-fx="off"] *::before,
+html[data-fx="off"] *::after {
+  animation: none !important;
+  transition: none !important;
+}
+html[data-fx="off"]
+  :is(.mosaic, .relink, .hs-out, .handshake, .arc-drop, .arc-intro) {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  :is(.mosaic, .relink, .hs-out, .handshake, .arc-drop, .arc-intro) {
+    display: none;
+  }
+}
+
+/* ───────── responsive: the console half is 640px at its narrowest ───────── */
+/* the deck needs ~880px for every label; below that the loop key keeps
+   its icon only and the play key drops its keycap */
+@container (max-width: 880px) {
+  .controls > .play {
+    width: 124px;
+  }
+  .aux > .web-track {
+    flex: 0 1 auto;
+    min-width: 0;
+    padding: 0 10px;
+  }
+  .controls > .play .key {
+    display: none;
+  }
+  .readout b {
+    font-size: 22px;
+  }
+  .aux {
+    gap: 6px;
+  }
+  .mode {
+    gap: 0;
+    font-size: 0;
+  }
+  .meter {
+    width: 60px;
+  }
+}
+/* half of a small window: the transport draws together */
+@container (max-width: 700px) {
+  .aux > .web-track {
+    display: none;
+  }
+  .readout {
+    margin-right: -8px;
+  }
+  .controls > button {
+    width: 34px;
+  }
+  .controls > .play {
+    width: 104px;
+    padding-right: 12px;
+  }
+  .meter {
+    width: 44px;
+  }
+}
+@media (max-width: 1060px) {
+  .cloud {
+    grid-template-columns: 210px minmax(0, 1fr);
+  }
+  .songrow {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 40px 32px auto;
+    gap: 6px;
+  }
+}
+@media (max-height: 760px) {
+  :root {
+    --head: 54px;
+    --deckrow: 54px;
+    --cmd: 24px;
+  }
+  .rail > :is(button, span) {
+    height: 36px;
+  }
+  .stage {
+    gap: 9px;
+    padding-bottom: 14px;
+  }
+  .controls > button {
+    height: 36px;
+  }
+}

@@ -1,0 +1,1086 @@
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type ReactNode,
+} from 'react'
+import { Dial, Track, useAim, type Transport } from './dial'
+import { Rings } from './rings'
+import type { Line } from './words'
+import { FindIcon, Logo, PlatformMark, SwapIcon } from './marks'
+
+/* RELAY chrome. Each platform is a relay node; MARATONE is the terminal
+   that links to it. Rules live in design/RELAY.md. */
+
+export type Channel = 'cloud' | 'qq' | 'spotify' | 'apple'
+export const channels: Record<
+  Channel,
+  {
+    node: string
+    code: string
+    mhz: number
+    name: string
+    short: string
+    color: string
+    on: string
+  }
+> = {
+  cloud: {
+    node: 'N-01',
+    code: 'NE',
+    mhz: 88.1,
+    name: '网易云音乐',
+    short: '网易云',
+    color: '#FF5A1F',
+    on: '#151517',
+  },
+  qq: {
+    node: 'N-02',
+    code: 'QQ',
+    mhz: 93.7,
+    name: 'QQ 音乐',
+    short: 'QQ',
+    color: '#4B3BFF',
+    on: '#F2F3F5',
+  },
+  spotify: {
+    node: 'N-03',
+    code: 'SP',
+    mhz: 101.3,
+    name: 'Spotify',
+    short: 'Spotify',
+    color: '#2EEBD3',
+    on: '#151517',
+  },
+  apple: {
+    node: 'N-04',
+    code: 'AM',
+    mhz: 106.9,
+    name: 'Apple Music',
+    short: 'Apple',
+    color: '#FF2F6E',
+    on: '#151517',
+  },
+}
+
+export const pad = (n: number, size = 2) => String(n).padStart(size, '0')
+export const clock = (s: number) =>
+  Number.isFinite(s)
+    ? pad(Math.floor(s / 60)) + ':' + pad(Math.floor(s % 60))
+    : 'LIVE'
+
+/** FNV-1a: stable codes, barcodes and mosaics per track. */
+export function hash(text: string) {
+  let h = 2166136261
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i)
+    h = Math.imul(h, 16777619)
+  }
+  return h >>> 0
+}
+export const hex = (n: number, size = 4) =>
+  (n >>> 0).toString(16).toUpperCase().padStart(size, '0').slice(-size)
+const next = (s: number) => (Math.imul(s, 1103515245) + 12345) >>> 0
+/** Seeded 0..1 generator, so every track gets its own but repeatable layout. */
+export function rng(seed: number) {
+  let s = seed || 1
+  return () => (s = next(s)) / 4294967296
+}
+
+const HAN = /[\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/
+/** How wide a title is in Relay Tall, and its longest word, in type sizes. */
+function tallWidth(title: string) {
+  let all = 0
+  let word = 0
+  let longest = 0
+  for (const ch of title) {
+    const han = HAN.test(ch)
+    const w = han
+      ? 0.78
+      : /[MWmw@%]/.test(ch)
+        ? 0.56
+        : /[A-Za-z0-9]/.test(ch)
+          ? 0.4
+          : 0.2
+    all += w
+    word = han || /[\s-]/.test(ch) ? w : word + w
+    longest = Math.max(longest, word)
+  }
+  return { all, longest }
+}
+
+/**
+ * Title size for Relay Tall, as CSS variables: --em is how many times the type
+ * size its line is wide, --cap the size's limit in window heights. A short
+ * title gets one line, a longer one two or three; the longest word always fits.
+ */
+export function fitTitle(title: string) {
+  const { all, longest } = tallWidth(title)
+  const lines = all > 11 ? 3 : all > 4.4 ? 2 : 1
+  const em = Math.max(longest, lines === 1 ? all : (all / lines) * 1.16, 1)
+  return {
+    style: {
+      '--em': Math.round(em * 100) / 100,
+      '--cap': [24, 17.5, 13][lines - 1],
+      textWrap: lines > 1 ? 'balance' : undefined,
+    } as CSSProperties,
+    // small type: the real bitrate stands beside the quality, not over it
+    fine: em > 10,
+  }
+}
+
+/**
+ * Text in Relay Tall. The face has no Chinese, Japanese or Korean, so those
+ * characters are the system's bold squeezed to the same narrow build, one box
+ * each so lines still break. `ghost` prints through ::after, for text that is
+ * already on the page.
+ */
+export function Tall({ text, ghost }: { text: string; ghost?: boolean }) {
+  const parts = text.match(
+    /[\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]|[^\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]+/g,
+  )
+  return parts?.map((part, i) => {
+    const han = HAN.test(part)
+    if (ghost) return <i key={i} className={han ? 'han' : ''} data-t={part} />
+    return han ? (
+      <i key={i} className={i === parts.length - 1 ? 'han end' : 'han'}>
+        {part}
+      </i>
+    ) : (
+      part
+    )
+  })
+}
+
+/** The song title, set like a wordmark. What is passed in stands after its last
+    word, on the same line. */
+export function Title({
+  text,
+  children,
+}: {
+  text: string
+  children?: ReactNode
+}) {
+  const { style, fine } = fitTitle(text)
+  return (
+    <div className={fine ? 'title fine' : 'title'} style={style}>
+      <h1 title={text}>
+        <Tall text={text} />
+      </h1>
+      {children}
+    </div>
+  )
+}
+
+/** Queue, lyrics or neither, under the title. The choice is kept. */
+export type Sheet = '' | 'queue' | 'lyrics' | 'recommend'
+export function useSheet() {
+  const [sheet, set] = useState<Sheet>(() => {
+    const saved = localStorage.getItem('sheet')
+    return saved === 'queue' || saved === 'lyrics' ? saved : ''
+  })
+  return [
+    sheet,
+    (next: Sheet) => {
+      if (next !== 'recommend') localStorage.setItem('sheet', next)
+      set(next)
+    },
+  ] as const
+}
+
+/** One printed line of machine marks: barcode, sprites, number, state. The
+    number unfolds the queue, the word next to it the lyrics. */
+export function Tally({
+  seed,
+  no,
+  total,
+  playing,
+  queue,
+  recommend,
+  recent,
+  lyrics,
+}: {
+  seed: string
+  no: string
+  total: number
+  playing: boolean
+  queue: { open: boolean; toggle: () => void }
+  recommend: { open: boolean; toggle: () => void }
+  recent: ReactNode
+  lyrics?: { open: boolean; toggle: () => void; disabled?: boolean }
+}) {
+  return (
+    <div className="tally">
+      <Barcode seed={seed} bars={22} />
+      <Sprite name="cut" />
+      <Sprite name="dial" />
+      <button
+        className="tally-queue"
+        aria-label="播放队列"
+        aria-expanded={queue.open}
+        title={queue.open ? '收起播放队列' : '展开播放队列'}
+        onClick={queue.toggle}
+      >
+        <b aria-hidden="true">
+          {no}/{pad(total)}
+        </b>
+        <Sprite name="drop" />
+      </button>
+      {lyrics && (
+        <button
+          className="tally-lyrics"
+          aria-expanded={lyrics.open}
+          disabled={lyrics.disabled}
+          title={lyrics.open ? '收起歌词' : '展开歌词'}
+          onClick={lyrics.toggle}
+        >
+          歌词
+        </button>
+      )}
+      <button
+        className="tally-lyrics"
+        aria-expanded={recommend.open}
+        onClick={recommend.toggle}
+      >
+        推荐
+      </button>
+      {recent}
+      <span className={'status' + (playing ? ' on' : '')} aria-hidden="true">
+        <Decode text={playing ? 'ON AIR' : 'STANDBY'} />
+      </span>
+    </div>
+  )
+}
+
+/**
+ * Search, folded into its icon. A press (or the / key) unfolds the field from
+ * it; Esc, a press on the empty field's icon or leaving the field folds it.
+ */
+export function Finder({
+  value,
+  change,
+  submit,
+  hint,
+  action,
+  disabled,
+}: {
+  value: string
+  change: (text: string) => void
+  submit: () => void
+  hint: string
+  action: string
+  disabled?: boolean
+}) {
+  const [open, setOpen] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (open) input.current!.select()
+  }, [open])
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (
+        e.key !== '/' ||
+        e.repeat ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.altKey ||
+        (e.target as HTMLElement | null)?.closest('input, textarea, select') ||
+        document.querySelector('dialog[open]') ||
+        html().classList.contains('ring-view')
+      )
+        return
+      e.preventDefault()
+      setOpen(true)
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [])
+  return (
+    <form
+      className={'global' + (open ? ' open' : '')}
+      role="search"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (!open) setOpen(true)
+        else if (value.trim()) submit()
+        else setOpen(false)
+      }}
+      onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}
+      onBlur={(e) => {
+        // another window taking the focus is not leaving the field
+        if (document.hasFocus() && !e.currentTarget.contains(e.relatedTarget))
+          setOpen(false)
+      }}
+    >
+      <input
+        ref={input}
+        type="search"
+        value={value}
+        maxLength={100}
+        aria-label="全局搜索"
+        placeholder={hint}
+        onChange={(e) => change(e.target.value)}
+      />
+      <button
+        aria-label={open ? action : '打开搜索'}
+        aria-expanded={open}
+        title={open ? action : '搜索（/）'}
+        disabled={open && disabled}
+      >
+        <FindIcon />
+      </button>
+    </form>
+  )
+}
+
+/** The platform switch at the end of the rail: the real <select> lies on top of
+    the icon, invisible. */
+export function Swap({ children }: { children: ReactNode }) {
+  return (
+    <span className="swap">
+      <SwapIcon />
+      {children}
+    </span>
+  )
+}
+
+export function paintChannel(key: Channel) {
+  const html = document.documentElement
+  html.style.setProperty('--fac', channels[key].color)
+  html.style.setProperty('--on-fac', channels[key].on)
+  html.dataset.channel = key
+}
+
+export function motionOn() {
+  return (
+    document.documentElement.dataset.fx !== 'off' &&
+    localStorage.getItem('fx') !== 'off' &&
+    !matchMedia('(prefers-reduced-motion: reduce)').matches
+  )
+}
+
+/* Dot-matrix sprites. X = lit dot, O = lit core dot (blinks while live). */
+export const sprites = {
+  /* the logo in dots, for the pixel wall */
+  logo: [
+    '...XX.XX...',
+    '..XXX.XXX..',
+    '.XXX...XXX.',
+    'XXX.....XXX',
+    'XX.......XX',
+    '...........',
+    'XXXXX.XXXXX',
+    'XXXXX.XXXXX',
+    '.XXXX.XXXX.',
+    '..XXX.XXX..',
+    '...XX.XX...',
+  ],
+  phones: [
+    '..XXXXX..',
+    '.X.....X.',
+    'X.......X',
+    'X.......X',
+    'X.......X',
+    'XXX...XXX',
+    'XXX...XXX',
+    'XXX...XXX',
+    '.X.....X.',
+  ],
+  cut: [
+    'X.....X',
+    '.X...X.',
+    '..XXX..',
+    '..XXX..',
+    '..XXX..',
+    '.X...X.',
+    'X.....X',
+  ],
+  dial: [
+    'XXXXXXX',
+    'XX...XX',
+    'X.....X',
+    'X..O..X',
+    'X.....X',
+    'XX...XX',
+    'XXXXXXX',
+  ],
+  drop: [
+    'XXXXXXX',
+    '.......',
+    'XX.X.XX',
+    '.XX.XX.',
+    '..X.X..',
+    '...X...',
+    '.......',
+  ],
+  chev: [
+    'XX...XX...XX',
+    '.XX...XX...X',
+    '..XX...XX...',
+    '.XX...XX...X',
+    'XX...XX...XX',
+  ],
+  tower: [
+    'X...X...X',
+    '.X..X..X.',
+    '..X.X.X..',
+    '....O....',
+    '...XXX...',
+    '...X.X...',
+    '..X...X..',
+    '..XXXXX..',
+    '.X.....X.',
+  ],
+}
+export function Sprite({
+  name,
+  field = 0,
+}: {
+  name: keyof typeof sprites
+  field?: number
+}) {
+  const rows = sprites[name]
+  const w = rows[0].length + field * 2
+  const h = rows.length + field * 2
+  const cells: ReactNode[] = []
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const c = rows[y - field]?.[x - field]
+      if (c === 'X' || c === 'O' || field)
+        cells.push(
+          <rect
+            key={x + '.' + y}
+            className={c === 'O' ? 'core' : c === 'X' ? 'on' : 'off'}
+            x={x + 0.14}
+            y={y + 0.14}
+            width={0.72}
+            height={0.72}
+          />,
+        )
+    }
+  return (
+    <svg
+      className={'sprite ' + name}
+      viewBox={`0 0 ${w} ${h}`}
+      shapeRendering="crispEdges"
+      aria-hidden="true"
+    >
+      {cells}
+    </svg>
+  )
+}
+
+/** Rail button content. Only the label enters the accessible name. */
+export function Item({
+  n,
+  icon,
+  tab,
+  children,
+}: {
+  n: string
+  icon: ReactNode
+  tab?: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <>
+      <span className="item-icon" aria-hidden="true">
+        {icon}
+      </span>
+      <span className="item-label">{children}</span>
+      <span className="item-no" aria-hidden="true">
+        {n}
+      </span>
+      {tab && (
+        <span className="item-tab" aria-hidden="true">
+          {tab}
+        </span>
+      )}
+    </>
+  )
+}
+
+/**
+ * 环盘视图. Closed, the window is the split: console │ seam │ cover. The block
+ * on the seam is a pull: drag it left (or click it, or press O) and the cover
+ * half slides over the console and turns into the ring plate; drag it right
+ * to slide it back. The state lives on <html> as classes:
+ *   ring-view    open layout (the plate spans the window above the deck)
+ *   ring-drag    a pull in progress; --pull is how far, in px
+ *   ring-snap    a short pull springing back
+ *   ring-opening / ring-closing   the slide, from --from px
+ */
+const RING_KEY = 'ring-view'
+let ringOpen = localStorage.getItem(RING_KEY) === '1'
+const ringSubs = new Set<() => void>()
+const html = () => document.documentElement
+function ringSet(open: boolean) {
+  ringOpen = open
+  localStorage.setItem(RING_KEY, open ? '1' : '0')
+  ringSubs.forEach((f) => f())
+}
+let ringTimer = 0
+function ringMove(open: boolean, from = 0) {
+  const el = html()
+  clearTimeout(ringTimer)
+  el.classList.remove('ring-drag', 'ring-snap', 'ring-opening', 'ring-closing')
+  el.style.setProperty('--pull', '0px')
+  el.style.setProperty('--from', from + 'px')
+  const moving = motionOn()
+  if (open) {
+    el.classList.add('ring-view')
+    if (moving) {
+      el.classList.add('ring-opening')
+      ringTimer = window.setTimeout(
+        () => el.classList.remove('ring-opening'),
+        260,
+      )
+    }
+    ringSet(true)
+  } else if (moving) {
+    el.classList.add('ring-closing')
+    ringTimer = window.setTimeout(() => {
+      el.classList.remove('ring-view', 'ring-closing')
+      ringSet(false)
+    }, 250)
+  } else {
+    el.classList.remove('ring-view')
+    ringSet(false)
+  }
+}
+function ringSnap() {
+  const el = html()
+  el.classList.remove('ring-drag')
+  el.style.setProperty('--pull', '0px')
+  if (!motionOn()) return
+  el.classList.add('ring-snap')
+  clearTimeout(ringTimer)
+  ringTimer = window.setTimeout(() => el.classList.remove('ring-snap'), 180)
+}
+export function useRingView() {
+  const open = useSyncExternalStore(
+    (f) => {
+      ringSubs.add(f)
+      return () => ringSubs.delete(f)
+    },
+    () => ringOpen,
+  )
+  return { open, toggle: () => ringMove(!ringOpen) }
+}
+
+/**
+ * The block on the seam: our logo, or the mark of the platform whose account is
+ * connected, and the handle of the 环盘视图.
+ */
+export function Seam({
+  seed,
+  linked,
+  disabled,
+}: {
+  seed: string
+  linked?: Channel
+  disabled?: boolean
+}) {
+  const ring = useRingView()
+  // the saved view is in place before the first paint (no slide on launch)
+  useLayoutEffect(() => {
+    html().classList.toggle('ring-view', ringOpen)
+  }, [])
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null
+      if (
+        e.code !== 'KeyO' ||
+        e.repeat ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.altKey ||
+        disabled ||
+        t?.closest('input, textarea, select, [contenteditable]') ||
+        document.querySelector('dialog[open]')
+      )
+        return
+      e.preventDefault()
+      ringMove(!ringOpen)
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [disabled])
+  const seam = () => {
+    const root = document.getElementById('root')
+    return root
+      ? parseFloat(getComputedStyle(root).gridTemplateColumns) || 640
+      : 640
+  }
+  return (
+    <button
+      className="seam"
+      aria-label="环盘视图"
+      aria-pressed={ring.open}
+      disabled={disabled}
+      title={ring.open ? '向右拖动或按 O 收起环盘' : '向左拖动或按 O 打开环盘'}
+      onClick={ring.toggle}
+      onPointerDown={(e) => {
+        if (e.button !== 0 || disabled) return
+        // follow the pointer on the window: a quick flick leaves the block
+        // before the first move arrives
+        const p = { x: e.clientX, seam: seam(), d: 0, moved: false }
+        const move = (ev: PointerEvent) => {
+          const dx = ev.clientX - p.x
+          if (!p.moved) {
+            if (Math.abs(dx) < 6) return
+            p.moved = true
+            clearTimeout(ringTimer)
+            html().classList.remove('ring-snap')
+            html().classList.add('ring-drag')
+          }
+          p.d = Math.min(p.seam, Math.max(0, ringOpen ? dx : -dx))
+          html().style.setProperty('--pull', p.d + 'px')
+        }
+        // a pull must not turn into a native drag
+        const still = (ev: Event) => ev.preventDefault()
+        const end = (ev: PointerEvent) => {
+          window.removeEventListener('dragstart', still)
+          window.removeEventListener('pointermove', move)
+          window.removeEventListener('pointerup', end)
+          window.removeEventListener('pointercancel', end)
+          if (!p.moved) return
+          if (ev.type === 'pointercancel') return ringSnap()
+          // the click that ends a pull is not a press
+          const eat = (c: Event) => {
+            c.stopPropagation()
+            c.preventDefault()
+          }
+          window.addEventListener('click', eat, { capture: true, once: true })
+          setTimeout(() => window.removeEventListener('click', eat, true), 0)
+          if (p.d > Math.min(140, p.seam * 0.25)) ringMove(!ringOpen, p.d)
+          else ringSnap()
+        }
+        window.addEventListener('dragstart', still)
+        window.addEventListener('pointermove', move)
+        window.addEventListener('pointerup', end)
+        window.addEventListener('pointercancel', end)
+      }}
+    >
+      {linked ? (
+        <PlatformMark key={linked + seed} of={linked} />
+      ) : (
+        <Logo key={seed} />
+      )}
+    </button>
+  )
+}
+
+export function FxSwitch() {
+  const [on, setOn] = useState(() => localStorage.getItem('fx') !== 'off')
+  useEffect(() => {
+    document.documentElement.dataset.fx = on ? 'on' : 'off'
+    localStorage.setItem('fx', on ? 'on' : 'off')
+  }, [on])
+  return (
+    <button
+      className="fx-switch"
+      aria-label="动效"
+      aria-pressed={on}
+      onClick={() => setOn(!on)}
+    >
+      <span aria-hidden="true">FX</span>
+      <i aria-hidden="true">{on ? 'ON' : 'OFF'}</i>
+    </button>
+  )
+}
+
+export function Key({ children }: { children: ReactNode }) {
+  return (
+    <kbd className="key" aria-hidden="true">
+      {children}
+    </kbd>
+  )
+}
+
+/** Seek strip of dot cells. Progress is quantised to 1/120, so it lights cell by cell. */
+export function Seek({
+  ratio,
+  children,
+}: {
+  ratio: number
+  children: ReactNode
+}) {
+  const p = Math.max(0, Math.min(1, Math.floor((ratio || 0) * 120) / 120))
+  return (
+    <span className="seek" style={{ '--p': p } as CSSProperties}>
+      <i className="seek-lit" aria-hidden="true" />
+      <i className="seek-head" aria-hidden="true" />
+      {children}
+    </span>
+  )
+}
+
+/** Volume as 16 cells. */
+export function Meter({
+  level,
+  children,
+}: {
+  level: number
+  children: ReactNode
+}) {
+  const v = Math.max(0, Math.min(1, Math.round((level || 0) * 16) / 16))
+  return (
+    <span className="meter" style={{ '--v': v } as CSSProperties}>
+      <i aria-hidden="true" />
+      {children}
+    </span>
+  )
+}
+
+/** Hairline "+" registration marks in the four corners of the parent. */
+export function Crosshairs() {
+  return (
+    <>
+      {['tl', 'tr', 'bl', 'br'].map((c) => (
+        <i key={c} className={'cross ' + c} aria-hidden="true" />
+      ))}
+    </>
+  )
+}
+
+/** Pink registration marks, four on a layer of their own. */
+function Marks({ x, y, k }: { x: number; y: number; k: number }) {
+  return (
+    <svg viewBox="-100 -100 200 200" className="orbit-marks">
+      {[-1, 1].map((v) =>
+        [-1, 1].map((h) => (
+          <path
+            key={h + ',' + v}
+            transform={`translate(${h * x} ${v * y}) scale(${k})`}
+            d="M-4.4 -.2H-.7V.2H-4.4ZM.7 -.2H4.4V.2H.7ZM-.5 -1.1H.5V-.4H-.5ZM-.5 .4H.5V1.1H-.5Z"
+          />
+        )),
+      )}
+    </svg>
+  )
+}
+
+/**
+ * The song in the ring view: the title with the artist under it, printed on the
+ * funnel's wall at three o'clock in the slot that the shader cuts for them
+ * (rings.tsx). A title that would come out small on one line takes two.
+ */
+function Credit({ title, artist }: { title: string; artist: string }) {
+  const { all, longest } = tallWidth(title)
+  const two = all > 7.4 && longest < all * 0.8
+  const em = Math.max(two ? Math.max(longest, all * 0.58) : all, 1)
+  return (
+    <span className="orbit-tag" aria-hidden="true">
+      <span
+        key={title + artist}
+        className={two ? 'credit two' : 'credit'}
+        style={{ '--em': em.toFixed(2) } as CSSProperties}
+      >
+        <b>
+          <Tall text={title} ghost />
+        </b>
+        <small data-t={artist} />
+      </span>
+    </span>
+  )
+}
+
+/**
+ * The cover half. In the split it is the real cover, edge to edge, with a
+ * thin acid crosshair on its centre. In the 环盘视图 (see `ringMove`) it is the
+ * whole window and the whole player: the cover, reprinted in violet, is a disc
+ * that plays, pauses and changes tracks (dial.tsx); round it runs the position
+ * in green, and round that the glitch ring (rings.tsx) with the line being sung
+ * on its wall and the title in a slot on the right. A black strip runs along the top: the codes, then `tools` (loop,
+ * volume), then the window's caption buttons. `children` is the `.art` section
+ * with the real cover image.
+ */
+export function Plate({
+  seed,
+  codes,
+  tools,
+  playing,
+  position,
+  duration,
+  title,
+  artist,
+  line,
+  dial,
+  children,
+}: {
+  seed: string
+  codes: ReactNode
+  tools: ReactNode
+  playing: boolean
+  position: number
+  duration: number
+  title: string
+  artist: string
+  line?: Line
+  dial: Transport
+  children: ReactNode
+}) {
+  const ring = useRingView()
+  const length = Number.isFinite(duration) && duration > 0 ? duration : 0
+  const ratio = length ? Math.min(1, Math.max(0, position / length)) : 0
+  const { aim, held, setAim } = useAim(ratio)
+  return (
+    <div className={'plate' + (playing ? ' live' : '')}>
+      <Rings
+        seed={hash(seed)}
+        playing={playing}
+        ratio={ratio}
+        duration={length}
+        aim={aim}
+        line={line}
+      />
+      <div className="orbit">
+        {children}
+        {/* these stand in the ring's space; rings.tsx moves the eye */}
+        <Credit title={title} artist={artist} />
+        <div
+          className="orbit-plane"
+          style={{ '--z': 0.1 } as CSSProperties}
+          aria-hidden="true"
+        >
+          <Marks x={60} y={42} k={0.95} />
+        </div>
+        <div
+          className="orbit-plane far"
+          style={{ '--z': 0.2 } as CSSProperties}
+          aria-hidden="true"
+        >
+          <Marks x={94} y={28} k={1.25} />
+        </div>
+        <Track
+          ratio={ratio}
+          duration={length}
+          aim={held}
+          setAim={setAim}
+          seek={length ? dial.seek : undefined}
+        />
+        <Dial seed={hash(seed)} playing={playing} {...dial} />
+      </div>
+      <i className="plate-x" aria-hidden="true" />
+      <i className="plate-grain" aria-hidden="true" />
+      <Mosaic key={'m' + seed} seed={hash(seed)} cols={10} rows={14} />
+      <div className="plate-head">
+        <div className="codes" aria-hidden="true">
+          {codes}
+        </div>
+        {ring.open && (
+          <div className="plate-tools">
+            <span className="plate-time" aria-hidden="true">
+              <b data-t={clock((aim ?? ratio) * length)} />
+              <small data-t={'/ ' + (length ? clock(length) : '--:--')} />
+            </span>
+            {tools}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** A grid of cells that drop out one by one. Key it to replay. Absent when motion is off. */
+export function Mosaic({
+  seed,
+  cols = 16,
+  rows = 9,
+  spread = 9,
+  className = 'mosaic',
+}: {
+  seed: number
+  cols?: number
+  rows?: number
+  spread?: number
+  className?: string
+}) {
+  const [on] = useState(motionOn)
+  const cells = useMemo(() => {
+    let s = seed || 1
+    return Array.from({ length: cols * rows }, () => {
+      s = next(s)
+      return { d: (s >>> 9) % spread, k: (s >>> 4) % 6 }
+    })
+  }, [seed, cols, rows, spread])
+  if (!on) return null
+  return (
+    <div
+      className={className}
+      aria-hidden="true"
+      style={{ '--cols': cols, '--rows': rows } as CSSProperties}
+    >
+      {cells.map((c, i) => (
+        <i
+          key={i}
+          className={'m' + c.k}
+          style={{ '--d': c.d } as CSSProperties}
+        />
+      ))}
+    </div>
+  )
+}
+
+export function Barcode({ seed, bars = 36 }: { seed: string; bars?: number }) {
+  const { rects, width } = useMemo(() => {
+    let s = hash(seed) || 1
+    let x = 0
+    const rects: ReactNode[] = []
+    for (let i = 0; i < bars; i++) {
+      s = next(s)
+      const w = 1 + ((s >>> 11) % 3)
+      if (i % 2 === 0)
+        rects.push(<rect key={i} x={x} y={0} width={w} height={10} />)
+      x += w
+    }
+    return { rects, width: x }
+  }, [seed, bars])
+  return (
+    <svg
+      className="barcode"
+      viewBox={`0 0 ${width} 10`}
+      preserveAspectRatio="none"
+      shapeRendering="crispEdges"
+      aria-hidden="true"
+    >
+      {rects}
+    </svg>
+  )
+}
+
+/** Telemetry column: hex lines derived from the track, scrolling a line at a time. */
+export function DataRain({ seed }: { seed: string }) {
+  const lines = useMemo(() => {
+    let s = hash(seed) || 1
+    return Array.from({ length: 12 }, (_, i) => {
+      s = next(s)
+      const a = hex(s >>> 3)
+      const b = hex(next(s) >>> 7)
+      return i % 3 === 0
+        ? '0x' + a + b + ' >> ' + a.slice(0, 2)
+        : i % 3 === 1
+          ? b + '.' + a + ' :: ' + pad((s >>> 5) % 997, 3)
+          : 'RX ' + a + ' ' + b.slice(0, 2) + '##'
+    })
+  }, [seed])
+  return (
+    <div className="rain" aria-hidden="true">
+      <span>
+        {[...lines, ...lines].map((t, i) => (
+          <em key={i} data-t={t} />
+        ))}
+      </span>
+    </div>
+  )
+}
+
+/** Receiver and node joined by a line; dots run along it until the link locks. */
+export function Link({ lock }: { lock?: boolean }) {
+  return (
+    <span className={'link' + (lock ? ' lock' : '')} aria-hidden="true">
+      <Sprite name="phones" />
+      <span className="link-line">
+        <i />
+        <i />
+      </span>
+      <Sprite name="tower" />
+    </span>
+  )
+}
+
+/** Once per session: handshake with the saved node, lock, then break apart into cells. */
+export function Handshake({ source }: { source: Channel }) {
+  const [phase, setPhase] = useState(() =>
+    sessionStorage.getItem('signal-tune') || !motionOn() ? 'off' : 'link',
+  )
+  useEffect(() => {
+    if (phase !== 'link') return
+    sessionStorage.setItem('signal-tune', '1')
+    const timers = [
+      setTimeout(() => setPhase('lock'), 1150),
+      setTimeout(() => setPhase('out'), 1750),
+      setTimeout(() => setPhase('off'), 1750 + 700),
+    ]
+    return () => timers.forEach(clearTimeout)
+  }, [])
+  if (phase === 'off') return null
+  const n = channels[source]
+  return (
+    <div className={'handshake ' + phase} aria-hidden="true">
+      {phase !== 'out' && (
+        <>
+          <i className="hs-grid" />
+          <Crosshairs />
+          <div className="hs-core">
+            <Link lock={phase === 'lock'} />
+            <b>{phase === 'link' ? '正在建立中继…' : '节点锁定'}</b>
+            <span>
+              {phase === 'link'
+                ? 'HANDSHAKE ' + n.node + ' · ' + n.mhz.toFixed(1)
+                : n.node + ' · ' + n.name}
+            </span>
+          </div>
+        </>
+      )}
+      {phase === 'out' && (
+        <Mosaic
+          seed={hash(n.node)}
+          cols={20}
+          rows={12}
+          spread={11}
+          className="hs-out"
+        />
+      )}
+    </div>
+  )
+}
+
+/** On a node change: the window breaks into cells of the new faction colour. */
+export function Relink({ seed }: { seed: number }) {
+  return (
+    <Mosaic seed={seed} cols={12} rows={7} spread={10} className="relink" />
+  )
+}
+
+const GLYPHS = '#%&*<>/=+01ABCDEFXZ'
+/** A code string that resolves left to right through random glyphs whenever it changes. */
+export function useDecode(text: string) {
+  const [shown, setShown] = useState(text)
+  useEffect(() => {
+    if (!motionOn()) {
+      setShown(text)
+      return
+    }
+    let step = 0
+    const steps = 8
+    const id = setInterval(() => {
+      step++
+      const done = Math.floor((text.length * step) / steps)
+      setShown(
+        step >= steps
+          ? text
+          : text
+              .split('')
+              .map((ch, i) =>
+                i < done || ch === ' ' || ch === '·'
+                  ? ch
+                  : GLYPHS[(i * 7 + step * 13) % GLYPHS.length],
+              )
+              .join(''),
+      )
+      if (step >= steps) clearInterval(id)
+    }, 40)
+    return () => clearInterval(id)
+  }, [text])
+  return shown
+}
+/** Decoding text for aria-hidden chrome. It lives in data-t, so it never doubles real text. */
+export function Decode({ text }: { text: string }) {
+  return <em className="decode" data-t={useDecode(text)} />
+}

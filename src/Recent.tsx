@@ -1,0 +1,149 @@
+import { useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { Play, X } from 'lucide-react'
+import type { Song } from './Cloud'
+import type { Platform } from './WebPlayer'
+import { clock } from './frame'
+
+export type RecentTrack = {
+  title: string
+  artist: string
+  position: number
+  duration: number
+  song?: Song
+  demo?: number
+  query?: string
+  artwork?: string
+}
+
+function identity(row: RecentTrack) {
+  return row.song?.id ?? JSON.stringify([row.title, row.artist])
+}
+
+export function useHistory(source: Platform) {
+  const [history] = useState(() => {
+    const key = source + '-recent'
+    let rows: RecentTrack[] = []
+    let cleared: string | number | undefined
+    try {
+      const data = JSON.parse(localStorage.getItem(key) || '[]')
+      if (Array.isArray(data))
+        rows = data.filter((r) => r?.title && Number.isFinite(r.position))
+    } catch {}
+    return {
+      initial: rows[0] as RecentTrack | undefined,
+      list: () => rows,
+      started() {
+        cleared = undefined
+      },
+      record(row: RecentTrack, force = false) {
+        const first = rows[0]
+        const id = identity(row)
+        if (id === cleared) return
+        cleared = undefined
+        if (first && id === identity(first)) {
+          if (
+            first.position === row.position &&
+            first.duration === row.duration
+          )
+            return
+          if (!force && Math.floor(first.position) === Math.floor(row.position))
+            return
+          rows[0] = row
+        } else {
+          rows = [row, ...rows.filter((r) => identity(r) !== id)].slice(0, 50)
+        }
+        try {
+          localStorage.setItem(key, JSON.stringify(rows))
+        } catch {
+          // Keep the session list available even when local storage is full.
+        }
+      },
+      clear() {
+        cleared = identity(rows[0])
+        rows = []
+        localStorage.removeItem(key)
+        localStorage.removeItem(source + '-queue')
+      },
+    }
+  })
+  return history
+}
+
+export function Recent({
+  history,
+  label,
+  play,
+}: {
+  history: ReturnType<typeof useHistory>
+  label: string
+  play: (row: RecentTrack) => void
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [rows, setRows] = useState<RecentTrack[]>([])
+  return (
+    <>
+      <button
+        className="tally-lyrics"
+        aria-haspopup="dialog"
+        onClick={() => {
+          setRows(history.list().slice())
+          dialog.current!.showModal()
+        }}
+      >
+        最近播放
+      </button>
+      {createPortal(
+        <dialog ref={dialog} aria-label="最近播放" data-form="RELAY / HISTORY">
+          <h2>
+            最近播放 · {label}
+            <button
+              aria-label="关闭最近播放"
+              onClick={() => dialog.current!.close()}
+            >
+              <X />
+            </button>
+          </h2>
+          {!rows.length ? (
+            <p>这个平台还没有播放记录。</p>
+          ) : (
+            <>
+              <div className="tools">
+                <span>本机 · {rows.length} 首</span>
+                <button
+                  onClick={() => {
+                    history.clear()
+                    setRows([])
+                  }}
+                >
+                  清空此平台记录
+                </button>
+              </div>
+              <div className="recent-tracks">
+                {rows.map((row) => (
+                  <button
+                    key={identity(row)}
+                    onClick={() => {
+                      dialog.current!.close()
+                      play(row)
+                    }}
+                  >
+                    <Play size={16} />
+                    <span>
+                      <b>{row.title}</b>
+                      <small>{row.artist}</small>
+                    </span>
+                    <time>
+                      {row.position ? clock(row.position) : '从头播放'}
+                    </time>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </dialog>,
+        document.body,
+      )}
+    </>
+  )
+}

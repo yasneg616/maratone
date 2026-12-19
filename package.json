@@ -1,0 +1,47 @@
+{
+  "name": "signal-fm",
+  "version": "0.1.0",
+  "private": true,
+  "main": "desktop/main.cjs",
+  "scripts": {
+    "build": "powershell.exe -NoProfile -File native/build.ps1 && tsc --noEmit && vite build --base=./",
+    "dist": "npm run build && electron-builder --win portable --x64 --publish never",
+    "start": "npm run build && electron .",
+    "test:players": "npm run build && node connections-test.cjs",
+    "test:qq": "npm run build && node qq-test.cjs",
+    "test": "npm run build && node test.cjs && node cloud-test.cjs && node listening-test.cjs"
+  },
+  "build": {
+    "appId": "local.maratone.player",
+    "productName": "MARATONE",
+    "directories": { "output": "release" },
+    "electronDist": "node_modules/electron/dist",
+    "asar": false,
+    "files": [
+      "dist/**/*",
+      "desktop/**/*",
+      "native/controls.js",
+      "native/panels.js",
+      "native/out/MusicView.exe",
+      "native/out/Microsoft.Web.WebView2.Core.dll",
+      "native/out/WebView2Loader.dll",
+      "!node_modules/**/*"
+    ],
+    "win": { "icon": "desktop/icon.ico" },
+    "portable": { "artifactName": "MARATONE.exe", "unpackDirName": true }
+  },
+  "dependencies": {
+    "lucide-react": "^0.577.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "electron": "^42.0.0",
+    "electron-builder": "26.0.12",
+    "playwright-core": "^1.58.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.0"
+  }
+}

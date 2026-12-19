@@ -1,0 +1,1387 @@
+import { useEffect, useState, useRef } from 'react'
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Library,
+  LogIn,
+  Radio,
+  SkipBack,
+  SkipForward,
+  Pause,
+  Play,
+  Plus,
+  VolumeX,
+  Volume2,
+} from 'lucide-react'
+import { names, type Source } from './Cloud'
+import { Like, SleepTimer, useStoredLists } from './Listening'
+import { Recent, useHistory, type RecentTrack } from './Recent'
+import { Arc } from './arc'
+import { DeskSwitch, useDesk, useDeskFeed } from './desk'
+import {
+  Decode,
+  Finder,
+  FxSwitch,
+  Item,
+  Key,
+  Meter,
+  Plate,
+  Seek,
+  Tally,
+  Title,
+  channels,
+  clock,
+  hash,
+  hex,
+  pad,
+  Seam,
+  Swap,
+  useSheet,
+  useRingView,
+} from './frame'
+
+export const platforms = { ...names, spotify: 'Spotify', apple: 'Apple Music' }
+export type Platform = keyof typeof platforms
+export type Connection = { active: Platform; opened: boolean }
+type Switch = (key: Platform, library?: boolean) => void
+
+export function PlatformSelect({
+  value,
+  change,
+}: {
+  value: Platform
+  change: Switch
+}) {
+  return (
+    <select
+      aria-label="音乐平台"
+      title="切换前会停止当前平台播放"
+      value={value}
+      onChange={(e) => change(e.target.value as Platform)}
+    >
+      {Object.entries(platforms).map(([id, name]) => (
+        <option key={id} value={id}>
+          {id === 'cloud' ? '网易云' : name}
+        </option>
+      ))}
+    </select>
+  )
+}
+
+const kinds = {
+  song: '歌曲',
+  album: '专辑',
+  artist: '歌手',
+  playlist: '歌单',
+  library: '打开',
+  open: '查看',
+}
+type WebLine = { text: string; active?: boolean; seek?: boolean }
+type Choice = { id: number; text: string }
+type Editor = {
+  choices: Choice[]
+  detail?: string
+  field?: string
+  sent?: boolean
+}
+/** 桌面歌词 for a web player: the line its lyrics view marks, else the title. */
+function WebDesk({
+  source,
+  media,
+  title,
+}: {
+  source: Platform
+  media?: Playback
+  title: string
+}) {
+  const lines = media?.lines || []
+  const active = lines.findIndex((line) => line.active)
+  const station = channels[source]
+  const artist = media?.artist || platforms[source]
+  useDeskFeed(true, {
+    key: title + '|' + artist + '|' + (active >= 0 ? active : 'title'),
+    text: active >= 0 ? lines[active].text : title,
+    sub: active >= 0 ? '' : artist,
+    title,
+    artist,
+    node: station.node,
+    code: station.code,
+    color: station.color,
+    on: station.on,
+    playing: !!media?.playing,
+    can: {
+      prev: !!media?.previous,
+      toggle: !!media?.toggle,
+      next: !!media?.next,
+    },
+  })
+  return null
+}
+
+function WebLyrics({
+  media,
+  command,
+}: {
+  media?: Playback
+  command: (action: string, value?: number) => void
+}) {
+  const box = useRef<HTMLDivElement>(null)
+  const lines = media?.lines || []
+  const active = lines.findIndex((line) => line.active)
+  useEffect(() => {
+    if (active >= 0)
+      box.current?.children[active]?.scrollIntoView({ block: 'center' })
+  }, [active])
+  return (
+    <>
+      <div className="caption">
+        平台歌词
+        {media?.translation ? (
+          <button className="active" onClick={() => command('translate')}>
+            切换译文
+          </button>
+        ) : (
+          <small>暂无平台译文</small>
+        )}
+      </div>
+      <div className="lyrics web-lyrics" ref={box}>
+        {!lines.length ? (
+          <p>
+            {media?.guest
+              ? '请登录后查看平台提供的歌词。'
+              : '平台暂未提供可读取的歌词。'}
+          </p>
+        ) : (
+          lines.map((line, i) => (
+            <button
+              key={i}
+              disabled={!line.seek}
+              className={line.active ? 'active' : ''}
+              onClick={() => command('line', i)}
+            >
+              {line.text}
+            </button>
+          ))
+        )}
+      </div>
+    </>
+  )
+}
+function WebEditor({
+  local,
+  editor,
+  send,
+  close,
+  target,
+}: {
+  editor?: Editor
+  local?: () => void
+  target: string
+  send: (action: string, value: number | string) => void
+  close: () => void
+}) {
+  const [confirm, setConfirm] = useState<Choice>()
+  const [name, setName] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (busy) {
+      const timer = setTimeout(() => setBusy(false), 1000)
+      return () => clearTimeout(timer)
+    }
+  }, [busy])
+  return (
+    <>
+      <div className="caption">
+        账号歌单 · {target}
+        {local && <button onClick={local}>另存到本机</button>}
+        <button onClick={close}>返回并同步</button>
+      </div>
+      <div className="web-options">
+        {confirm ? (
+          <>
+            <p>
+              确认在当前账号执行「{confirm.text}」？
+              {editor?.field && <strong>{editor.field}</strong>}
+            </p>
+            <button onClick={() => setConfirm(undefined)}>取消</button>
+            <button
+              className="acid"
+              onClick={() => {
+                if (
+                  editor?.choices.some(
+                    (c) => c.id === confirm.id && c.text === confirm.text,
+                  )
+                ) {
+                  send('choose', confirm.id)
+                  setBusy(true)
+                }
+                setConfirm(undefined)
+              }}
+            >
+              确认执行
+            </button>
+          </>
+        ) : (
+          <>
+            {editor?.detail && <p>{editor.detail}</p>}
+            {editor?.field !== undefined && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  if (name.trim()) {
+                    send('name', name.trim())
+                    setName('')
+                  }
+                }}
+              >
+                <input
+                  aria-label="歌单名称"
+                  placeholder={editor.field || '歌单名称'}
+                  value={name}
+                  maxLength={100}
+                  onChange={(e) => setName(e.target.value)}
+                />
+                <button disabled={!name.trim()}>填入名称</button>
+              </form>
+            )}
+            {editor?.choices.map((c) => (
+              <button
+                key={c.id}
+                disabled={busy || !!name.trim()}
+                onClick={() => setConfirm(c)}
+              >
+                {c.text}
+              </button>
+            ))}
+            {!editor?.choices.length && (
+              <p>
+                {editor?.sent
+                  ? '已选择平台操作，请返回同步核对结果。'
+                  : '等待平台菜单。如果没有选项，请检查登录状态和歌单编辑权限。'}
+              </p>
+            )}
+          </>
+        )}
+      </div>
+    </>
+  )
+}
+
+type Playback = {
+  currentId: number
+  liked?: boolean
+  canAddCurrent: boolean
+  home: boolean
+  editorial: boolean
+  canManage: boolean
+  canCreate: boolean
+  playlist: boolean
+  playlistName?: string
+  scanning: string
+  lines: WebLine[]
+  translation: boolean
+  editor?: Editor
+
+  guest: boolean
+  signedIn: boolean
+  result: string
+  notice: string
+  entries: {
+    id: number
+    disabled: boolean
+    title: string
+    artist?: string
+    image?: string
+    canEdit: boolean
+    kind: keyof typeof kinds
+  }[]
+  title: string
+  artist: string
+  artwork?: string
+  position: number
+  duration: number
+  volume: number | null
+  playing: boolean
+  muted: boolean
+  previous: boolean
+  next: boolean
+  toggle: boolean
+}
+export type WebEvent = {
+  active: Platform
+  event?: string
+  auth?: string
+  media?: Playback
+}
+type SavedTrack = { title: string; artist: string }
+type SavedList = { name: string; songs: SavedTrack[] }
+const favorites = '本机喜欢'
+const sameTrack = (a: SavedTrack, b: SavedTrack) =>
+  a.title === b.title && a.artist === b.artist
+
+export function WebPlayer({
+  source,
+  change,
+  retry,
+}: {
+  source: Exclude<Platform, Source>
+  change: Switch
+  retry: () => void
+}) {
+  const slot = useRef<HTMLDivElement>(null)
+  const history = useHistory(source)
+  const [live, setMedia] = useState<Playback>()
+  const [standby, setStandby] = useState(history.initial)
+  const [resume, setResume] = useState<{
+    row: RecentTrack
+    phase: 'search' | 'start' | 'seek'
+  }>()
+  const media =
+    standby && live
+      ? {
+          ...live,
+          ...standby,
+          playing: live.playing,
+          toggle: !resume || live.playing,
+          previous: false,
+          next: false,
+          artwork: standby.artwork,
+          lines: [],
+        }
+      : live
+  const [login, setLogin] = useState(false)
+  const [keyword, setKeyword] = useState('')
+  const [library, setLibrary] = useState(false)
+  const [recommending, setRecommending] = useState(false)
+  const [sheet, setSheet] = useSheet()
+  const [wanted, setWanted] = useState<boolean | undefined>(
+    sheet === 'queue' || undefined,
+  )
+  const [lyrics, setLyrics] = useState(false)
+  const [editing, setEditing] = useState('')
+  const [local, persist] = useStoredLists<SavedList>(source + '-playlists')
+  const [saveTrack, setSaveTrack] = useState<SavedTrack>()
+  const [menuTrack, setMenuTrack] = useState<SavedTrack>()
+  const [newList, setNewList] = useState(false)
+  function storeSong(name: string, track: SavedTrack, remove = false) {
+    const list = local.find((l) => l.name === name)
+    const rest = (list?.songs || []).filter((s) => !sameTrack(s, track))
+    const songs = remove ? rest : [track, ...rest]
+    const others = local.filter((l) => l !== list)
+    return persist(songs.length ? [{ name, songs }, ...others] : others)
+  }
+  function openSave(song: SavedTrack) {
+    setNewList(!local.length)
+    setSaveTrack(song)
+  }
+  function search(term: string) {
+    setLibrary(false)
+    setMessage('')
+    leavePanel()
+    setWanted(true)
+    setRequested(term)
+    window.media.webControl(source, 'search', term)
+  }
+  const [arc, setArc] = useState(false)
+  const desk = useDesk({
+    prev: () => media?.previous && command('previous'),
+    toggle: () => media?.toggle && command('toggle'),
+    next: () => media?.next && command('next'),
+  })
+  function send(action: string, value: number | string = 0) {
+    if (action === 'pick' || (action === 'toggle' && !live?.playing))
+      history.started()
+    window.media.webControl(source, action, value)
+  }
+  // The platform only reports lyric lines while its lyrics view is open,
+  // so turning on 桌面歌词 opens the 歌词 panel too.
+  function showLyrics() {
+    if (lyrics || standby || !media?.title || login) return
+    leavePanel()
+    setLibrary(false)
+    setLyrics(true)
+    send('lyrics', 1)
+  }
+  function leavePanel() {
+    setResume(undefined)
+    setRecommending(false)
+    if (lyrics) {
+      send('lyrics', 0)
+      setLyrics(false)
+    }
+    if (editing) {
+      send('dismiss')
+      setEditing('')
+      setMenuTrack(undefined)
+    }
+  }
+  function sync(lists: boolean) {
+    setMessage('')
+    setRequested('')
+    send('sync', lists ? 1 : 0)
+  }
+  function edit(action: string, target: string, id = 0) {
+    setEditing(target)
+    send(action, id)
+  }
+  const [requested, setRequested] = useState('')
+  const [message, setMessage] = useState('')
+  function authorize() {
+    leavePanel()
+    setRequested('')
+    setLogin(true)
+    command('login')
+  }
+  const [auth, setAuth] = useState('')
+  const [status, setStatus] = useState('loading')
+  const host = source === 'apple' ? 'music.apple.com' : 'open.spotify.com'
+  function command(action: string, value = 0) {
+    if (action === 'toggle' && standby && !live?.playing)
+      return playRecent(standby)
+    if (action === 'seek' && standby) {
+      setStandby({ ...standby, position: value * standby.duration })
+      return
+    }
+    if (['previous', 'next', 'toggle'].includes(action)) setResume(undefined)
+    send(action, Math.round(value * 10000))
+  }
+  function playRecent(row: RecentTrack) {
+    if (source === 'spotify' && live?.guest) return authorize()
+    setMessage('')
+    setStandby(row)
+    if (live?.toggle && sameTrack(live, row)) {
+      if (!live.playing) send('toggle')
+      setResume({ row, phase: 'start' })
+    } else {
+      if (live?.playing) send('pause')
+      const term =
+        row.query || (row.title + ' ' + row.artist).trim().slice(0, 100).trim()
+      setKeyword(term)
+      search(term)
+      setResume({ row, phase: 'search' })
+    }
+  }
+  useEffect(() => {
+    if (!resume) return
+    const timer = setTimeout(() => {
+      setResume(undefined)
+      setMessage('未能恢复进度，请在平台结果中选择歌曲。')
+    }, 15000)
+    return () => clearTimeout(timer)
+  }, [resume])
+  const heard = useRef<number | undefined>(undefined)
+  useEffect(() => {
+    if (!live) return
+    if (resume) {
+      const { row, phase } = resume
+      if (phase === 'search') {
+        if (live.result !== keyword || requested) return
+        let matches = live.entries.filter(
+          (e) =>
+            e.kind === 'song' &&
+            !e.disabled &&
+            e.title === row.title &&
+            e.artist === row.artist,
+        )
+        if (matches.length > 1 && row.artwork) {
+          const album = row.artwork.slice(0, row.artwork.lastIndexOf('/') + 1)
+          matches = matches.filter((e) => e.image?.startsWith(album))
+        }
+        if (matches.length !== 1) {
+          setMessage('无法唯一匹配，请手动选择歌曲。')
+          setResume(undefined)
+          return
+        }
+        send('pick', matches[0].id)
+        setResume({ row, phase: 'start' })
+        return
+      }
+      if (!live.playing || !sameTrack(live, row) || !live.duration) return
+      if (
+        row.position < live.duration &&
+        Math.abs(live.position - row.position) > 1
+      ) {
+        if (phase === 'start') {
+          send('seek', Math.round((row.position / live.duration) * 10000))
+          setResume({ row, phase: 'seek' })
+        }
+        return
+      }
+      setResume(undefined)
+      setWanted(false)
+    }
+    if (!live.title || !live.duration) return
+    if (live.playing) {
+      heard.current = live.currentId
+      setStandby(undefined)
+    } else if (heard.current !== live.currentId || standby) return
+    const last = history.list()[0]
+    const previous = last && sameTrack(last, live) ? last : undefined
+    const query =
+      previous?.query ||
+      (live.result &&
+      live.entries.filter(
+        (e) =>
+          e.kind === 'song' &&
+          e.title === live.title &&
+          e.artist === live.artist,
+      ).length === 1
+        ? live.result
+        : undefined)
+    history.record(
+      {
+        title: live.title,
+        artist: live.artist,
+        query,
+        artwork: live.artwork || previous?.artwork,
+        duration: live.duration,
+        position: live.position >= live.duration ? 0 : live.position,
+      },
+      !live.playing,
+    )
+  }, [live, resume, requested])
+  useEffect(
+    () =>
+      window.media.onConnection((state) => {
+        if (state.active !== source) return
+        if (state.event) {
+          setStatus(state.event)
+          if (['stopped', 'failed'].includes(state.event)) {
+            setMedia(undefined)
+            setLogin(false)
+            setAuth('')
+          }
+        }
+        if (state.auth) {
+          setAuth(state.auth)
+          setMedia(undefined)
+        }
+        if (state.media) {
+          setAuth('')
+          setStatus('loaded')
+          setMedia(state.media)
+          if (state.media.signedIn) setLogin(false)
+          if (state.media.notice) setMessage(state.media.notice)
+          if (
+            state.media.result &&
+            state.media.entries.some((row) => row.kind !== 'library')
+          )
+            setRequested((old) => (state.media?.result === old ? '' : old))
+        }
+      }),
+    [source],
+  )
+  useEffect(() => {
+    const el = slot.current!
+    function fit() {
+      const { x, y, width, height } = el.getBoundingClientRect()
+      const hide = !login || status === 'failed' || document.hidden
+      window.media.webControl(
+        source,
+        'bounds',
+        ...[x, y, hide ? 0 : width, hide ? 0 : height].map((n) =>
+          Math.round(n * devicePixelRatio),
+        ),
+      )
+    }
+    const observer = new ResizeObserver(fit)
+    observer.observe(el)
+    window.addEventListener('resize', fit)
+    document.addEventListener('visibilitychange', fit)
+    fit()
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', fit)
+      document.removeEventListener('visibilitychange', fit)
+    }
+  }, [login, status, source])
+  const ready =
+    !!media &&
+    (media.guest ||
+      media.signedIn ||
+      !!media.entries.length ||
+      !!media.result ||
+      !!media.title)
+  const waiting = !!requested || (recommending && !media?.home)
+  useEffect(() => {
+    if (!recommending || media?.home) return
+    const timer = setTimeout(() => {
+      setRecommending(false)
+      setMessage('未能返回平台首页，请重试。')
+    }, 15000)
+    return () => clearTimeout(timer)
+  }, [recommending, media?.home])
+  useEffect(() => {
+    if (!requested) return
+    // Apple can replace the search form while its first page is hydrating.
+    const retrySearch =
+      source === 'apple'
+        ? setTimeout(() => {
+            window.media.webControl(source, 'search', requested)
+          }, 4500)
+        : undefined
+    const id = setTimeout(() => {
+      setRequested('')
+      setMessage('没有加载到搜索结果，请重试。')
+    }, 15000)
+    return () => {
+      clearTimeout(id)
+      clearTimeout(retrySearch)
+    }
+  }, [requested, source])
+  const list = (waiting && !library ? [] : media?.entries || []).filter(
+    (e) => library === (e.kind === 'library'),
+  )
+  const duration = media?.duration || 0
+  const at = media?.position || 0
+  const volume = media?.volume ?? 0
+  const title = media?.title || standby?.title || platforms[source]
+  const current = { title, artist: media?.artist || '' }
+  const saved = !!local
+    .find((l) => l.name === favorites)
+    ?.songs.some((s) => sameTrack(s, current))
+  // open when asked to be, and while there is nothing on to show instead
+  const queue = wanted ?? !media?.title
+  const panel =
+    library || lyrics || recommending || !!editing || waiting || !!message
+  const queueOpen = !recommending && !lyrics && !editing && (panel || queue)
+  const heading = recommending
+    ? platforms[source] +
+      (media?.editorial || media?.guest ? ' · 公开推荐' : ' · 首页推荐')
+    : library
+      ? '我的歌单'
+      : media?.playlist
+        ? media.playlistName || '歌单曲目'
+        : media?.result
+          ? '搜索结果 · ' + media.result
+          : '歌曲与推荐'
+  function showQueue(open: boolean) {
+    setWanted(open)
+    setSheet(open ? 'queue' : '')
+  }
+  const spot = list.findIndex((row) => row.title === media?.title)
+  const no = spot < 0 ? '--' : pad(spot + 1)
+  const failed = status === 'failed' || status === 'stopped'
+  const station = channels[source]
+  const immersive = !login && !failed && ready
+  // stands in the deck, and in the ring's strip while that is open
+  const loud = (
+    <div className="volume">
+      <button
+        aria-label="静音切换"
+        disabled={!media}
+        onClick={() => command('mute')}
+      >
+        {media?.muted ? <VolumeX /> : <Volume2 />}
+      </button>
+      <Meter level={volume}>
+        <input
+          aria-label="音量"
+          type="range"
+          disabled={media?.volume == null}
+          max={1}
+          step={source === 'spotify' ? 0.1 : 0.01}
+          value={volume}
+          onChange={(e) => command('volume', +e.target.value)}
+        />
+      </Meter>
+      <b className="level">
+        {media?.volume == null ? '---' : pad(Math.round(volume * 100), 3)}
+      </b>
+    </div>
+  )
+  // The ring shows the line being sung, which the platform only reports while
+  // its lyrics view is open: the ring opens it, and shuts what it has opened.
+  const ring = useRingView()
+  const lent = useRef(false)
+  const on = !standby && !!media?.title
+  useEffect(() => {
+    if (ring.open && on && !lyrics && !login && !editing) {
+      lent.current = true
+      showLyrics()
+    } else if (!ring.open && lent.current) {
+      lent.current = false
+      if (lyrics && !desk.open) leavePanel()
+    }
+  }, [ring.open, on, login])
+  const sung = (media?.lines || []).findIndex((line) => line.active)
+  // Same Space shortcut as the local player, shown on the play key.
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      if (
+        e.code === 'Space' &&
+        !login &&
+        media?.toggle &&
+        !document.querySelector('dialog[open]:not(.arc)') &&
+        !(
+          e.target instanceof HTMLElement &&
+          e.target.closest('button,input,select')
+        )
+      ) {
+        e.preventDefault()
+        if (!e.repeat) command('toggle')
+      }
+      if (
+        e.code === 'KeyF' &&
+        !e.repeat &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        !e.metaKey &&
+        !arc &&
+        immersive &&
+        !document.querySelector('dialog[open]') &&
+        !(
+          e.target instanceof HTMLElement &&
+          e.target.closest('input,select,textarea')
+        )
+      ) {
+        e.preventDefault()
+        setArc(true)
+      }
+      if (
+        e.code === 'KeyL' &&
+        !e.repeat &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        !e.metaKey &&
+        desk.available &&
+        !document.querySelector('dialog[open]') &&
+        !(
+          e.target instanceof HTMLElement &&
+          e.target.closest('input,select,textarea')
+        )
+      ) {
+        e.preventDefault()
+        if (!desk.open) showLyrics()
+        desk.set(!desk.open)
+      }
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  })
+  return (
+    <>
+      <header className={'topbar web-header' + (media?.playing ? ' live' : '')}>
+        {login ? (
+          <small className="host">{auth || host}</small>
+        ) : (
+          <Finder
+            value={keyword}
+            change={setKeyword}
+            hint={platforms[source]}
+            action={'搜索' + platforms[source]}
+            disabled={!ready}
+            submit={() => {
+              const term = keyword.trim()
+              if (!ready) return
+              search(term)
+            }}
+          />
+        )}
+      </header>
+      <aside className="rail">
+        <div className="rail-head" aria-hidden="true">
+          中继<small>RELAY</small>
+        </div>
+        {login ? (
+          <button
+            className="add"
+            onClick={() => {
+              setLogin(false)
+              setAuth('')
+              command('home')
+            }}
+          >
+            <Item n="00" icon={<Radio />} tab={<ChevronLeft />}>
+              返回播放台
+            </Item>
+          </button>
+        ) : (
+          <>
+            <button
+              className="back"
+              aria-label="返回"
+              disabled={!ready}
+              onClick={() => {
+                leavePanel()
+                command('back')
+                setRequested('')
+                setLibrary(false)
+                setMessage('')
+              }}
+            >
+              <Item n="‹‹" icon={<ChevronLeft />}>
+                上一页
+              </Item>
+            </button>
+            <button
+              className={!library && !lyrics ? 'active' : ''}
+              onClick={() => {
+                leavePanel()
+                setLibrary(false)
+                setMessage('')
+                showQueue(library && queue)
+              }}
+            >
+              <Item n="01" icon={<Radio />}>
+                播放台
+              </Item>
+            </button>
+            <button
+              className={library ? 'active' : ''}
+              onClick={() => {
+                leavePanel()
+                setLibrary(true)
+                if (!media?.guest) sync(true)
+              }}
+            >
+              <Item n="02" icon={<Library />}>
+                音乐库
+              </Item>
+            </button>
+            {media?.signedIn ? (
+              <span className="linked">
+                <Item n="03" icon={<Check />}>
+                  已连接
+                </Item>
+              </span>
+            ) : (
+              <button className="add" disabled={!ready} onClick={authorize}>
+                <Item n="03" icon={<LogIn />} tab={<ChevronRight />}>
+                  登录
+                </Item>
+              </button>
+            )}
+            <Swap>
+              <PlatformSelect value={source} change={change} />
+            </Swap>
+          </>
+        )}
+      </aside>
+      <Seam
+        seed={title}
+        linked={media?.signedIn ? source : undefined}
+        disabled={login}
+      />
+      <div className="web-slot" ref={slot}>
+        {failed ? (
+          <div className="waiting">
+            <p>
+              {status === 'failed'
+                ? '连接失败，请检查网络。'
+                : '播放器未启动，请检查 WebView2 运行时。'}
+            </p>
+            <button
+              className="acid"
+              onClick={() => {
+                setStatus('loading')
+                status === 'failed' ? command('home') : retry()
+              }}
+            >
+              重新连接
+            </button>
+          </div>
+        ) : login ? (
+          <p className="waiting">正在打开登录页…</p>
+        ) : (
+          <main className={'bay' + (panel || queue ? ' open' : '')}>
+            <section className="stage">
+              <Title key={'h' + title} text={title} />
+              <div className="meta">
+                <div className="artist">
+                  {media?.artist ||
+                    (media?.guest
+                      ? source === 'spotify'
+                        ? '登录后播放完整歌曲'
+                        : '未登录 · 可试听部分歌曲'
+                      : '选择歌曲开始播放')}
+                </div>
+                {!standby && media?.title && (
+                  <>
+                    <Like
+                      key={media.currentId}
+                      platform={platforms[source]}
+                      liked={media.liked}
+                      change={() =>
+                        send(media.liked ? 'unlike' : 'like', media.currentId)
+                      }
+                      local={saved}
+                      save={() => storeSong(favorites, current, saved)}
+                    />
+                    <button
+                      className="keep"
+                      aria-label="加入歌单"
+                      title={
+                        media.canAddCurrent ? '加入账号歌单' : '加入本机歌单'
+                      }
+                      onClick={() => {
+                        if (!media.canAddCurrent) return openSave(current)
+                        leavePanel()
+                        setMenuTrack(current)
+                        edit('currentMore', title, media.currentId)
+                      }}
+                    >
+                      <Plus />
+                    </button>
+                  </>
+                )}
+              </div>
+              <Tally
+                recent={
+                  <Recent
+                    history={history}
+                    label={platforms[source]}
+                    play={playRecent}
+                  />
+                }
+                seed={title}
+                no={no}
+                total={list.length}
+                playing={!!media?.playing}
+                queue={{
+                  open: queueOpen,
+                  toggle: () => {
+                    leavePanel()
+                    setLibrary(false)
+                    setMessage('')
+                    showQueue(!queueOpen)
+                  },
+                }}
+                recommend={{
+                  open: recommending,
+                  toggle: () => {
+                    leavePanel()
+                    setLibrary(false)
+                    setMessage('')
+                    setRequested('')
+                    setWanted(false)
+                    if (recommending) return
+                    setRecommending(true)
+                    send('recommend')
+                  },
+                }}
+                lyrics={{
+                  open: lyrics,
+                  disabled: !!standby || !media?.title,
+                  toggle: () => {
+                    leavePanel()
+                    if (lyrics) return
+                    setLibrary(false)
+                    setLyrics(true)
+                    send('lyrics', 1)
+                  },
+                }}
+              />
+            </section>
+            {(panel || queue) && (
+              <section className="manifest">
+                {editing ? (
+                  <WebEditor
+                    target={editing}
+                    editor={media?.editor}
+                    send={send}
+                    local={menuTrack && (() => openSave(menuTrack))}
+                    close={() => {
+                      leavePanel()
+                      if (library || media?.playlist) sync(library)
+                    }}
+                  />
+                ) : lyrics ? (
+                  <WebLyrics media={media} command={send} />
+                ) : (
+                  <>
+                    <div className="caption">
+                      <span>{heading}</span>
+                      <small>
+                        {list.length + (library ? local.length : 0)} /{' '}
+                        {recommending || library || media?.playlist
+                          ? '已读取'
+                          : '结果'}
+                      </small>
+                      {!recommending && (library || media?.playlist) && (
+                        <button
+                          disabled={
+                            !!media?.scanning || (library && !!media?.guest)
+                          }
+                          onClick={() => sync(library)}
+                        >
+                          {media?.scanning ? '同步中…' : '重新同步'}
+                        </button>
+                      )}
+                      {library && media?.canCreate && !media.guest && (
+                        <button
+                          onClick={() => {
+                            if (
+                              window.confirm('确认在当前平台账号中新建歌单？')
+                            )
+                              edit('create', '新建歌单')
+                          }}
+                        >
+                          新建歌单
+                        </button>
+                      )}
+                      {!recommending &&
+                        !library &&
+                        media?.canManage &&
+                        !media.guest && (
+                          <button
+                            onClick={() =>
+                              edit('manage', media.playlistName || '当前歌单')
+                            }
+                          >
+                            管理歌单
+                          </button>
+                        )}
+                    </div>
+                    <div className="list">
+                      {library &&
+                        local.map((list) => (
+                          <details className="saved-list" key={list.name}>
+                            <summary>
+                              本机 · {list.name}　/　{list.songs.length} 首
+                            </summary>
+                            {list.songs.map((s, i) => (
+                              <div className="web-row" key={i}>
+                                <button
+                                  onClick={() => {
+                                    const term = (s.title + ' ' + s.artist)
+                                      .trim()
+                                      .slice(0, 100)
+                                    setKeyword(term)
+                                    search(term)
+                                  }}
+                                >
+                                  {pad(i + 1)}
+                                  <span>
+                                    <b>{s.title}</b>
+                                    <small>{s.artist}</small>
+                                  </span>
+                                  <small>搜索播放</small>
+                                </button>
+                                <button
+                                  className="web-more"
+                                  aria-label={'从本机移除 ' + s.title}
+                                  onClick={() => storeSong(list.name, s, true)}
+                                >
+                                  −
+                                </button>
+                              </div>
+                            ))}
+                          </details>
+                        ))}
+                      {message && <p role="status">{message}</p>}
+                      {!message && (!ready || waiting) ? (
+                        <p>正在加载…</p>
+                      ) : !list.length &&
+                        !message &&
+                        !(library && local.length) ? (
+                        <p>
+                          {recommending
+                            ? '暂未读取到首页推荐，请稍后重试。'
+                            : library
+                              ? media?.guest
+                                ? '登录后查看个人歌单'
+                                : '未读取到歌单，当前只显示平台已加载的歌单。'
+                              : '暂无可用结果，请换个关键词。'}
+                        </p>
+                      ) : null}
+                      {list.map((row, i) => (
+                        <div
+                          className="web-row"
+                          key={row.id}
+                          style={
+                            { '--i': Math.min(i, 24) } as React.CSSProperties
+                          }
+                        >
+                          <button
+                            disabled={row.disabled}
+                            className={
+                              row.title === media?.title ? 'active' : ''
+                            }
+                            onClick={() => {
+                              if (
+                                source === 'spotify' &&
+                                media?.guest &&
+                                row.kind !== 'open' &&
+                                row.kind !== 'playlist'
+                              ) {
+                                authorize()
+                                return
+                              }
+                              setMessage('')
+                              setLibrary(false)
+                              if (recommending) {
+                                setRecommending(false)
+                                setWanted(true)
+                              }
+                              setRequested('')
+                              if (
+                                standby &&
+                                row.kind === 'song' &&
+                                row.title === standby.title &&
+                                row.artist === standby.artist
+                              ) {
+                                setResume({ row: standby, phase: 'start' })
+                              } else {
+                                setStandby(undefined)
+                                setResume(undefined)
+                              }
+                              send('pick', row.id)
+                            }}
+                          >
+                            <Play size={15} />
+                            <img
+                              referrerPolicy="no-referrer"
+                              src={row.image || './0.jpg'}
+                              onError={(e) => {
+                                if (
+                                  e.currentTarget.getAttribute('src') !==
+                                  './0.jpg'
+                                )
+                                  e.currentTarget.src = './0.jpg'
+                              }}
+                              alt=""
+                            />
+                            <span>
+                              <b>{row.title}</b>
+                              <small>{row.artist}</small>
+                            </span>
+                            <small>
+                              {row.disabled ? '暂不可播' : kinds[row.kind]}
+                            </small>
+                          </button>
+                          {row.canEdit && !media?.guest && (
+                            <button
+                              className="web-more"
+                              aria-label={'管理 ' + row.title}
+                              onClick={() => {
+                                if (row.kind === 'song')
+                                  setMenuTrack({
+                                    title: row.title,
+                                    artist: row.artist || '',
+                                  })
+                                edit('more', row.title, row.id)
+                              }}
+                            >
+                              •••
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </section>
+            )}
+          </main>
+        )}
+        {!login && !failed && (
+          <Plate
+            seed={title}
+            playing={!!media?.playing}
+            position={at}
+            duration={duration}
+            title={title}
+            artist={media?.artist || platforms[source]}
+            line={
+              ring.open && sung >= 0
+                ? {
+                    key: title + '|' + sung + '|' + media!.lines[sung].text,
+                    text: media!.lines[sung].text,
+                  }
+                : undefined
+            }
+            dial={{
+              can: {
+                prev: !!media?.previous,
+                toggle: !!media?.toggle,
+                next: !!media?.next,
+              },
+              prev: () => command('previous'),
+              toggle: () => command('toggle'),
+              next: () => command('next'),
+              seek: (to) => command('seek', to),
+            }}
+            tools={loud}
+            codes={
+              <>
+                <Decode text={'TX-' + hex(hash(title))} />
+                <i />
+                <span>
+                  {station.node} · {host}
+                </span>
+                <i />
+                <Decode text={media?.signedIn ? 'ACCOUNT LINKED' : 'GUEST'} />
+              </>
+            }
+          >
+            <section className="art" key={'a' + title}>
+              <img
+                referrerPolicy="no-referrer"
+                src={media?.artwork || './0.jpg'}
+                alt=""
+              />
+            </section>
+          </Plate>
+        )}
+      </div>
+      <footer className={'deck' + (media?.playing ? ' live' : '')}>
+        <Seek ratio={duration ? at / duration : 0}>
+          <input
+            aria-label="进度"
+            type="range"
+            min={0}
+            step={0.001}
+            max={1}
+            disabled={!duration}
+            value={duration ? at / duration : 0}
+            onChange={(e) => command('seek', +e.target.value)}
+          />
+        </Seek>
+        <div className="readout" aria-hidden="true">
+          <b>{clock(at)}</b>
+          <small>/ {clock(duration)}</small>
+        </div>
+        <div className="controls">
+          <button
+            aria-label="上一首"
+            disabled={!media?.previous}
+            onClick={() => command('previous')}
+          >
+            <SkipBack />
+          </button>
+          <button
+            className="acid play"
+            disabled={!media?.toggle}
+            aria-label={media?.playing ? '暂停' : '播放'}
+            onClick={() => command('toggle')}
+          >
+            {media?.playing ? <Pause /> : <Play />}
+            <span className="play-label" aria-hidden="true">
+              {media?.playing ? 'PAUSE' : 'PLAY'}
+            </span>
+            <Key>SPACE</Key>
+          </button>
+          <button
+            aria-label="下一首"
+            disabled={!media?.next}
+            onClick={() => command('next')}
+          >
+            <SkipForward />
+          </button>
+        </div>
+        <div className="aux">
+          <button
+            className="mode web-track"
+            disabled={login || failed}
+            onClick={() => {
+              leavePanel()
+              setLibrary(false)
+            }}
+          >
+            <b>{title}</b>
+            <small>{media?.artist || '选择歌曲开始播放'}</small>
+          </button>
+          {loud}
+        </div>
+        <div className="cmd">
+          <span className="cmd-keys" aria-hidden="true">
+            <Key>SPACE</Key>
+            播放 / 暂停
+            <Key>/</Key>
+            搜索
+            <Key>O</Key>
+            环盘
+          </span>
+          <span className="cmd-end">
+            <SleepTimer pause={() => send('pause')} />
+            <DeskSwitch desk={desk} opening={showLyrics} />
+            <button
+              className="arc-switch"
+              aria-label="沉浸模式"
+              disabled={!immersive}
+              onClick={() => setArc(true)}
+            >
+              <Key>F</Key>
+              <span aria-hidden="true">沉浸</span>
+            </button>
+            <FxSwitch />
+          </span>
+        </div>
+      </footer>
+      {saveTrack && (
+        <dialog
+          ref={(el) => {
+            if (el && !el.open) el.showModal()
+          }}
+          onCancel={() => setSaveTrack(undefined)}
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              const data = new FormData(e.currentTarget)
+              const name = String(data.get(newList ? 'name' : 'target')).trim()
+              if (name && storeSong(name, saveTrack)) {
+                setSaveTrack(undefined)
+                leavePanel()
+                setLibrary(true)
+                setMessage('已加入本机歌单「' + name + '」')
+              }
+            }}
+          >
+            <h2>加入本机歌单</h2>
+            <p>{saveTrack.title} · 仅保存在此设备，可从音乐库搜索播放。</p>
+            <select
+              name="target"
+              aria-label="目标歌单"
+              onChange={(e) => setNewList(!e.target.value)}
+            >
+              {local.map((l) => (
+                <option key={l.name} value={l.name}>
+                  {l.name}
+                </option>
+              ))}
+              <option value="">＋ 新建本机歌单并加入</option>
+            </select>
+            {newList && (
+              <input name="name" required placeholder="歌单名" maxLength={40} />
+            )}
+            <div className="tools">
+              <button type="button" onClick={() => setSaveTrack(undefined)}>
+                取消
+              </button>
+              <button className="acid">确认加入歌单</button>
+            </div>
+          </form>
+        </dialog>
+      )}
+      {desk.open && <WebDesk source={source} media={media} title={title} />}
+      {arc && immersive && (
+        <Arc
+          track={{
+            seed: source + ':' + title + ':' + (media?.artist || ''),
+            cover: media?.artwork || './0.jpg',
+            title,
+            artist: media?.artist || host,
+            source,
+            grade: 'WEB',
+            playing: !!media?.playing,
+            position: at,
+            duration,
+            can: {
+              prev: !!media?.previous,
+              toggle: !!media?.toggle,
+              next: !!media?.next,
+            },
+          }}
+          seek={(to) => command('seek', to)}
+          prev={() => command('previous')}
+          toggle={() => command('toggle')}
+          next={() => command('next')}
+          exit={() => setArc(false)}
+        />
+      )}
+    </>
+  )
+}

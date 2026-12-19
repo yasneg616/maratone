@@ -1,0 +1,16 @@
+node_modules/
+dist/
+release/
+test-output/
+native/out/
+backup/
+.claude/
+.codex/
+.env
+.env.*
+*.log
+PV/work/
+PV/*.mp4
+PV/*.wav
+SIGNAL-FM.cmd
+preview.png
