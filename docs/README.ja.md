@@ -6,7 +6,13 @@
 
 MARATONE は Windows x64 向けの独立したデスクトップ音楽プレーヤーです。NetEase Cloud Music（网易云音乐）、QQ Music（QQ 音乐）、Spotify、Apple Music を手動で切り替えられます。おすすめ、再生履歴、再開位置はサービスごとに分かれています。
 
-[Windows ポータブル版をダウンロード](https://github.com/yasneg616/maratone/releases/latest/download/MARATONE.exe) · [30 秒の紹介動画をダウンロード](https://github.com/yasneg616/maratone/releases/download/v0.1.0/MARATONE-PV.mp4) · [リリースノートとチェックサム](https://github.com/yasneg616/maratone/releases/latest)
+[Windows ポータブル版をダウンロード](https://github.com/yasneg616/maratone/releases/latest/download/MARATONE.exe) · [リリースノートとチェックサム](https://github.com/yasneg616/maratone/releases/latest)
+
+## MARATONE — STAY · 4つの音楽サービスを、ひとつのプレイヤーで
+
+[![MARATONE — STAY · 紹介動画をダウンロード](../design/stay.jpg)](https://github.com/yasneg616/maratone/releases/download/v0.2.0/MARATONE-STAY-White.mp4)
+
+[↓ 紹介動画をダウンロード](https://github.com/yasneg616/maratone/releases/download/v0.2.0/MARATONE-STAY-White.mp4) · 00:52 · 1080p · MP4 · 59.7 MiB
 
 ![内蔵曲 Drift を再生中の MARATONE](../design/deck.jpg)
 

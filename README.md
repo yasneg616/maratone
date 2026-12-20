@@ -6,7 +6,13 @@
 
 MARATONE 是一款面向 Windows x64 的独立桌面音乐播放器。手动切换网易云音乐、QQ 音乐、Spotify 和 Apple Music，每个平台单独保留推荐入口、最近播放和续播位置。
 
-[下载 Windows 便携版](https://github.com/yasneg616/maratone/releases/latest/download/MARATONE.exe) · [下载 30 秒宣传片](https://github.com/yasneg616/maratone/releases/download/v0.1.0/MARATONE-PV.mp4) · [版本说明与校验值](https://github.com/yasneg616/maratone/releases/latest)
+[下载 Windows 便携版](https://github.com/yasneg616/maratone/releases/latest/download/MARATONE.exe) · [版本说明与校验值](https://github.com/yasneg616/maratone/releases/latest)
+
+## MARATONE — STAY · 四个平台，一个播放台
+
+[![MARATONE — STAY · 下载宣传片](design/stay.jpg)](https://github.com/yasneg616/maratone/releases/download/v0.2.0/MARATONE-STAY-White.mp4)
+
+[↓ 下载宣传片](https://github.com/yasneg616/maratone/releases/download/v0.2.0/MARATONE-STAY-White.mp4) · 00:52 · 1080p · MP4 · 59.7 MiB
 
 ![MARATONE 播放台，内置曲目 Drift](design/deck.jpg)
 

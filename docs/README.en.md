@@ -6,7 +6,13 @@
 
 MARATONE is an independent desktop music player for Windows x64. Choose between NetEase Cloud Music, QQ Music, Spotify and Apple Music with the switch on the bottom bar. Each service keeps its own recommendations, listening history and playback position.
 
-[Download the portable Windows app](https://github.com/yasneg616/maratone/releases/latest/download/MARATONE.exe) · [Download the 30-second trailer](https://github.com/yasneg616/maratone/releases/download/v0.1.0/MARATONE-PV.mp4) · [Release notes and checksums](https://github.com/yasneg616/maratone/releases/latest)
+[Download the portable Windows app](https://github.com/yasneg616/maratone/releases/latest/download/MARATONE.exe) · [Release notes and checksums](https://github.com/yasneg616/maratone/releases/latest)
+
+## MARATONE — STAY · Four Platforms, One Deck
+
+[![MARATONE — STAY · Download the trailer](../design/stay.jpg)](https://github.com/yasneg616/maratone/releases/download/v0.2.0/MARATONE-STAY-White.mp4)
+
+[↓ Download the trailer](https://github.com/yasneg616/maratone/releases/download/v0.2.0/MARATONE-STAY-White.mp4) · 00:52 · 1080p · MP4 · 59.7 MiB
 
 ![The MARATONE deck playing the built-in track Drift](../design/deck.jpg)
 
