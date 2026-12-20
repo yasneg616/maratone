@@ -1,5 +1,7 @@
 # MARATONE
 
+**简体中文** · [English](docs/README.en.md) · [繁體中文](docs/README.zh-TW.md) · [日本語](docs/README.ja.md) · [한국어](docs/README.ko.md)
+
 **换个频道，接着听。**
 
 MARATONE 是一款面向 Windows x64 的独立桌面音乐播放器。手动切换网易云音乐、QQ 音乐、Spotify 和 Apple Music，每个平台单独保留推荐入口、最近播放和续播位置。

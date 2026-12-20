@@ -1,0 +1,141 @@
+# MARATONE
+
+[简体中文](../README.md) · **English** · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md)
+
+**Switch stations. Keep listening.**
+
+MARATONE is an independent desktop music player for Windows x64. Choose between NetEase Cloud Music, QQ Music, Spotify and Apple Music with the switch on the bottom bar. Each service keeps its own recommendations, listening history and playback position.
+
+[Download the portable Windows app](https://github.com/yasneg616/maratone/releases/latest/download/MARATONE.exe) · [Download the 30-second trailer](https://github.com/yasneg616/maratone/releases/download/v0.1.0/MARATONE-PV.mp4) · [Release notes and checksums](https://github.com/yasneg616/maratone/releases/latest)
+
+![The MARATONE deck playing the built-in track Drift](../design/deck.jpg)
+
+| Orbit view · `O` | Immersive mode · `F` |
+| --- | --- |
+| ![Album art surrounded by the orbit visualizer](../design/ring.jpg) | ![Curved screen in immersive mode](../design/immersive.jpg) |
+
+## Getting started
+
+Double-click `MARATONE.exe`. The unsigned portable app unpacks to a temporary folder each time it starts. It stores sign-in sessions and local playlists in your Windows user profile’s application data folder. Spotify and Apple Music require WebView2 Runtime and .NET Framework 4.8.
+
+Version **v0.2.0** adds beat-responsive rings, `MV` badges and music videos at their original resolution. Spotify and Apple Music now support videos, beat visualization and repeat. See [how these features work and their limits](#how-spotify-and-apple-music-integration-works).
+
+The player interface is in Simplified Chinese. This guide includes the labels for key controls. MARATONE is independent of all four services. Account permissions, region and website changes can affect playback and sync. The heart and playlist controls can modify your signed-in account. Check the service and look for the local label (本机) before confirming.
+
+To run from source, install Node.js and npm. We tested with Node 24. Double-click `MARATONE.cmd` to open the last frontend build. After editing the source, run `npm start` to rebuild and launch. Close the unpacked player before running `npm run dist`. It produces a portable `release\MARATONE.exe` and an unpacked `release\win-unpacked\MARATONE.exe` that needs the rest of its folder.
+
+- Try three built-in synth tracks without signing in. Use Add audio (添加音频) to select multiple local files or enter a direct HTTPS audio URL. The first new track starts playing.
+- Volume, local files and manually added URLs last for the session. External sources use default artwork. Seeking is unavailable for streams without a known duration, including live broadcasts.
+- Audio source (音源通道) reads the current Windows media session through PowerShell and GSMTC. You can request a track change, play or pause if the target app supports it. Refresh first to check which app is active. It could be your browser or MARATONE itself.
+- Drag the square on the divider left or press `O` for **Orbit view**. Click the cover to play or pause. Swipe it sideways or press ← or → to change tracks. Click or drag the green ring to seek. Repeat and volume are at the top. Each lyric line appears at a new point on the ring, with a glitch effect clearing the previous line. Spotify and Apple Music automatically open their lyrics pages for this.
+- The rings move to the beat. MARATONE analyzes audio in memory on your device without changing playback or saving audio.
+- Press `F` for **immersive mode**. When a music video is available, the curved wall shows it in purple at its original resolution. The video is muted so you hear the track. MARATONE skips the intro to align the video. Otherwise the usual visuals continue. Look for `MV` in lists or click the badge in the top bar to watch. Press `V` to toggle videos. Drag along the line between the headphones and the tower to seek.
+- A 1080p video typically uses 80–330 MB per song. If only 720p is available, expect 15–60 MB. The first sync reads another 10–25 MB. Press `V` to turn videos off and save data. The player remembers your choice.
+- The double arrow at the far right of the bottom bar switches services. Only one is active at a time. Switching stops playback, cancels pending requests and closes the previous background player. You stay signed in. Changes already sent to a server may still go through.
+
+## History and resume
+
+- Open Recently played (最近播放) next to Recommendations (推荐) to pick up where you left off. Each service keeps its last 50 tracks locally. Switching accounts on the same service leaves that history visible. 清空此平台记录 clears only the current service’s history and resume data.
+- When you reopen the app or return to a service, it restores the track and position. Press Play or Space to start listening. NetEase and QQ Music request a fresh stream and retain up to 100 tracks around the current one. Built-in tracks also support resume.
+- Spotify and Apple Music find the track again in the official web player. Choose a result if several versions match. Sign-in status, preview limits and available controls determine whether you can play and seek.
+- Tracks fade in and out for three seconds each. For tracks shorter than six seconds, each fade takes half the duration. On the web players, fades affect only controllable local audio. Other devices keep their volume.
+
+## Likes, playlists and the queue
+
+- Click the heart beside the artist to like or unlike a song on the current account when available. NetEase and QQ Music recheck the account list. Spotify and Apple Music read the official player controls. A heart marked 本机 saves locally. If a change is unconfirmed, check your account on the service. You can separately choose 收藏到本机 to save a local favorite.
+- Click **＋** to see editable account playlists first, choose a local playlist or create one (新建本机歌单并加入). Spotify and Apple Music use their website menus for confirmation. If unavailable, you can save locally. Local playlists stay in the library by service after sign-out. For web players they store only title and artist. Click an entry to search and choose a version.
+- NetEase and QQ Music offer Play next (下一首播放) and Add to end (加入队尾) in library and search rows. Play next turns off single-track repeat. Shuffle queue (打乱队列) keeps the current track and position, shuffles the rest and leaves the original playlist intact.
+- The clock in the bottom bar pauses playback after 15, 30, 45, 60 or 90 minutes. Switching services or quitting cancels it. The web player must have a working pause control.
+
+## Recommendations
+
+Click 推荐 beside the track number to open or close recommendations for the current service. Browsing never starts playback. Use the double arrow at the bottom right to switch services.
+
+- NetEase shows daily picks. QQ Music shows recommended playlists with up to 100 tracks each and prioritizes 每日30首 when available. Switch lists at the top. Click 刷新 to refresh. Choosing a track queues the list and starts at your selection.
+- Spotify and Apple Music return to the official home page in the background and show the songs, albums and playlists it has loaded. Apple Music guests see the New page. The service decides what can open or play.
+- Guests can browse public content. Signed-in requests use the current account session and may still return public picks. Recommendations stay separate and are never saved permanently on this device.
+
+## Spotify and Apple Music
+
+Selecting either service opens the MARATONE deck. Click the top-right search icon or press `/` and select a song or album below the title. Library (音乐库) scrolls through accessible playlists and loads tracks when you open one. Choose 登录 to sign in on the official site, then 返回播放台 if needed. No developer credentials are required.
+
+- The official web player runs in the background. MARATONE uses visible track details, search and playback controls. The bottom bar controls only the active service. Site layout, account permissions, region and loading state affect availability. The service controls playback and quality.
+- Repeat in the bottom bar or at the top of Orbit view cycles through off, repeat all and repeat one using the website’s own button. It disappears when the site has no such control.
+- Playlist and track sync can exceed 90 items. Regular search and recommendations still show up to 90. Counts reflect what actually loaded and may omit collapsed or hidden items. Playlists load on demand and the app drops its copy when you switch. Picking a track stops scrolling. Click 重新同步 to restart.
+- Once signed in, use 新建歌单, 管理歌单 or **•••** beside a track where the site offers them. After editing a name, click 填入名称 and choose the site’s save action. Verify the destination, confirm, then sync to check the result. The app skips unavailable or unrecognized options.
+- Click 歌词 during playback, then 切换译文 if available. The site provides highlighting, line seeking and translation languages. MARATONE uses no external lyrics service or machine translation.
+- Sign-in sessions live separately under `embedded/spotify` and `embedded/apple` in the app data folder. Old Edge sessions do not migrate automatically. Switching stops playback and preserves sign-in.
+- Windows x64, WebView2 Runtime and .NET Framework 4.8 are required. The first build uses PowerShell to download and verify Microsoft’s WebView2 SDK and compile the embedded component.
+- `npm run test:players` uses an isolated profile without signing in. It checks both live sites, search, Apple Music previews, switching, mute, single-service playback, request cancellation and exit. Local test pages cover long lists, duplicates, menu confirmations and translation switching.
+
+## How Spotify and Apple Music integration works
+
+MARATONE plays NetEase and QQ Music streams directly, so it can handle videos, beat detection and quality selection itself. Spotify and Apple Music keep playback in their official web players. MARATONE adds visual features locally.
+
+### Why the app uses the web players
+
+- **Apple Music** requires a [developer token](https://developer.apple.com/documentation/applemusicapi/generating-developer-tokens) signed with a key from a [paid Apple Developer Program membership](https://developer.apple.com/forums/thread/661313). Shipping the token in a public download would expose it to everyone.
+- **Spotify** places individual developers’ apps in development mode. Its [announcement](https://developer.spotify.com/blog/2026-02-06-update-on-developer-access-and-platform-security) specifies Premium for the developer and a limit of five authorized users per app. This rules out a public desktop release in that mode.
+- Neither service provides the song file with a token. Full tracks use DRM. MARATONE does not circumvent it or use private tokens from the page.
+
+### How the player handles the limits
+
+| Limitation | What MARATONE does |
+| --- | --- |
+| No suitable API | Runs the official site in WebView2 in the background. Reads visible titles, playback position and lyrics and uses the site’s controls, including repeat. |
+| No audio file for beat analysis | Uses [Windows process loopback](https://learn.microsoft.com/windows/win32/api/audioclientactivationparams/ns-audioclientactivationparams-audioclient_process_loopback_params) to analyze only the background player’s output and detect kick and snare hits in memory. It never records, stores or uploads audio. Microsoft specifies build 20348 or later, including all Windows 11 builds. Older systems use a volume meter for a bass pulse and cannot sync videos. |
+| No video from the service | Looks up the title and artist on NetEase, then QQ Music if needed. Title, artist and duration must match. Live, remix and a cappella versions are distinct. |
+| Unknown video offset | Compares recent beats and sound onsets with the video soundtrack, seeks to the match and saves the offset locally for next time. |
+
+### What a video lookup shares
+
+- The player asks on first playback on these services. It sends no lookup data until you choose 允许查找. Change the setting anytime with 查找 MV above the track list.
+- NetEase and QQ Music receive the **titles and artist names** of the current song and visible tracks. They also see your IP address as they would during a website visit.
+- Lookups use a separate temporary guest session without your NetEase or QQ Music sign-in. It ends when the app closes. Lookup results stay on this device.
+
+### Remaining limits
+
+- The service controls quality and queuing. You cannot add these tracks to MARATONE’s own queue.
+- Muting the service or setting volume to zero leaves no audio to analyze. The rings follow their own rhythm and video sync stops.
+- First sync usually takes around 10 seconds and can take 30. `SYNC` means aligned. `FREE` means the video plays without alignment.
+- A different recording or edit can leave the video in `FREE`. Rarely, a match lands at the wrong position.
+- Obscure tracks and exclusives may have no match. List badges use only title and artist because duration is unavailable there. Playback may produce a different result.
+- Signed-out playback may be limited to a roughly 30-second preview. The video aligns to that excerpt.
+
+We tested guest previews on Apple Music. On Spotify’s live site we tested guest browsing, search and controls. A simulated web player playing real songs covered Spotify video, beats and repeat. We have yet to test full-track playback while signed in on either service. Please [report issues](https://github.com/yasneg616/maratone/issues).
+
+## QQ Music
+
+- Guests see the first 100 tracks on the hot chart. Open 音乐库 → QQ 音乐官网登录, click 立即登录 and confirm through QQ or WeChat. Close the site window afterward. The app attempts to read up to 200 created and 200 saved playlists. Check the site for missing data. Signing out clears only this service’s local session.
+- Search for songs, artists and albums. The app labels suggestions when full search is unavailable. For playlists, paste a numeric ID or https://y.qq.com/n/ryqq/playlist/ followed by the ID, press Enter and select 歌单.
+- Artist pages show popular tracks. Albums load up to 100 songs. Once signed in, add up to 50 songs at a time or remove individual tracks from playlists that QQ Music confirms you own. Use 官网管理 to create, rename or delete account playlists.
+- Request standard, extra-high or lossless quality. Access depends on account permissions and the website response. If denied, the app never substitutes a preview or another service. QQ Music provides timed bilingual lyrics.
+- `npm run test:qq` uses an isolated profile for the public catalog, muted playback and sign-in page. It simulates personal playlists and account isolation without using your regular account.
+
+## NetEase Cloud Music
+
+Select 网易云, open 音乐库 → 网易云官网登录 and confirm in the separate music.163.com window. It closes when the app detects your account. Sign-out clears that session and removes NetEase tracks from the queue. Saved local playlists remain. Guests can browse the hot chart.
+
+- After sign-in or session restore, the deck loads liked songs first, then a nonempty personal playlist, a saved playlist or the hot chart. Playback waits for you. Demo tracks stay out of the service queue.
+- Enter a term at the top and press Enter. Browse songs, artists, albums or playlists. Click a song to play, another result to see details, or the play button for popular tracks or the full list. **＋** adds individual songs or groups to a playlist. Playing a NetEase result replaces the queue.
+- Original lyrics and translations appear together by default, paired by timestamp. Unmatched lines show only the original.
+- Library groups local, created and saved playlists. It loads account playlists on entry. Use 同步歌单 to refresh. Filter playlists at the top right or filter tracks by title, artist or album inside a playlist.
+- 新建歌单 defaults to local storage and also offers a private NetEase playlist. 另存到本机 copies a playlist, album or artist’s top tracks. Local copies store track IDs and display metadata only. Playback needs a connection. Audio, credentials and temporary stream links are excluded.
+- Use **＋** to add and **−** to remove. Check the destination before confirming. Rename or delete local and ordinary self-created NetEase playlists. Saved playlists are read-only. The liked list cannot be renamed or deleted. The app reads back cloud changes. Check your account if they fail.
+- Click artists or albums for details. Switch between lyrics and queue on the deck. Click timed lyrics to seek. Missing artwork or lyrics get a placeholder or message.
+- Quality preferences are local. Choose standard, higher, extra-high, lossless or Hi-Res. The actual quality and bitrate may be lower. Preview-only or unauthorized playback stops with a message.
+- Website interfaces can change. Subscriber playback and account edits depend on permissions. Cloud edits in this section apply only to NetEase tracks.
+
+## Development and testing
+
+```powershell
+npm ci
+npm start
+npm test
+```
+
+Set `NETEASE_LIVE=1` before `npm test` to also check the live sign-in page, public playlists, guest restrictions on subscriber tracks and free streams. Personal playlist writes and successful subscriber playback use simulated data and need separate signed-in verification.
+
+`src/main.tsx` manages the queue and `HTMLAudioElement`. The media session controls pass through `desktop/preload.cjs`. The main process validates actions before invoking `desktop/session.ps1` under the local PowerShell execution policy.
+
+Tests use isolated Electron profiles and muted windows. They read the active media session without sending controls to other apps. Audio requests are intercepted by default. Set `SIGNAL_TEST_URL` to a direct playable HTTPS URL for an additional network check. Screenshots go to `test-output/player.png`.
