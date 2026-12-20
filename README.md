@@ -4,7 +4,7 @@
 
 MARATONE 是一款面向 Windows x64 的独立桌面音乐播放器。手动切换网易云音乐、QQ 音乐、Spotify 和 Apple Music，每个平台单独保留推荐入口、最近播放和续播位置。
 
-[下载 Windows 便携版](https://github.com/yasneg616/maratone/releases/latest/download/MARATONE.exe) · [下载 30 秒宣传片](https://github.com/yasneg616/maratone/releases/latest/download/MARATONE-PV.mp4) · [版本说明与校验值](https://github.com/yasneg616/maratone/releases/latest)
+[下载 Windows 便携版](https://github.com/yasneg616/maratone/releases/latest/download/MARATONE.exe) · [下载 30 秒宣传片](https://github.com/yasneg616/maratone/releases/download/v0.1.0/MARATONE-PV.mp4) · [版本说明与校验值](https://github.com/yasneg616/maratone/releases/latest)
 
 ![MARATONE 播放台，内置曲目 Drift](design/deck.jpg)
 
@@ -16,7 +16,7 @@ MARATONE 是一款面向 Windows x64 的独立桌面音乐播放器。手动切�
 
 下载 `MARATONE.exe`，双击即可启动。便携版未签名，每次启动会先解压到临时目录。登录状态和本机歌单保存在当前 Windows 用户的应用数据目录中。Spotify 和 Apple Music 需要 WebView2 Runtime 和 .NET Framework 4.8。
 
-便携版目前是 v0.1.0。圆环律动、`MV` 标记、原画质 MV，以及下面「[限制和解决办法](#spotify-与-apple-music限制和解决办法)」一节的内容在它之后加入，现在需要从源码运行。
+当前版本是 v0.2.0，新增圆环律动、`MV` 标记、原画质 MV，以及 Spotify 和 Apple Music 的 MV、律动与循环（见「[限制和解决办法](#spotify-与-apple-music限制和解决办法)」）。
 
 本项目与各音乐平台无官方关联。账号权限、地区和平台页面变化会影响播放与同步。红心和歌单操作可能修改已登录的账号，操作前请留意目标平台和「本机」标记。
 
