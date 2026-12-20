@@ -392,9 +392,14 @@ async function test() {
     assert.equal(await p.locator('audio').evaluate((a) => a.paused), true)
     await click('刷新')
     await p.locator('.list').getByText('推荐二').click()
-    await p.waitForFunction(() => document.querySelector('audio').currentTime > 0.1)
+    await p.waitForFunction(
+      () => document.querySelector('audio').currentTime > 0.1,
+    )
     assert.equal(await p.locator('h1').textContent(), '推荐二')
-    assert.equal(await p.locator('.list button.active b').textContent(), '推荐二')
+    assert.equal(
+      await p.locator('.list button.active b').textContent(),
+      '推荐二',
+    )
     await click('暂停')
     await click('打开搜索')
     await p.fill('.global input', '测试')
@@ -417,7 +422,13 @@ async function test() {
     await click('确认删除歌单')
     await p.locator('nav').getByText('已改名').waitFor({ state: 'detached' })
     await p.locator('nav').getByText('收藏测试').click()
+    // a song with a video is marked in the list, then in the strip on the cover
+    await p
+      .locator('.songrow', { hasText: '会员测试' })
+      .locator('.mv')
+      .waitFor()
     await p.getByText('会员测试').click()
+    await p.getByRole('button', { name: '看 MV', exact: true }).waitFor()
     await p.waitForFunction(
       () => document.querySelector('audio').currentTime > 0.1,
     )
@@ -455,7 +466,7 @@ async function test() {
         text,
       )
     await click('沉浸模式')
-    await mv('MV 720P · SYNC')
+    await mv('MV 1080P · SYNC')
     await p.waitForFunction(() => !document.querySelector('.arc.intro'))
     const wire = p.locator('.arc').getByRole('slider', { name: '进度' })
     const line = await wire.boundingBox()

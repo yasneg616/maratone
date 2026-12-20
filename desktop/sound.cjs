@@ -31,7 +31,9 @@ function open(get, [url, spare], signal) {
   }
 }
 
-module.exports = function sounds(get, life) {
+module.exports = sounds
+module.exports.open = open
+function sounds(get, life) {
   let job
   /** `links` finds the two addresses, each with a spare if there is one; null
       when there is nothing to compare. */

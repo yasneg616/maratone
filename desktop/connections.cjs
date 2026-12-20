@@ -46,6 +46,14 @@ module.exports = function connections(win) {
         try {
           notify({ media: JSON.parse(line) })
         } catch {}
+      } else if (line.startsWith('sound ')) {
+        const [, at, data] = line.split(' ')
+        const bytes = Buffer.from(data, 'base64')
+        if (!win.isDestroyed())
+          win.webContents.send('web-sound', Number(at), new Uint8Array(bytes))
+      } else if (line.startsWith('level ')) {
+        if (!win.isDestroyed())
+          win.webContents.send('web-level', Number(line.slice(6)) || 0)
       } else if (line.startsWith('auth ')) notify({ auth: line.slice(5, 260) })
       else notify({ event: line })
     })
@@ -150,6 +158,8 @@ module.exports = function connections(win) {
         'back',
         'reload',
         'mute',
+        'listen',
+        'repeat',
       ].includes(command) ||
       values.length !== 1
     )
@@ -157,10 +167,11 @@ module.exports = function connections(win) {
     browser.stdin.write([command, ...values].join(' ') + '\n')
   })
   // Each async operation keeps the signal it started with, including pagination.
-  function gate(source) {
+  function gate(...sources) {
     return {
       run: async (fn) => {
-        if (active !== source || switching) throw Error('Inactive platform')
+        if (!sources.includes(active) || switching)
+          throw Error('Inactive platform')
         const signal = controller.signal
         const result = await context.run(signal, fn)
         signal.throwIfAborted()

@@ -795,14 +795,26 @@ dialog,
 .credit small::after {
   content: attr(data-t);
 }
-/* black strip over the ring: the codes, then the time, the loop mode and the
-   volume, then the window's caption buttons. In the split it is only the handle
-   that moves the window. */
-html:not(.ring-view, .ring-drag, .ring-snap) .plate-head {
-  background: none;
+/* black strip over the ring: the codes, then the MV mark and the time, then the
+   loop mode and the volume, then the window's caption buttons. In the split the
+   half of it that lies over the cover shows: the row stays as long as the window
+   there, so pulling the plate open only uncovers the rest. */
+html:not(.ring-view) .plate-head .codes {
+  margin-left: calc(var(--pull, 0px) - var(--lw));
 }
-html:not(.ring-view, .ring-drag, .ring-snap) .plate-head > * {
-  display: none;
+.ring-snap:not(.ring-view) .plate-head .codes {
+  transition: margin-left 160ms steps(4);
+}
+/* a narrow cover half: first the time goes, then the codes */
+@container (max-width: 460px) {
+  .plate-tools .plate-time {
+    display: none;
+  }
+}
+@container (max-width: 340px) {
+  .plate-head .codes {
+    visibility: hidden;
+  }
 }
 .plate-head {
   position: absolute;
@@ -816,6 +828,7 @@ html:not(.ring-view, .ring-drag, .ring-snap) .plate-head > * {
   height: var(--top);
   padding: 0 calc(var(--wco) + 12px) 0 14px;
   background: #151517;
+  overflow: hidden;
   -webkit-app-region: drag;
 }
 .plate-head .codes {
@@ -839,6 +852,33 @@ html:not(.ring-view, .ring-drag, .ring-snap) .plate-head > * {
 }
 .plate-tools .meter {
   width: 96px;
+}
+/* a song with a music video: a small solid stamp, in lists and in the strip */
+.mv {
+  flex: none;
+  align-self: center;
+  padding: 3px 4px 2px;
+  background: var(--acid);
+  font: 9px/1 var(--mono);
+  letter-spacing: 0.08em;
+  color: var(--ink);
+}
+.recent-tracks .mv {
+  margin-right: 7px;
+}
+.active > :is(div, span) > .mv {
+  background: var(--ink);
+  color: var(--chalk);
+}
+.plate-tools .mv {
+  margin-right: 10px;
+  padding: 5px 6px 4px;
+  font-size: 10px;
+}
+.plate-tools .mv:hover:not(:disabled) {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--acid);
+  color: var(--acid);
 }
 .plate-tools .level {
   color: var(--text);
@@ -1199,7 +1239,9 @@ html:not(.ring-view, .ring-drag, .ring-snap) .plate-head > * {
   fill: currentColor;
 }
 @media (max-width: 1120px) {
-  .tally .barcode { display: none; }
+  .tally .barcode {
+    display: none;
+  }
 }
 .tally .sprite {
   width: 21px;
@@ -1239,7 +1281,8 @@ html:not(.ring-view, .ring-drag, .ring-snap) .plate-head > * {
   text-align: left;
   border-top: 1px solid var(--ink);
 }
-.recent-tracks button:hover, .recent-tracks button:focus-visible {
+.recent-tracks button:hover,
+.recent-tracks button:focus-visible {
   background: var(--fac);
   color: var(--on-fac);
 }
@@ -1375,7 +1418,10 @@ html:not(.ring-view, .ring-drag, .ring-snap) .plate-head > * {
   width: 18px;
   height: 18px;
 }
-.heart, .heart .keep, .sleep, .queue-actions {
+.heart,
+.heart .keep,
+.sleep,
+.queue-actions {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -1405,7 +1451,9 @@ html:not(.ring-view, .ring-drag, .ring-snap) .plate-head > * {
   opacity: 0;
   cursor: pointer;
 }
-.sleep:hover, .sleep:focus-within, .sleep:has(b) {
+.sleep:hover,
+.sleep:focus-within,
+.sleep:has(b) {
   color: var(--ink);
   background: var(--chalk);
 }
@@ -2438,6 +2486,7 @@ dialog .tools > button {
 }
 .songrow > button:first-child {
   display: grid;
+  position: relative;
   grid-template-columns: 36px minmax(0, auto) auto;
   justify-content: start;
   align-items: center;
@@ -2461,6 +2510,16 @@ dialog .tools > button {
   border: 1px solid var(--acid);
   font: 9px/1 var(--mono);
   color: var(--acid);
+}
+/* no room to spare beside the title here: the stamp stands on the cover's foot */
+.songrow > button:first-child .mv {
+  position: absolute;
+  left: 0;
+  bottom: calc(50% - 18px);
+  padding: 3px 3px 2px 4px;
+  border: 0;
+  background: var(--ink);
+  color: var(--chalk);
 }
 .songrow > button:first-child:hover b {
   text-decoration: underline 1px;
@@ -2757,7 +2816,16 @@ dialog.arc.idle {
   height: 100%;
   image-rendering: pixelated;
 }
-/* LED face: a 1px dark lattice over the wall */
+.arc-film {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+/* LED face: a 1px dark lattice over the wall, but not over a music video */
+.arc.film .arc-screen {
+  display: none;
+}
 .arc-screen {
   position: absolute;
   inset: 0;
@@ -3566,7 +3634,7 @@ dialog.arc.idle {
 .arc[data-phase="out"] .arc-ghost {
   display: none;
 }
-.arc[data-phase="out"] :is(.arc-wall, .arc-screen) {
+.arc[data-phase="out"] :is(.arc-wall, .arc-film, .arc-screen) {
   animation: arc-off 380ms steps(7) forwards;
 }
 

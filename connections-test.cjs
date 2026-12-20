@@ -139,6 +139,7 @@ async function test() {
     await p.evaluate(() => {
       localStorage.removeItem('apple-recent')
       localStorage.removeItem('spotify-recent')
+      localStorage.removeItem('twin-allowed')
     })
     await checkPanels(p)
     await choose('cloud')
@@ -223,6 +224,18 @@ async function test() {
           .first()
         await song.click()
         await p.waitForFunction(() => window.lastPlayer.media.position > 0)
+        // no song name leaves for another platform before this is answered
+        const ask = p.getByRole('dialog', { name: '查找 MV' })
+        await ask.getByRole('button', { name: '不用' }).click()
+        assert.equal(
+          await p.evaluate(() => localStorage.getItem('twin-videos')),
+          null,
+        )
+        const loop = p.locator('.deck .mode:not(.web-track)')
+        for (const name of ['列表循环', '单曲循环', '不循环']) {
+          await loop.click()
+          await loop.filter({ hasText: name }).waitFor({ timeout: 4000 })
+        }
         console.log('Preview', await p.locator('h1').innerText())
         await p.evaluate(() => window.media.webControl('apple', 'seek', 3500))
         await p.waitForFunction(() => window.lastPlayer.media.position > 9)

@@ -33,7 +33,7 @@ import { Logo } from './marks'
    wall, target zoom, code rain), then bent onto an arch column by column.
    The link HUD sits in front. Everything moves at 12 fps, in steps. A song
    that has a music video plays it on the arch instead (film.ts), at the video's
-   own rate, in step with the song and printed in violet.
+   own rate and full sharpness, in step with the song and tinted violet.
    Rules: design/RELAY.md § 沉浸模式. */
 
 export type ArcTrack = {
@@ -54,9 +54,12 @@ export type ArcTrack = {
     key: string
     load: () => Promise<{ url?: string; spare?: string; height?: number }>
     /** the first part of each, or with `rest` all of both */
-    sound: (
+    sound?: (
       rest: boolean,
     ) => Promise<{ song: Uint8Array; film: Uint8Array } | null>
+    /** for a song that can only be listened to: finds the place while it plays
+        and stays with it. Returns the way to stop. */
+    follow?: (known: Cut[], tune: (cuts: Cut[]) => void) => () => void
   }
 }
 
@@ -171,14 +174,16 @@ function createWall(
 ) {
   const live = motionOn()
   const film = createFilm()
+  // The film has a canvas of its own in screen pixels. The wall lies over it,
+  // empty but for stamps and the blocks of a change.
+  film.canvas.className = 'arc-film'
+  film.canvas.hidden = true
+  canvas.before(film.canvas)
   const v = canvas.getContext('2d')!
   const S = document.createElement('canvas')
   const s = S.getContext('2d')!
   const prev = document.createElement('canvas')
   const p = prev.getContext('2d')!
-  // what lies over the film: stamps, and the blocks of a change
-  const over = document.createElement('canvas')
-  const o = over.getContext('2d')!
   const big = document.createElement('canvas')
   const block = document.createElement('canvas')
   const tiny = document.createElement('canvas')
@@ -199,8 +204,9 @@ function createWall(
   let last = 0
   let raf = 0
   let checks: CanvasPattern[] = []
-  /** the film is on the wall, not the scenes; and something lies over it */
+  /** the film is on the wall, not the scenes */
   let filming = false
+  /** something lies over it */
   let covered = false
   let said = ''
   let clock: () => number = () => 0
@@ -227,12 +233,12 @@ function createWall(
     const dpr = devicePixelRatio || 1
     W = Math.max(160, Math.ceil((innerWidth * dpr) / 3))
     H = Math.max(90, Math.ceil((innerHeight * dpr) / 3))
-    for (const c of [canvas, S, prev, over]) {
+    for (const c of [canvas, S, prev]) {
       c.width = W
       c.height = H
     }
-    film.size(W, H)
-    for (const c of [v, s, p, o]) c.imageSmoothingEnabled = false
+    film.size(Math.ceil(innerWidth * dpr), Math.ceil(innerHeight * dpr))
+    for (const c of [v, s, p]) c.imageSmoothingEnabled = false
     patterns()
     reorder()
     layers()
@@ -298,8 +304,10 @@ function createWall(
   }
   function cut() {
     if (filming) {
-      film.paint(performance.now(), false)
-      p.drawImage(film.canvas, 0, 0)
+      const now = performance.now()
+      film.paint(now, false)
+      p.drawImage(film.canvas, 0, 0, W, H)
+      film.paint(now)
     }
     p.drawImage(S, 0, 0)
     fade = live ? FADE : 0
@@ -510,19 +518,18 @@ function createWall(
       }
     }
     if (filming) {
-      o.clearRect(0, 0, W, H)
-      if (covered) bend(o)
+      v.clearRect(0, 0, W, H)
+      if (covered) bend(v)
     } else {
+      film.canvas.hidden = true
       v.fillStyle = VOID
       v.fillRect(0, 0, W, H)
       bend(v)
     }
   }
-  /** The film's newest frame with what lies over it. */
   function show(now: number) {
+    film.canvas.hidden = false
     film.paint(now)
-    v.drawImage(film.canvas, 0, 0)
-    if (covered) v.drawImage(over, 0, 0)
   }
   /* Bend the flat frame onto the arch: columns grow taller and denser toward the sides. */
   function bend(v: Ctx) {
@@ -580,9 +587,8 @@ function createWall(
       scene++
       sceneAt = t
     }
-    const was = covered
     draw()
-    if (filming && (covered || was || film.fresh)) show(now)
+    if (filming && (film.fresh || film.canvas.hidden)) show(now)
     if (fade > 0) fade--
   }
   function resize() {
@@ -622,10 +628,10 @@ function createWall(
       draw()
     },
     /** Brings a music video in, or takes it away. */
-    reel(urls?: (string | undefined)[], cuts?: Cut[] | null) {
+    reel(urls?: (string | undefined)[], cuts?: Cut[] | null, wait?: number) {
       if (filming) cut()
       filming = false
-      if (urls) film.load(urls, cuts)
+      if (urls) film.load(urls, cuts, wait)
       else film.unload()
     },
     tune(cuts: Cut[] | null) {
@@ -639,6 +645,7 @@ function createWall(
     },
     stop() {
       film.stop()
+      film.canvas.remove()
       cancelAnimationFrame(raf)
       removeEventListener('resize', resize)
     },
@@ -854,15 +861,21 @@ export function Arc({
   const reel = wanted && motionOn() ? track.film?.key : undefined
   useEffect(() => {
     if (!reel || !track.film) return
-    const { load, sound } = track.film
+    const { load, sound, follow } = track.film
     let here = true
+    let stop: (() => void) | undefined
     async function roll() {
       const { url, spare, height } = await load()
       if (!here || !url) return
       const known = recall(reel!)
       setLines(height || 0)
-      engine.current?.reel([url, spare], known)
-      if (known !== undefined) return
+      // listening takes about ten seconds; until then the scenes go on
+      engine.current?.reel([url, spare], known, follow && 16000)
+      stop = follow?.(known || [], (cuts) => {
+        recall(reel!, cuts)
+        engine.current?.tune(cuts)
+      })
+      if (known !== undefined || !sound) return
       // the first part is quick to get and usually settles it; the whole also
       // tells where the video leaves the song half-way
       for (const rest of [false, true]) {
@@ -878,6 +891,7 @@ export function Arc({
     roll().catch(() => here && engine.current?.tune(null))
     return () => {
       here = false
+      stop?.()
       engine.current?.reel()
     }
   }, [reel])

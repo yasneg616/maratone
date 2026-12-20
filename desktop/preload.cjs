@@ -8,10 +8,25 @@ contextBridge.exposeInMainWorld('media', {
     ipcRenderer.on('connection-state', listener)
     return () => ipcRenderer.removeListener('connection-state', listener)
   },
+  onSound: (callback) => {
+    const listener = (_, at, bytes) =>
+      callback(
+        at,
+        new Float32Array(bytes.buffer, bytes.byteOffset, bytes.length >> 2),
+      )
+    ipcRenderer.on('web-sound', listener)
+    return () => ipcRenderer.removeListener('web-sound', listener)
+  },
+  onLevel: (callback) => {
+    const listener = (_, level) => callback(level)
+    ipcRenderer.on('web-level', listener)
+    return () => ipcRenderer.removeListener('web-level', listener)
+  },
   cloud: (action, id, options) =>
     ipcRenderer.invoke('netease', action, id, options),
   qq: (action, id, options, info) =>
     ipcRenderer.invoke('qq-music', action, id, options, info),
+  twin: (action, what) => ipcRenderer.invoke('twin', action, what),
   session: (action) => ipcRenderer.invoke('session', action),
   lyrics: {
     open: (on) => ipcRenderer.send('lyrics:open', on === true),

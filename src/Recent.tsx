@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom'
 import { Play, X } from 'lucide-react'
 import type { Song } from './Cloud'
 import type { Platform } from './WebPlayer'
-import { clock } from './frame'
+import { clock, MvMark } from './frame'
+import { TwinMark } from './twin'
 
 export type RecentTrack = {
   title: string
@@ -131,7 +132,13 @@ export function Recent({
                     <Play size={16} />
                     <span>
                       <b>{row.title}</b>
-                      <small>{row.artist}</small>
+                      <small>
+                        {row.song?.mv && <MvMark />}
+                        {!row.song && row.demo === undefined && row.artist && (
+                          <TwinMark title={row.title} artist={row.artist} />
+                        )}
+                        {row.artist}
+                      </small>
                     </span>
                     <time>
                       {row.position ? clock(row.position) : '从头播放'}

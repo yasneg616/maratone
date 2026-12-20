@@ -1,16 +1,27 @@
 import { f1, surface } from './gl'
 import type { Cut } from './align'
 
-/* The song's music video, as a print for the arch of the 沉浸模式: a hidden,
-   silent <video> that follows the song, and a shader that turns its frames
-   violet and bends them onto the wall (arc.tsx). */
+/* The song's music video on the arch of the 沉浸模式: a hidden, silent <video>
+   that follows the song, and a shader that tints its frames violet and bends
+   them onto the wall (arc.tsx). As in the game only the colour changes: the
+   picture keeps all of its detail, one screen pixel to one. */
 
 /** The arch: where it starts and ends in the middle, how much taller it gets
     towards the sides, and the half angle it bends through. */
 export const ARCH = { top: 0.16, foot: 0.9, rise: 0.25, drop: 0.13, half: 1 }
 
-/** flat bands from deep indigo to violet, the print of the ring's cover */
-const BANDS = ['#07051a', '#1a0d5e', '#3a1cae', '#5b2cdc', '#7b37ea', '#9d62ff']
+/** The tint, from black to white: the violets of the ring's cover without its
+    steps, and cyan in what is nearly white only. */
+const TINT: [number, string][] = [
+  [0, '#050409'],
+  [0.16, '#170b52'],
+  [0.4, '#4420b8'],
+  [0.64, '#7b37ea'],
+  [0.86, '#ab7cff'],
+  [1, '#a5f1f5'],
+]
+/** The wall never has more pixels than this, however large the screen is. */
+const MOST = 2560 * 1440
 const VOID = [5, 4, 9]
 const vec = (c: number[]) => `vec3(${c.map((n) => f1(n / 255)).join(', ')})`
 const rgb = (hex: string) =>
@@ -24,25 +35,21 @@ uniform vec4 crop;
 uniform vec2 fit;
 uniform vec3 tone;
 uniform vec2 texel;
+uniform float gap;
 float luma(vec2 p) { return dot(texture2D(film, p).rgb, vec3(.299, .587, .114)); }
-float bayer(vec2 p) {
-  p = floor(mod(p, 4.));
-  vec2 a = mod(p, 2.);
-  vec2 b = floor(p * .5);
-  float lo = a.x * 2. + a.y * 3. - a.x * a.y * 4.;
-  float hi = b.x * 2. + b.y * 3. - b.x * b.y * 4.;
-  return (lo * 4. + hi + .5) / 16.;
-}
 void main() {
   vec2 f = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y);
   vec2 q = f / size;
+  float edge = 1.;
   gl_FragColor = vec4(${vec(VOID)}, 1.);
   if (flat_ < .5) {
     float u = q.x * 2. - 1.;
     float head = ${f1(ARCH.top)} - ${f1(ARCH.rise)} * u * u;
     float foot = ${f1(ARCH.foot)} + ${f1(ARCH.drop)} * u * u;
-    q.y = (q.y - head) / (foot - head);
-    if (q.y < 0. || q.y > 1.) return;
+    // the rim runs smoothly from one pixel row to the next
+    edge = clamp(min(q.y - head, foot - q.y) * size.y + .5, 0., 1.);
+    if (edge <= 0.) return;
+    q.y = clamp((q.y - head) / (foot - head), 0., 1.);
     q.x = (asin(u * ${f1(Math.sin(ARCH.half))}) / ${f1(ARCH.half)} + 1.) * .5;
   }
   // the whole picture in the middle of the wall; what is left at the sides
@@ -51,27 +58,24 @@ void main() {
   float n = floor(x);
   float side = x - n;
   float odd = step(.5, mod(n, 2.));
-  if (n != 0. && min(side, 1. - side) * fit.x * size.x < 1.5) return;
+  if (n != 0. && min(side, 1. - side) * fit.x * size.x < gap) return;
   vec2 uv = crop.xy + (crop.zw - crop.xy) * vec2(mix(side, 1. - side, odd), (q.y - .5) * fit.y + .5);
-  // a wall pixel covers several of the film
+  // in a small window a pixel covers several of the film
   float l = 0.;
   for (int i = 0; i < 4; i++) {
     vec2 o = vec2(mod(float(i), 2.), floor(float(i) * .5)) - .5;
     l += luma(uv + o * texel * .5) * .25;
   }
-  float around = 0.;
-  for (int i = 0; i < 8; i++) {
-    float a = float(i) * .7854;
-    around += luma(uv + vec2(cos(a), sin(a)) * texel * 7.) * .125;
-  }
   float k = pow(clamp((l - tone.x) / tone.y, 0., 1.), tone.z);
-  if (n != 0.) k *= .55;
-  float grain = bayer(f);
-  float i = floor(k * ${f1(BANDS.length)} + (grain - .5) * .8);
-  vec3 c = ${BANDS.map((h, i) => (i < BANDS.length - 1 ? `i < ${f1(i + 0.5)} ? ${vec(rgb(h))} : ` : vec(rgb(h)))).join('')};
-  // cyan only where something is brighter than all that is round it
-  if (n == 0. && k > .5 && (l - around) / tone.y > .13 + grain * .12) c = ${vec(rgb('#27c3dd'))};
-  gl_FragColor = vec4(c, 1.);
+  if (n != 0.) k *= .5;
+  vec3 c = ${vec(rgb(TINT[0][1]))};
+${TINT.slice(1)
+  .map(
+    ([to, hex], i) =>
+      `  c = mix(c, ${vec(rgb(hex))}, clamp((k - ${f1(TINT[i][0])}) / ${f1(to - TINT[i][0])}, 0., 1.));`,
+  )
+  .join('\n')}
+  gl_FragColor = vec4(mix(${vec(VOID)}, c, edge), 1.);
 }`
 
 export type Film = ReturnType<typeof createFilm>
@@ -86,6 +90,7 @@ export function createFilm() {
     fit: sheet.at('fit'),
     tone: sheet.at('tone'),
     texel: sheet.at('texel'),
+    gap: sheet.at('gap'),
   }
   sheet?.texture(0, sheet.gl.LINEAR)
   const probe = document.createElement('canvas')
@@ -151,15 +156,15 @@ export function createFilm() {
       ]
       bars = bars.map((b, i) => (b < 0 ? found[i] : Math.min(b, found[i])))
     }
-    // the print uses all of its bands whatever the light, but a black screen
-    // stays black
-    const low = part(0.06)
-    const high = Math.max(part(0.97), low + 0.28)
+    // dim shots are lifted a little, so that the violet has light to work
+    // with; more would dig up the noise of the recording
+    const low = Math.min(0.12, part(0.03))
+    const high = Math.max(part(0.99) + 0.04, low + 0.5)
     const mid = Math.min(0.9, Math.max(0.12, (part(0.55) - low) / (high - low)))
     const goal = [
       low,
       high - low,
-      Math.min(1.7, Math.max(0.75, Math.log(0.4) / Math.log(mid))),
+      Math.min(1.25, Math.max(0.72, Math.log(0.4) / Math.log(mid))),
     ]
     const step = seen ? 1 - Math.exp(-dt * 3) : 1
     tone = tone.map((x, i) => x + (goal[i] - x) * step)
@@ -176,7 +181,11 @@ export function createFilm() {
     canvas,
     /** Brings a film in, from the second address when the first one fails.
         Without cuts it stays hidden until they come. */
-    load([url, spare]: (string | undefined)[], known?: Cut[] | null) {
+    load(
+      [url, spare]: (string | undefined)[],
+      known?: Cut[] | null,
+      hold = 7000,
+    ) {
       this.unload()
       if (!sheet || !url) return
       const el = document.createElement('video')
@@ -189,7 +198,7 @@ export function createFilm() {
         el.addEventListener('error', () => (el.src = spare), { once: true })
       video = el
       cuts = known === undefined ? undefined : (known ?? [])
-      patience = performance.now() + 7000
+      patience = performance.now() + hold
       wait(el)
     },
     unload() {
@@ -211,9 +220,11 @@ export function createFilm() {
       cuts = next ?? []
       return Math.abs(lead(at) - was) > 0.3
     },
+    /** The wall in screen pixels. */
     size(w: number, h: number) {
-      canvas.width = w
-      canvas.height = h
+      const k = Math.min(1, Math.sqrt(MOST / (w * h)))
+      canvas.width = Math.round(w * k)
+      canvas.height = Math.round(h * k)
       fresh = seen
     },
     /** Keeps the film at the song's place. `held`: the user drags the position. */
@@ -267,7 +278,8 @@ export function createFilm() {
         fresh = false
       }
       seen = true
-      const [bx, by] = bars.map((b) => (b > 0 ? b + 0.004 : 0))
+      const [bx, by] = // some recordings have a line of light along their rim
+        bars.map((b) => (b > 0 ? b + 0.004 : 0.003))
       const w = video.videoWidth * (1 - 2 * bx)
       const h = video.videoHeight * (1 - 2 * by)
       // the middle of the arch is wider and lower than the flat wall; the
@@ -293,6 +305,7 @@ export function createFilm() {
         (1 - 2 * bx) / (wide * broad * canvas.width),
         ((1 - 2 * by) * tall) / (high * canvas.height),
       )
+      gl.uniform1f(u.gap, Math.max(2, canvas.width / 900))
       sheet.paint()
     },
     stop() {

@@ -9,7 +9,7 @@ import {
   ListPlus,
   ListStart,
 } from 'lucide-react'
-import { Tall } from './frame'
+import { MvMark, Tall } from './frame'
 
 type Named = { id: number; name: string }
 type Entity = { id: number | string; name: string }
@@ -700,6 +700,7 @@ export function Cloud({
                     <button onClick={() => play([s])}>
                       <Cover url={s.cover} />
                       <b>{s.title}</b>
+                      {s.mv && <MvMark />}
                       {s.vip && <span>VIP</span>}
                     </button>
                     <Credits song={s} visit={visit} />

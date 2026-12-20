@@ -56,6 +56,7 @@ else
     const gate = require('./connections.cjs')(win)
     require('./netease.cjs')(win, gate('cloud'))
     require('./qq.cjs')(win, gate('qq'))
+    require('./twin.cjs')(win, gate('spotify', 'apple'))
     require('./lyrics.cjs')(win)
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     win.webContents.on('will-navigate', (e) => e.preventDefault())

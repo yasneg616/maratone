@@ -9,6 +9,7 @@ import {
   Key,
   Link,
   Meter,
+  MvMark,
   Plate,
   Relink,
   Seek,
@@ -47,6 +48,7 @@ import {
 } from 'lucide-react'
 import './relay.css'
 import { Like, SleepTimer, useStoredLists } from './Listening'
+import type { Video, Wanted } from './twin'
 import { Recent, useHistory, type RecentTrack } from './Recent'
 import {
   WebPlayer,
@@ -58,6 +60,7 @@ import {
 } from './WebPlayer'
 import { Lyrics, useLyricLine } from './Lyrics'
 import { Arc, type ArcTrack } from './arc'
+import { ear, overhear } from './pulse'
 import { DeskLyrics, DeskSwitch, useDesk, useDeskFeed } from './desk'
 import {
   Cloud,
@@ -97,6 +100,18 @@ declare global {
         ...values: (number | string)[]
       ) => void
       onConnection: (fn: (state: WebEvent) => void) => () => void
+      /** how loud the web player is, about 60 times a second while asked for */
+      onLevel: (fn: (level: number) => void) => () => void
+      /** the sound of a web player: the number of its first sample, and these */
+      onSound: (fn: (at: number, pcm: Float32Array) => void) => () => void
+      twin: {
+        (action: 'find', song: Wanted): Promise<Video | null>
+        (
+          action: 'mv',
+          video: Video,
+        ): Promise<{ url?: string; spare?: string; height?: number }>
+        (action: 'sound', video: Video): Promise<Uint8Array | null>
+      }
       qq: CloudApi
       cloud: CloudApi
       session: (action: string) => Promise<Session | null>
@@ -414,6 +429,7 @@ function Recommendations({
             {pad(i + 1)}
             <div>
               <b>{song.title}</b>
+              {song.mv && <MvMark />}
               <small>{song.artist}</small>
             </div>
             {song.vip ? 'VIP' : time(song.duration)}
@@ -595,6 +611,8 @@ function Player({
       player.load()
     }
   }, [])
+  // the ring moves to what is playing
+  useEffect(() => overhear(ear(audio.current!)), [])
   // whose account is connected: its mark stands on the seam
   useEffect(() => {
     let here = true
@@ -1174,6 +1192,7 @@ function Player({
                         )}
                         <div>
                           <b>{t.title}</b>
+                          {t.song?.mv && <MvMark />}
                           <small>{t.artist}</small>
                         </div>
                         {t.duration ? time(t.duration) : '--:--'}
@@ -1212,6 +1231,22 @@ function Player({
           next: () => select(index + 1),
           seek: still ? undefined : jump,
         }}
+        mark={
+          video && (
+            <button
+              className="mv"
+              aria-label="看 MV"
+              title="这首歌有 MV，点开观看"
+              disabled={loadingHome}
+              onClick={() => {
+                localStorage.setItem('arc-mv', 'on')
+                setArc(true)
+              }}
+            >
+              MV
+            </button>
+          )
+        }
         tools={
           <>
             {loop}

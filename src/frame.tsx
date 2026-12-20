@@ -803,6 +803,7 @@ function Credit({ title, artist }: { title: string; artist: string }) {
 export function Plate({
   seed,
   codes,
+  mark,
   tools,
   playing,
   position,
@@ -815,6 +816,8 @@ export function Plate({
 }: {
   seed: string
   codes: ReactNode
+  /** stands in the strip beside the codes */
+  mark?: ReactNode
   tools: ReactNode
   playing: boolean
   position: number
@@ -873,17 +876,25 @@ export function Plate({
         <div className="codes" aria-hidden="true">
           {codes}
         </div>
-        {ring.open && (
-          <div className="plate-tools">
-            <span className="plate-time" aria-hidden="true">
-              <b data-t={clock((aim ?? ratio) * length)} />
-              <small data-t={'/ ' + (length ? clock(length) : '--:--')} />
-            </span>
-            {tools}
-          </div>
-        )}
+        <div className="plate-tools">
+          {mark}
+          <span className="plate-time" aria-hidden="true">
+            <b data-t={clock((aim ?? ratio) * length)} />
+            <small data-t={'/ ' + (length ? clock(length) : '--:--')} />
+          </span>
+          {ring.open && tools}
+        </div>
       </div>
     </div>
+  )
+}
+
+/** Stands after the title of a song that has a music video. */
+export function MvMark() {
+  return (
+    <span className="mv" title="有 MV">
+      MV
+    </span>
   )
 }
 

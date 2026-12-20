@@ -1,8 +1,7 @@
 const { ipcMain, session, BrowserWindow } = require('electron')
 const sounds = require('./sound.cjs')
 
-module.exports = function registerCloud(win, gate) {
-  const partition = session.fromPartition('persist:netease-web')
+function connect(win, gate, partition) {
   const origin = 'https://music.163.com'
   partition.setPermissionRequestHandler((_, __, respond) => respond(false))
   async function post(path, data = {}) {
@@ -301,7 +300,7 @@ module.exports = function registerCloud(win, gate) {
       return { url: url.href, level: song.level, br: song.br }
     },
     /** The music video as one file, no larger than `height` lines. */
-    async mv(id, height = 720) {
+    async mv(id, height = 1080) {
       if (![240, 480, 720, 1080].includes(height)) throw Error('Invalid size')
       const { data } = await post('song/enhance/play/mv/url', { id, r: height })
       if (!data?.url || data.code !== 200) return { error: '暂无 MV' }
@@ -321,6 +320,15 @@ module.exports = function registerCloud(win, gate) {
       })
     },
   }
+  return actions
+}
+
+module.exports = function registerCloud(win, gate) {
+  const actions = connect(
+    win,
+    gate,
+    session.fromPartition('persist:netease-web'),
+  )
   ipcMain.handle('netease', (event, action, id, options) => {
     if (
       event.senderFrame !== win.webContents.mainFrame ||
@@ -337,3 +345,4 @@ module.exports = function registerCloud(win, gate) {
     return gate.run(() => actions[action](id, options))
   })
 }
+module.exports.connect = connect

@@ -8,7 +8,7 @@
 export type Cut = { from: number; lead: number }
 
 /** hits per second: fine for the last step, coarse for the search */
-const FINE = 100
+export const FINE = 100
 const STEP = 5
 const COARSE = FINE / STEP
 /** seconds that are judged together when the video may have left the song */
@@ -17,18 +17,22 @@ const SPAN = 5
 /** How suddenly the sound swells, FINE times a second, around zero. */
 export function hits(pcm: Float32Array, rate: number) {
   const hop = rate / FINE
-  const n = Math.floor(pcm.length / hop)
-  const loud = new Float32Array(n)
-  let top = 0
-  for (let i = 0; i < n; i++) {
+  const loud = new Float32Array(Math.floor(pcm.length / hop))
+  for (let i = 0; i < loud.length; i++) {
     let sum = 0
     const end = Math.floor((i + 1) * hop)
     // the difference between samples favours attacks over a steady bass
     for (let k = Math.max(1, Math.floor(i * hop)); k < end; k++)
       sum += (pcm[k] - pcm[k - 1]) ** 2
     loud[i] = sum
-    top = Math.max(top, sum)
   }
+  return swells(loud)
+}
+/** The same from these sums, for sound that comes in bit by bit. */
+export function swells(loud: Float32Array) {
+  const n = loud.length
+  let top = 0
+  for (const x of loud) top = Math.max(top, x)
   const out = new Float32Array(n)
   const floor = top * 1e-4 + 1e-12
   for (let i = 1; i < n; i++)
@@ -225,6 +229,87 @@ export async function match(
   }
   cuts[0].from = 0
   return cuts
+}
+
+/**
+ * Where in the video a few seconds of sound are, for a song that can only be
+ * listened to while it plays. `at`: how far into the video they begin, in
+ * seconds. `like`: how alike the two are, −1 to 1; `next`: the same for the
+ * second best place, as songs repeat themselves. With `near` only the places
+ * within half a second of that one count.
+ */
+export async function locate(
+  heard: Float32Array,
+  film: Float32Array,
+  near?: number,
+  rest: () => Promise<void> = async () => {},
+) {
+  const judge = (middle: number, reach: number) => {
+    let like = -1
+    let lag = middle
+    for (let i = middle - reach; i <= middle + reach; i++) {
+      const s = alike(heard, film, i, 0, heard.length)
+      if (s > like) {
+        like = s
+        lag = i
+      }
+    }
+    return { at: lag / FINE, like }
+  }
+  if (near !== undefined)
+    return { ...judge(Math.round(near * FINE), FINE / 2), next: -1 }
+  const a = thin(heard)
+  const b = thin(film)
+  const scores = new Float32Array(Math.max(0, b.length - a.length + 1))
+  let since = performance.now()
+  for (let i = 0; i < scores.length; i++) {
+    scores[i] = alike(a, b, i, 0, a.length)
+    if (i % 64 === 0 && performance.now() - since > 5) {
+      await rest()
+      since = performance.now()
+    }
+  }
+  const found: { at: number; like: number }[] = []
+  for (let n = 0; n < 12 && scores.length; n++) {
+    let top = 0
+    for (let i = 1; i < scores.length; i++) if (scores[i] > scores[top]) top = i
+    if (scores[top] < 0.05) break
+    const spot = judge(top * STEP, STEP)
+    if (!found.some((f) => Math.abs(f.at - spot.at) < 0.1)) found.push(spot)
+    scores.fill(-1, Math.max(0, top - 2), top + 3)
+  }
+  found.sort((x, y) => y.like - x.like)
+  return found.length
+    ? { ...found[0], next: found[1]?.like ?? -1 }
+    : { at: 0, like: -1, next: -1 }
+}
+
+/**
+ * When to believe such a place. Either it is clear at once, or the same answer
+ * comes up again from sound that is not the same any more.
+ */
+export function judge() {
+  let votes: { from: number; lead: number }[] = []
+  return {
+    clear: () => (votes = []),
+    /** `from`: where in the song the sound began. Returns the lead, once sure. */
+    weigh(
+      spot: { at: number; like: number; next: number },
+      from: number,
+      seconds: number,
+    ) {
+      const lead = spot.at - from
+      const gap = spot.like - spot.next
+      if (spot.like > 0.5 && gap > 0.15) return lead
+      if (seconds > 15 && spot.like > 0.4 && gap > 0.1) return lead
+      if (spot.like < 0.25 || gap < 0.08) return
+      const again = votes.some(
+        (v) => Math.abs(v.lead - lead) < 0.12 && from - v.from > 12,
+      )
+      votes.push({ from, lead })
+      return again ? lead : undefined
+    },
+  }
 }
 
 const pause = () => new Promise<void>((done) => setTimeout(done))

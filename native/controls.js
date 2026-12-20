@@ -20,6 +20,9 @@ function readPlayer(command, amount, muted, query, panels, armed = true) {
           '.playback-play__pause:not([aria-hidden=true]),.playback-play__play:not([aria-hidden=true]),.playback-play__stop:not([aria-hidden=true])',
         ),
       }
+  const loop = spotify
+    ? test('control-button-repeat')
+    : find('amp-playback-controls-repeat')?.shadowRoot?.querySelector('button')
   const enabled = (b) =>
     !!b && !b.disabled && b.getAttribute('aria-disabled') !== 'true'
   function setRange(el, fraction) {
@@ -47,6 +50,16 @@ function readPlayer(command, amount, muted, query, panels, armed = true) {
       buttons.toggle?.classList.contains('playback-play__pause')
   const fraction = Math.max(0, Math.min(1, amount / 10000))
   if (enabled(buttons[command])) buttons[command].click()
+  // off, the whole list, one song: each press goes one step on
+  if (command === 'repeat' && enabled(loop)) loop.click()
+  const checked = loop?.getAttribute('aria-checked')
+  const repeat = !loop
+    ? undefined
+    : /mode--1/.test(loop.className) || checked === 'mixed'
+      ? 'one'
+      : /mode--2/.test(loop.className) || checked === 'true'
+        ? 'all'
+        : 'off'
   if (command === 'pause' && playing && enabled(buttons.toggle))
     buttons.toggle.click()
   if (command === 'seek') {
@@ -460,6 +473,8 @@ function readPlayer(command, amount, muted, query, panels, armed = true) {
     previous: enabled(buttons.previous),
     next: enabled(buttons.next),
     toggle: enabled(buttons.toggle),
+    repeat,
+    canRepeat: enabled(loop),
     volume: enabled(volume) ? Number(volume.value) : (state.fade?.base ?? null),
   }
 }

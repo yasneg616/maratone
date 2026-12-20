@@ -9,7 +9,7 @@
     "start": "npm run build && electron .",
     "test:players": "npm run build && node connections-test.cjs",
     "test:qq": "npm run build && node qq-test.cjs",
-    "test": "npm run build && node test.cjs && node cloud-test.cjs && node listening-test.cjs"
+    "test": "npm run build && node test.cjs && node cloud-test.cjs && node listening-test.cjs && node twin-test.cjs"
   },
   "build": {
     "appId": "local.maratone.player",

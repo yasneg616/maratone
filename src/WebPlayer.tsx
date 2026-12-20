@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from 'react'
+import { useEffect, useMemo, useState, useRef } from 'react'
 import {
   Check,
   ChevronLeft,
@@ -11,6 +11,8 @@ import {
   Pause,
   Play,
   Plus,
+  Repeat,
+  Repeat1,
   VolumeX,
   Volume2,
 } from 'lucide-react'
@@ -18,6 +20,9 @@ import { names, type Source } from './Cloud'
 import { Like, SleepTimer, useStoredLists } from './Listening'
 import { Recent, useHistory, type RecentTrack } from './Recent'
 import { Arc } from './arc'
+import { chase, ears, pace } from './hear'
+import { overhear } from './pulse'
+import { TwinMark, TwinQuestion, TwinSwitch, useTwin } from './twin'
 import { DeskSwitch, useDesk, useDeskFeed } from './desk'
 import {
   Decode,
@@ -307,6 +312,9 @@ type Playback = {
   previous: boolean
   next: boolean
   toggle: boolean
+  /** undefined: the page has no such button */
+  repeat?: 'off' | 'all' | 'one'
+  canRepeat: boolean
 }
 export type WebEvent = {
   active: Platform
@@ -471,6 +479,7 @@ export function WebPlayer({
     return () => clearTimeout(timer)
   }, [resume])
   const heard = useRef<number | undefined>(undefined)
+  const [song] = useState(() => pace())
   useEffect(() => {
     if (!live) return
     if (resume) {
@@ -558,6 +567,7 @@ export function WebPlayer({
           setMedia(undefined)
         }
         if (state.media) {
+          song.report(state.media.position, state.media.playing)
           setAuth('')
           setStatus('loaded')
           setMedia(state.media)
@@ -572,6 +582,34 @@ export function WebPlayer({
       }),
     [source],
   )
+  // the ring moves to what is playing, and the music video stays with it
+  const hearing = useMemo(
+    () => ears((on) => window.media.webControl(source, 'listen', on ? 1 : 0)),
+    [source],
+  )
+  useEffect(() => overhear(hearing.beat), [hearing])
+  const tune = live?.title && live.artist ? live.title + '|' + live.artist : ''
+  useEffect(() => song.reset(), [tune])
+  // visitors hear half a minute of a song: its length says nothing then
+  const sample = !!live?.guest && live.duration < 100
+  const twin = useTwin(
+    !standby && live?.title && live.artist
+      ? {
+          title: live.title,
+          artist: live.artist,
+          duration: sample ? undefined : live.duration,
+        }
+      : undefined,
+    !!live?.duration,
+  )
+  // it takes some seconds of sound to find the place in a video: they are there
+  // when it is opened
+  const early = !!twin && !!live?.playing
+  useEffect(() => {
+    if (!early) return
+    hearing.open()
+    return hearing.close
+  }, [early, hearing])
   useEffect(() => {
     const el = slot.current!
     function fit() {
@@ -665,7 +703,21 @@ export function WebPlayer({
   const failed = status === 'failed' || status === 'stopped'
   const station = channels[source]
   const immersive = !login && !failed && ready
-  // stands in the deck, and in the ring's strip while that is open
+  // these stand in the deck, and in the ring's strip while that is open
+  const turns = { off: '不循环', all: '列表循环', one: '单曲循环' }
+  const loop = media?.repeat && (
+    <button
+      className="mode"
+      disabled={!media.canRepeat || !!standby}
+      title={
+        media.canRepeat ? '切换循环方式' : '平台现在不允许切换，登录后再试'
+      }
+      onClick={() => command('repeat')}
+    >
+      {media.repeat === 'one' ? <Repeat1 /> : <Repeat />}
+      {turns[media.repeat]}
+    </button>
+  )
   const loud = (
     <div className="volume">
       <button
@@ -1009,6 +1061,7 @@ export function WebPlayer({
                           {media?.scanning ? '同步中…' : '重新同步'}
                         </button>
                       )}
+                      {!library && <TwinSwitch />}
                       {library && media?.canCreate && !media.guest && (
                         <button
                           onClick={() => {
@@ -1145,6 +1198,12 @@ export function WebPlayer({
                             />
                             <span>
                               <b>{row.title}</b>
+                              {row.kind === 'song' && row.artist && (
+                                <TwinMark
+                                  title={row.title}
+                                  artist={row.artist}
+                                />
+                              )}
                               <small>{row.artist}</small>
                             </span>
                             <small>
@@ -1203,7 +1262,27 @@ export function WebPlayer({
               next: () => command('next'),
               seek: (to) => command('seek', to),
             }}
-            tools={loud}
+            mark={
+              twin && (
+                <button
+                  className="mv"
+                  aria-label="看 MV"
+                  title="这首歌有 MV，点开观看"
+                  onClick={() => {
+                    localStorage.setItem('arc-mv', 'on')
+                    setArc(true)
+                  }}
+                >
+                  MV
+                </button>
+              )
+            }
+            tools={
+              <>
+                {loop}
+                {loud}
+              </>
+            }
             codes={
               <>
                 <Decode text={'TX-' + hex(hash(title))} />
@@ -1283,6 +1362,7 @@ export function WebPlayer({
             <b>{title}</b>
             <small>{media?.artist || '选择歌曲开始播放'}</small>
           </button>
+          {loop}
           {loud}
         </div>
         <div className="cmd">
@@ -1356,6 +1436,7 @@ export function WebPlayer({
           </form>
         </dialog>
       )}
+      <TwinQuestion ready={!standby && !!live?.playing && !!tune} />
       {desk.open && <WebDesk source={source} media={media} title={title} />}
       {arc && immersive && (
         <Arc
@@ -1374,7 +1455,25 @@ export function WebPlayer({
               toggle: !!media?.toggle,
               next: !!media?.next,
             },
+            film: twin && {
+              // a sample begins somewhere in the song
+              key:
+                source + ':' + tune + ':' + twin.mv + (sample ? ':sample' : ''),
+              load: () => window.media.twin('mv', twin),
+              follow: (known, fit) =>
+                chase(
+                  hearing,
+                  song,
+                  {
+                    key: twin.source + ':' + twin.mv,
+                    sound: () => window.media.twin('sound', twin),
+                  },
+                  known,
+                  fit,
+                ),
+            },
           }}
+          time={() => (standby ? at : song.at())}
           seek={(to) => command('seek', to)}
           prev={() => command('previous')}
           toggle={() => command('toggle')}

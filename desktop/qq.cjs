@@ -30,8 +30,7 @@ function song(t) {
   }
 }
 
-module.exports = function registerQQ(win, gate) {
-  const store = session.fromPartition('persist:qq-music')
+function connect(win, gate, store) {
   store.setPermissionRequestHandler((_, __, reply) => reply(false))
   const origin = 'https://y.qq.com'
   const guid = String(randomInt(1000000000, 9999999999))
@@ -421,8 +420,9 @@ module.exports = function registerQQ(win, gate) {
       return { url: url.href, level, br }
     },
     /** The music video as one file, no larger than `height` lines. */
-    async mv(id, height = 720) {
-      const sizes = { 10: 360, 20: 480, 30: 720 }
+    async mv(id, height = 1080) {
+      // 1080 is only handed out to some accounts
+      const sizes = { 10: 360, 20: 480, 30: 720, 40: 1080 }
       const user = await account()
       const r = await rpc(
         'music.stream.MvUrlProxy',
@@ -464,6 +464,11 @@ module.exports = function registerQQ(win, gate) {
       })
     },
   }
+  return actions
+}
+
+module.exports = function registerQQ(win, gate) {
+  const actions = connect(win, gate, session.fromPartition('persist:qq-music'))
   ipcMain.handle('qq-music', (event, action, id, opts, info) => {
     if (
       event.senderFrame !== win.webContents.mainFrame ||
@@ -482,3 +487,4 @@ module.exports = function registerQQ(win, gate) {
     return gate.run(() => actions[action](id, opts, info))
   })
 }
+module.exports.connect = connect

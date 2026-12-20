@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { hash, motionOn, rng } from './frame'
 import { f1, surface } from './gl'
+import { feel, rest } from './pulse'
 import { LANE, place, setLine, type Line, type Room, type Spot } from './words'
 
 /* The glitch ring of 环盘视图. One heavy disc of colour around the cover, not
@@ -13,16 +14,20 @@ import { LANE, place, setLine, type Line, type Room, type Spot } from './words'
      strays    loose arcs beyond the rim
      bursts    short faults while playing: rows slip, blocks swap colour
    The disc drifts smoothly; only the faults jump, on a clock of 24 ticks a
-   second. The picture is printed on a very shallow funnel that is seen as if
-   through a long lens: the cover lies at its far end, the rim comes only a
-   little nearer, and what is off the plane of focus goes soft. Four wider
-   shells behind the wall show as outlines through its holes. The marks and the
-   tag (DOM) stand in the same space. The ring closes up as the track plays. Its
-   two colours are fixed (sampled from the reference footage), whatever the
-   platform.
-   Two things are printed over it: the line being sung, bent along the wall at a
-   new place every time (words.ts), and the track's position, a green line in the gap
-   between the cover and the ring.
+   second. They keep time with the music (pulse.ts): on the bass drum slabs jump
+   away from the middle and rows slip round, on the snare blocks change colour.
+   Where the music cannot be heard they come in storms of their own.
+   The picture is printed on a very shallow funnel that is seen as if through a
+   long lens: the cover lies at its far end, the rim comes only a little nearer,
+   and what is off the plane of focus goes soft. Four wider shells behind the wall
+   show as outlines through its holes. The marks and the tag (DOM) stand in the
+   same space. The ring closes up as the track plays. Its two colours are fixed
+   (sampled from the reference footage), whatever the platform.
+   The line being sung is printed on the wall itself, at a new place every time
+   (words.ts). It has no effects of its own: it moves where its piece of the wall
+   moves, and when its time is over, faults of the ring fall on it and it is gone
+   from under them; the next line is there when others leave its place (`Wear`).
+   The track's position is a green line in the gap between the cover and the ring.
    Rules: design/RELAY.md § 5. */
 
 const A = 720
@@ -34,14 +39,15 @@ const ACID = 2
 const DOTS = 3
 const SCAN = 4
 const WEAVE = 5
+/** the two sides of a slab that has just jumped */
+const PINK = 6
+const CYAN = 7
 const TICK = 1000 / 24
 /** columns a second: one turn in about two and a half minutes */
 const DRIFT = 5
 const BLUE = '#1233c4'
 const YELLOW = '#aec40f'
 const GREEN = '#c4ef1c'
-/** how long a new line of the lyric breaks in, in ticks */
-const FLIP = 13
 
 type Lane = { to: number; tone: number }
 type Sector = {
@@ -64,15 +70,37 @@ type Sector = {
 type Bit = { a: number; r: number; w: number; h: number; tone: number }
 type Damage = { bits: Bit[]; over: number }
 type Burst = {
-  kind: 'slip' | 'swap' | 'tear' | 'noise'
+  kind: 'push' | 'slip' | 'swap' | 'tear' | 'noise' | 'copy'
   a: number
   w: number
   r0: number
   r1: number
+  /** columns a slip goes round by, or rows a push goes out by */
   shift: number
   tone: number
   life: number
 }
+/** A piece of the wall, or of the window, in cells. */
+type Place = { a: number; w: number; r0: number; r1: number }
+/** A fault that falls on the words: it waits, lands, and stays a few ticks. */
+type Bite = Burst & { wait: number }
+
+/** The picture, one byte per cell in each layer. */
+const sheets = () => {
+  const layer = () => new Uint8Array(A * R)
+  return {
+    tone: layer(),
+    /** the tone before any damage: what the words are printed on */
+    bare: layer(),
+    /** how far the piece of wall in this cell has jumped: rows out, and columns
+        round (128: none) */
+    push: layer(),
+    slip: layer(),
+    /** 1: a fault lies over the words here */
+    over: layer(),
+  }
+}
+type Sheets = ReturnType<typeof sheets>
 
 /** Slabs by how far out each tone reaches; the rim is row 48. */
 const CUTS: Record<string, Lane[]> = {
@@ -293,7 +321,8 @@ class Scene {
   /** True while slabs are still arriving or leaving. */
   settling = true
 
-  step(ratio: number, playing: boolean) {
+  /** `kept`: the music gives the time, so no storms of its own. */
+  step(ratio: number, playing: boolean, kept = false) {
     this.settling = false
     for (const s of this.sectors) {
       if (s.wait > 0) {
@@ -354,7 +383,8 @@ class Scene {
       this.strays[i] = this.stray(this.strays[i].deg, this.strays[i].tone, 0)
     }
     // long calm, then a short run of faults
-    if (this.storm > 0) {
+    if (kept) this.storm = 0
+    else if (this.storm > 0) {
       this.storm--
       for (let i = this.int(1, 3); i > 0; i--) this.fault()
     } else if (--this.calm <= 0) {
@@ -362,17 +392,79 @@ class Scene {
       this.calm = this.int(12, 42)
     }
   }
-  private fault() {
-    const kind = this.pick<Burst['kind']>([
+  /** The words being sung, in cells of the wall. */
+  words?: Place
+
+  /** Faults that come down while a line is being sung leave it readable. */
+  private add(b: Burst) {
+    const on = this.words
+    if (
+      on &&
+      (wrap(b.a - on.a) < on.w || wrap(on.a - b.a) < b.w) &&
+      b.r0 < on.r1 &&
+      b.r1 > on.r0
+    ) {
+      if (b.kind === 'slip') return
+      if (b.kind === 'push') b.shift = Math.min(b.shift, 2)
+      else {
+        b.life = Math.min(b.life, 2)
+        b.w = Math.min(b.w, 14)
+      }
+    }
+    this.bursts.push(b)
+  }
+  /** The bass drum: whole slabs jump away from the middle, the stronger the more
+      of them and the further, and fall back in steps; some rows slip round. */
+  kick(power: number) {
+    const here = this.sectors.filter((s) => s.show === 1)
+    for (let i = 2 + Math.round(power * 3); i > 0 && here.length; i--) {
+      const [s] = here.splice(this.int(0, here.length - 1), 1)
+      // a wide slab breaks, and only one piece of it goes
+      const w = s.w > 90 ? Math.round(s.w * (0.4 + this.r() * 0.35)) : s.w
+      this.add({
+        kind: 'push',
+        a: s.a + (this.r() < 0.5 ? 0 : s.w - w),
+        w,
+        r0: 0,
+        r1: BODY + 4,
+        shift: 2 + Math.round(power * this.int(2, 5)),
+        tone: 0,
+        life: 4,
+      })
+    }
+    for (let i = power > 0.5 ? 2 : 1; i > 0; i--) {
+      const r0 = this.int(0, BODY - 6)
+      this.add({
+        kind: 'slip',
+        a: this.int(0, A - 1),
+        w: this.int(70, 240),
+        r0,
+        r1: r0 + this.int(2, 9),
+        shift: this.pick([-1, 1]) * this.int(5, 10 + Math.round(power * 20)),
+        tone: 0,
+        life: this.int(3, 4),
+      })
+    }
+    if (power > 0.6) this.fault('swap', 3)
+  }
+  /** The snare: a few blocks change colour or fall out. */
+  crack(power: number) {
+    for (let i = 1 + Math.round(power * 3); i > 0; i--)
+      this.fault(this.pick<Burst['kind']>(['swap', 'swap', 'noise', 'tear']))
+  }
+  private fault(
+    kind = this.pick<Burst['kind']>([
       'slip',
       'slip',
       'swap',
       'swap',
       'tear',
       'noise',
-    ])
+    ]),
+    life = this.int(1, 6),
+  ) {
     const r0 = this.int(0, BODY - 6)
-    this.bursts.push({
+    this.add({
       kind,
       a: this.int(0, A - 1),
       w: kind === 'slip' ? this.int(80, 260) : this.int(18, 76),
@@ -380,13 +472,17 @@ class Scene {
       r1: r0 + (kind === 'slip' ? this.int(2, 12) : this.int(4, 22)),
       shift: this.pick([-1, 1]) * this.int(6, 34),
       tone: this.pick([ACID, ACID, SCAN, DOTS]),
-      life: this.int(1, 6),
+      life,
     })
   }
 
-  /** Fills `out`, and `bare` with the same picture before any damage. */
-  paint(out: Uint8Array, bare: Uint8Array) {
+  /** Draws the picture; `bites` are the faults that lie on the words. */
+  paint(to: Sheets, bites: Bite[]) {
+    const { tone: out, bare, push, slip, over } = to
     out.fill(CLEAR)
+    push.fill(0)
+    slip.fill(128)
+    over.fill(0)
     const put = (a: number, r: number, tone: number) => {
       if (r >= 0 && r < R) out[r * A + wrap(a)] = tone
     }
@@ -443,28 +539,180 @@ class Scene {
         for (let k = s.ends[r]; k < s.w - s.ends[r - s.r0]; k++)
           put(s.a + k, r, s.tone)
     }
-    for (const b of this.bursts) {
+    const layers = [out, bare, push, slip, over]
+    for (const b of [...this.bursts, ...bites]) {
       if (b.kind === 'slip') {
-        for (let r = b.r0; r < Math.min(R, b.r1); r++) {
-          const row = out.slice(r * A, r * A + A)
-          for (let k = 0; k < b.w; k++)
-            put(b.a + k, r, row[wrap(b.a + k - b.shift)])
+        for (let r = b.r0; r < Math.min(R, b.r1); r++)
+          for (const layer of layers) {
+            const row = layer.slice(r * A, r * A + A)
+            const add = layer === slip ? b.shift : 0
+            for (let k = 0; k < b.w; k++)
+              layer[r * A + wrap(b.a + k)] = Math.max(
+                0,
+                Math.min(255, row[wrap(b.a + k - b.shift)] + add),
+              )
+          }
+        continue
+      }
+      if (b.kind === 'push') {
+        // rows from 52 on belong to the strays, which do not turn with the wall
+        const by = Math.ceil(b.shift * [0.2, 0.5, 1, 1][b.life - 1])
+        for (let k = 0; k < b.w; k++) {
+          const a = wrap(b.a + k)
+          for (const layer of layers) {
+            const add = layer === push ? by : 0
+            const none = layer === slip ? 128 : 0
+            for (let r = b.r1 - 1; r >= 0; r--)
+              layer[r * A + a] = r < by ? none : layer[(r - by) * A + a] + add
+          }
+          if (b.life < 3) continue
+          // while it is out, its two round edges come apart in red and cyan
+          if (out[by * A + a]) out[by * A + a] = CYAN
+          let rim = b.r1 - 1
+          while (rim > by && !out[rim * A + a]) rim--
+          if (rim > by) out[rim * A + a] = PINK
         }
         continue
       }
-      for (let r = b.r0; r < Math.min(BODY, b.r1); r++)
+      for (let r = Math.max(0, b.r0); r < Math.min(BODY + 4, b.r1); r++)
         for (let k = 0; k < b.w; k++) {
           const i = r * A + wrap(b.a + k)
-          const was = out[i]
-          if (b.kind === 'swap') {
-            if (was === FAC) out[i] = b.tone
-            else if (was === ACID) out[i] = FAC
-          } else if (b.kind === 'noise') {
-            if (was) out[i] = was === FAC ? WEAVE : DOTS
-          } else if (was) out[i] = CLEAR
+          const was = out[i] || bare[i]
+          if (!was) continue
+          if (b.kind === 'swap') out[i] = was === FAC ? b.tone : FAC
+          else if (b.kind === 'noise') out[i] = was === FAC ? WEAVE : DOTS
+          else if (b.kind === 'copy')
+            // the wall from somewhere else
+            out[i] = out[r * A + wrap(b.a + k + b.shift + b.life * 9)]
+          else out[i] = CLEAR
+          over[i] = 1
         }
     }
+  }
+}
+
+/** The cells under a line, of which the words fill `part`. */
+function under(spot: Spot, part: number): Place {
+  const turn = A / (2 * Math.PI)
+  const w = Math.ceil(spot.arc * part * turn)
+  return {
+    a: Math.round(spot.angle * turn - w / 2),
+    w,
+    r0: Math.floor(row(spot.from)),
+    r1: Math.ceil(row(spot.to)),
+  }
+}
+
+/**
+ * How much of the two lanes of words is there, cell by cell. They are printed on
+ * the wall but do not turn with it, so this is kept in columns of the window.
+ * When a line gives way to the next, faults of the ring fall on both places:
+ * under each one the old words are gone and the new ones are there, and that is
+ * seen once it leaves.
+ */
+class Wear {
+  /** 255 where the words of lane 0 and of lane 1 are there */
+  left = new Uint8Array(A * R * 2)
+  fresh = true
+  private waiting: Bite[] = []
+  /** the ones that have landed, in columns of the wall */
+  bites: Bite[] = []
+  private lane = 0
+  constructor(private r: () => number) {}
+  private int(a: number, b: number) {
+    return a + Math.floor(this.r() * (b - a + 1))
+  }
+  get busy() {
+    return this.waiting.length + this.bites.length > 0
+  }
+  /** Only the line on this lane, and all of it. */
+  settle(lane: number) {
+    this.lane = lane
+    this.waiting = []
+    this.bites = []
+    for (let i = 0; i < this.left.length; i++)
+      this.left[i] = i % 2 === lane ? 255 : 0
+    this.fresh = true
+  }
+  /** The line on `lane` comes, the one on the other lane goes. */
+  change(lane: number, spots: Spot[], span: number[]) {
+    this.lane = lane
+    for (let i = lane; i < this.left.length; i += 2) this.left[i] = 0
+    this.fresh = true
+    this.waiting = [
+      ...(span[lane] ? this.fall(spots[lane], span[lane], 7) : []),
+      ...(span[1 - lane] ? this.fall(spots[1 - lane], span[1 - lane], 16) : []),
+    ]
+  }
+  /** Faults that cover a line between them, all down within `time` ticks. They
+      are the ring's, so they reach past the words, some from hole to rim. */
+  private fall(spot: Spot, part: number, time: number) {
+    const on = under(spot, part)
+    const half = Math.ceil(on.w / 2) + 5
+    const mid = on.a + (on.w >> 1)
+    const top = on.r0 - 1
+    const foot = on.r1 + 1
+    const out: Bite[] = []
+    const first = (this.r() * 2 - 1) * half
+    const drop = (a: number, w: number, r0: number, r1: number) => {
+      const far = Math.abs(a + w / 2 - first) / (2 * half)
+      const kind = this.r()
+      out.push({
+        kind:
+          kind < 0.45
+            ? 'copy'
+            : kind < 0.75
+              ? 'swap'
+              : kind < 0.9
+                ? 'noise'
+                : 'tear',
+        a: mid + a - this.int(0, 5),
+        w: w + this.int(5, 10),
+        r0,
+        r1,
+        shift: this.int(60, 300),
+        tone: [ACID, ACID, SCAN, DOTS][this.int(0, 3)],
+        wait: Math.round(time * (0.55 * far + 0.45 * this.r())),
+        life: this.int(2, 5),
+      })
+    }
+    for (let x = -half; x < half;) {
+      const w = this.int(7, 26)
+      if (this.r() < 0.22)
+        drop(x, w, Math.max(0, top - this.int(2, 16)), foot + this.int(2, 16))
+      else
+        for (let y = top; y < foot;) {
+          const h = this.int(3, 9)
+          const end = y + h >= foot ? foot + this.int(0, 4) : y + h
+          drop(x, w, y === top ? Math.max(0, y - this.int(0, 4)) : y, end)
+          y += h
+        }
+      x += w
+    }
     return out
+  }
+  /** A beat brings down what was about to fall. */
+  shake() {
+    for (const b of this.waiting) if (b.wait < 5) b.wait = 0
+  }
+  /** One tick; `turn` is how far the wall has turned, in columns. */
+  step(turn: number) {
+    const was = this.busy
+    for (const b of this.bites) b.life--
+    this.bites = this.bites.filter((b) => b.life > 0)
+    for (const b of this.waiting) {
+      if (b.wait-- > 0) continue
+      for (let r = Math.max(0, b.r0); r < Math.min(R, b.r1); r++)
+        for (let k = 0; k < b.w; k++) {
+          const i = (r * A + wrap(b.a + k)) * 2
+          this.left[i + this.lane] = 255
+          this.left[i + 1 - this.lane] = 0
+        }
+      this.fresh = true
+      this.bites.push({ ...b, a: b.a - Math.round(turn) })
+    }
+    this.waiting = this.waiting.filter((b) => b.wait >= 0)
+    if (was && !this.busy) this.settle(this.lane)
   }
 }
 
@@ -498,21 +746,19 @@ uniform vec3 acid;
 uniform vec3 green;
 uniform float done;
 uniform sampler2D words;
-uniform float lane;
-uniform float flip;
+uniform sampler2D wear;
 uniform vec2 span;
 uniform vec4 spot;
-uniform vec4 gone;
+uniform vec4 twin;
 uniform vec2 up;
 uniform float focus;
 uniform vec2 logo;
-uniform float seed;
 const float TAU = 6.28318531;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-// the cell's tone, and its tone before any damage was done to it
-vec2 cell(float u, float v) {
-  return floor(texture2D(cells, (vec2(floor(fract(u) * ${A}.), floor(v)) + .5) / vec2(${A}., ${R}.)).ra * 255. + .5);
-}
+// the cell's tone, its tone before any damage was done to it, how many rows out it
+// has jumped (16: a fault lies over it), and how many columns round, from 128
+vec2 grid(float u, float v) { return (vec2(floor(fract(u) * ${A}.), floor(v)) + .5) / vec2(${A}., ${R}.); }
+vec4 cell(float u, float v) { return floor(texture2D(cells, grid(u, v)) * 255. + .5); }
 float tone(float u, float v) { return cell(u, v).x; }
 vec4 ink(float t, float u, float v) {
   u = fract(u);
@@ -526,6 +772,7 @@ vec4 ink(float t, float u, float v) {
     float keep = hash(vec2(floor(u * 60.), floor(v / 3.)));
     return g.x > .3 && g.y > .34 && keep > .12 ? vec4(acid * .86, 1.) : vec4(acid * .1, 1.);
   }
+  if (t > 5.5) return t < 6.5 ? vec4(1., .18, .45, 1.) : vec4(.15, .77, .87, 1.);
   vec3 c = t < 4.5 ? acid : fac;
   // smeared lines that follow the curve, broken into dashes
   float line = floor(v * 3.2);
@@ -544,52 +791,31 @@ vec2 lie(float u, float v, vec4 at, float up) {
 bool onlane(vec2 p, float wide) {
   return wide > 0. && p.y > -.06 && p.y < 1.06 && abs(p.x - .5) < wide * .5 + .04;
 }
-// A line of the lyric, 0 to 1, at p on its lane. While the line changes (flip
-// runs from 0 to 1 in steps) the old one (fresh 0) goes to pieces where it
-// stands and the new one comes together in its own place: slices slip sideways,
-// blocks come and go, a few flash solid.
-float word(vec2 p, float l, float fresh, float wide) {
-  if (p.y < 0. || p.y > 1.) return 0.;
-  if (flip < 1.) {
-    float beat = floor(flip * ${FLIP}. + .5) + seed;
-    float row = floor(p.y * 15.);
-    float slip = hash(vec2(row, beat));
-    float q = fresh > .5 ? 1. - flip : min(1., flip * 1.7);
-    p.x += (slip - .5) * step(.4, hash(vec2(beat, row + 5.))) * q * .16;
-    float col = floor(p.x * 34.);
-    float when = hash(vec2(col, floor(p.y * 6.) + seed)) * .6;
-    if (hash(vec2(col + beat, row * 3.)) > .9 + .1 * (1. - q) && abs(p.x - .5) < .5 * wide) return 1.;
-    if (fresh > .5 ? flip < .2 + when : flip > when) return 0.;
-  }
-  if (p.x < 0. || p.x > 1.) return 0.;
+float word(vec2 p, float l) {
+  if (p.x < 0. || p.x > 1. || p.y < 0. || p.y > 1.) return 0.;
   return smoothstep(.3, .7, texture2D(words, vec2(p.x, (clamp(p.y, .004, .996) + l) * .5)).r);
-}
-vec4 lay(vec4 c, vec2 p, float l, float fresh, float wide, vec3 light) {
-  if (flip < 1.) {
-    vec2 split = vec2((1. - flip) * .012 + .002, 0.);
-    c = mix(c, vec4(1., .18, .45, 1.), word(p + split, l, fresh, wide) * .9);
-    c = mix(c, vec4(.15, .77, .87, 1.), word(p - split, l, fresh, wide) * .9);
-  }
-  return mix(c, vec4(light, 1.), word(p, l, fresh, wide));
 }
 // the wall at (u, v) with the lyric on it: light on blue, dark on yellow. The
 // wall is lit from the rim; the words are thrown on it and keep their own light
 vec4 print(float u, float v, float spin, float lit) {
-  vec2 both = cell(u - spin, v);
-  float t = both.x;
+  vec4 q = cell(u - spin, v);
   vec4 dim = vec4(vec3(lit), 1.);
-  vec2 p = lie(u, v, spot, up.x);
-  vec2 q = lie(u, v, gone, up.y);
-  bool here = onlane(p, span.x);
-  bool left = flip < 1. && onlane(q, span.y);
-  if (!here && !left) return ink(t, u - spin, v) * dim;
-  // under the words the slabs are whole, and their fine textures lie flat
-  t = both.y;
-  vec4 c = (t < 2.5 ? ink(t, u - spin, v) : vec4((t < 4.5 ? acid : fac) * .2, 1.)) * dim;
-  vec3 light = t > 1.5 && t < 2.5 ? vec3(.02, .02, .05) : vec3(.95, .96, .97);
-  if (left) c = lay(c, q, 1. - lane, 0., span.y, light);
-  if (here) c = lay(c, p, lane, 1., span.x, light);
-  return c;
+  if (q.z < 15.5) {
+    // the place this piece of the wall has jumped from: its words come along
+    vec2 home = vec2(u - (q.w - 128.) / ${A}., v - q.z);
+    vec2 p = lie(home.x, home.y, spot, up.x);
+    vec2 o = lie(home.x, home.y, twin, up.y);
+    vec2 on = vec2(onlane(p, span.x), onlane(o, span.y));
+    if (on.x + on.y > 0.) on *= texture2D(wear, grid(home.x, home.y)).ra;
+    if (on.x + on.y > .5) {
+      // under the words the slabs are whole, and their fine textures lie flat
+      float t = q.y;
+      vec4 c = (t < 2.5 ? ink(t, u - spin, v) : vec4((t < 4.5 ? acid : fac) * .2, 1.)) * dim;
+      vec3 light = t > 1.5 && t < 2.5 ? vec3(.02, .02, .05) : vec3(.95, .96, .97);
+      return mix(c, vec4(light, 1.), max(on.x * word(p, 0.), on.y * word(o, 1.)));
+    }
+  }
+  return ink(q.x, u - spin, v) * dim;
 }
 // where the eye's ray meets a shell that is rho wide at the far end: z = 1 there
 // and 0 at the eye; the wall row v, the column u, and how both change per unit
@@ -732,6 +958,7 @@ function painter(canvas: HTMLCanvasElement) {
     gl.UNSIGNED_BYTE,
     new Uint8Array(LANE.w * LANE.h * 2),
   )
+  sheet.texture(2, gl.NEAREST)
   sheet.texture(0, gl.NEAREST)
   const u = {
     size: at('size'),
@@ -744,18 +971,16 @@ function painter(canvas: HTMLCanvasElement) {
     acid: at('acid'),
     green: at('green'),
     done: at('done'),
-    lane: at('lane'),
-    flip: at('flip'),
     span: at('span'),
     spot: at('spot'),
-    gone: at('gone'),
+    twin: at('twin'),
     up: at('up'),
     focus: at('focus'),
     logo: at('logo'),
-    seed: at('seed'),
   }
   gl.uniform1i(at('words'), 1)
-  const pairs = new Uint8Array(A * R * 2)
+  gl.uniform1i(at('wear'), 2)
+  const four = new Uint8Array(A * R * 4)
   gl.uniform3fv(u.fac, rgb(BLUE))
   gl.uniform3fv(u.acid, rgb(YELLOW))
   gl.uniform3fv(u.green, rgb(GREEN))
@@ -774,11 +999,9 @@ function painter(canvas: HTMLCanvasElement) {
       )
       gl.activeTexture(gl.TEXTURE0)
     },
-    load(cells: Uint8Array, bare: Uint8Array) {
-      for (let i = 0; i < cells.length; i++) {
-        pairs[i * 2] = cells[i]
-        pairs[i * 2 + 1] = bare[i]
-      }
+    /** Puts in how much of the words is there. */
+    wear(left: Uint8Array) {
+      gl.activeTexture(gl.TEXTURE2)
       gl.texImage2D(
         gl.TEXTURE_2D,
         0,
@@ -788,7 +1011,27 @@ function painter(canvas: HTMLCanvasElement) {
         0,
         gl.LUMINANCE_ALPHA,
         gl.UNSIGNED_BYTE,
-        pairs,
+        left,
+      )
+      gl.activeTexture(gl.TEXTURE0)
+    },
+    load({ tone, bare, push, slip, over }: Sheets) {
+      for (let i = 0, k = 0; i < tone.length; i++) {
+        four[k++] = tone[i]
+        four[k++] = bare[i]
+        four[k++] = over[i] ? 16 : push[i]
+        four[k++] = slip[i]
+      }
+      gl.texImage2D(
+        gl.TEXTURE_2D,
+        0,
+        gl.RGBA,
+        A,
+        R,
+        0,
+        gl.RGBA,
+        gl.UNSIGNED_BYTE,
+        four,
       )
     },
     draw(rot: number, top: number, view: View, over: Over) {
@@ -799,19 +1042,15 @@ function painter(canvas: HTMLCanvasElement) {
       gl.uniform2f(u.eye, view.x, view.y)
       gl.uniform1f(u.slide, view.slide)
       gl.uniform1f(u.done, over.done)
-      gl.uniform1f(u.lane, over.lane)
-      gl.uniform1f(u.flip, over.flip)
-      const spots = [over.spots[over.lane], over.spots[1 - over.lane]]
-      gl.uniform2f(u.span, over.span[over.lane], over.span[1 - over.lane])
-      gl.uniform2f(u.up, spots[0].up, spots[1].up)
-      for (const [i, at] of [u.spot, u.gone].entries()) {
-        const { angle, arc, from, to } = spots[i]
+      gl.uniform2f(u.span, ...over.span)
+      gl.uniform2f(u.up, over.spots[0].up, over.spots[1].up)
+      for (const [i, at] of [u.spot, u.twin].entries()) {
+        const { angle, arc, from, to } = over.spots[i]
         const turn = angle / (2 * Math.PI) + 1
         gl.uniform4f(at, turn, arc / (2 * Math.PI), row(from), row(to))
       }
       gl.uniform1f(u.focus, over.focus)
       gl.uniform2f(u.logo, ...over.logo)
-      gl.uniform1f(u.seed, over.seed)
       sheet.paint()
     },
   }
@@ -821,18 +1060,16 @@ function painter(canvas: HTMLCanvasElement) {
 const row = (r: number) => (ROWS * (r - RHO)) / (FLARE + r)
 
 /** What is printed over the wall: the position (below 0: none is known), and the
-    lyric: which of the two lanes holds the new line, how far it has broken in,
-    how wide each line is and where it stands. The lens is focused on the line. */
+    lyric: which of the two lanes holds the line being sung, how wide each line is
+    and where it stands. The lens is focused on the line. */
 type Over = {
   done: number
   lane: 0 | 1
-  flip: number
   span: [number, number]
   spots: [Spot, Spot]
   focus: number
   /** right edge and half height of the place kept free for our logo */
   logo: [number, number]
-  seed: number
 }
 /** Where the eye stands off the funnel's axis, and how far the wall has come. */
 type View = { x: number; y: number; slide: number }
@@ -906,8 +1143,8 @@ export function Rings(props: {
   })
   useEffect(() => {
     const canvas = ref.current!
-    const cells = new Uint8Array(A * R)
-    const bare = new Uint8Array(A * R)
+    const cells = sheets()
+    const wear = new Wear(rng(now.current.seed))
     const top = parseFloat(getComputedStyle(canvas).getPropertyValue('--top'))
     const orbit = canvas.parentElement!.querySelector<HTMLElement>('.orbit')!
     const camera = new Camera()
@@ -928,15 +1165,14 @@ export function Rings(props: {
     const over: Over = {
       done: 0,
       lane: 0,
-      flip: 1,
       span: [0, 0],
       spots: [top0, top0],
       focus: 1.07,
       logo: [-9, 0],
-      seed: 0,
     }
     let sung = ''
-    let since = 0
+    /** the music can be heard, and gives the time */
+    let kept = false
 
     /** What the words must stay inside of and clear of, as it is now. */
     const room = (): Room => {
@@ -977,21 +1213,20 @@ export function Rings(props: {
       if (span[lane])
         over.spots[lane] = place(rng(hash(sung)), span[lane], room(), last)
     }
-    /** A new line goes on the free lane and to a place of its own, while the old
-        one goes to pieces where it stands. */
-    const sing = (t: number) => {
+    /** A new line goes on the free lane and to a place of its own; the ring's
+        faults take the old one away and leave the new one. */
+    const sing = () => {
       const { line } = now.current
       const key = line?.text ? line.key : ''
       if (key === sung) return false
       sung = key
-      since = t
       over.lane = over.lane ? 0 : 1
-      over.seed = (over.seed + 17) % 97
       over.span[over.lane] = setLine(lanes[over.lane], key ? line : undefined)
       const last = over.spots[1 - over.lane]
       settle(over.span[1 - over.lane] ? last : undefined)
       gl?.words(over.lane, lanes[over.lane])
-      over.flip = moving ? 0 : 1
+      if (moving) wear.change(over.lane, over.spots, over.span)
+      else wear.settle(over.lane)
       return true
     }
     /** The lens follows the line in and out. True while it is still turning. */
@@ -1027,6 +1262,8 @@ export function Rings(props: {
     /** The ring, then the marks and the tag, all from the same place. */
     const show = () => {
       const view = camera.view()
+      if (wear.fresh) gl?.wear(wear.left)
+      wear.fresh = false
       gl?.draw(rot, top, view, over)
       const unit = Math.min(canvas.clientWidth, canvas.clientHeight - top)
       const at = (n: number) => `calc(50% + ${(n * unit).toFixed(2)}px)`
@@ -1052,19 +1289,40 @@ export function Rings(props: {
       } else {
         still = ''
         // paused and at rest: keep the picture, but follow a seek
-        const rest = !playing && !ran && !scene.settling
-        scene.step(ratio, playing)
+        const calm = !playing && !ran && !scene.settling && !wear.busy
+        scene.step(ratio, playing, kept)
+        wear.step(rot)
         ran = playing
-        if (rest && !scene.settling) return false
+        if (calm && !scene.settling) return false
       }
-      gl?.load(scene.paint(cells, bare), bare)
+      scene.paint(cells, wear.bites)
+      gl?.load(cells)
       return true
     }
     /** Runs on every frame; true when there is nothing to do for a while. */
     const turn = (t: number) => {
-      if (!canvas.width) return true
+      if (!canvas.width) {
+        rest()
+        return true
+      }
       let fresh = false
       let idle = false
+      // a hit does not wait for the next tick
+      const on = moving && now.current.playing
+      if (!on) rest()
+      const beat = on ? feel(t) : undefined
+      kept = !!beat
+      const part = over.span[over.lane]
+      if (scene) {
+        scene.words = part ? under(over.spots[over.lane], part) : undefined
+        if (scene.words) scene.words.a -= Math.round(rot)
+      }
+      if (beat?.low) {
+        scene?.kick(beat.low)
+        wear.shake()
+      }
+      if (beat?.high) scene?.crack(beat.high)
+      if (beat?.low || beat?.high) due = t
       if (t >= due) {
         due = t - due > 200 ? t + TICK : due + TICK
         fresh = tick()
@@ -1076,12 +1334,7 @@ export function Rings(props: {
       const going =
         moving && (camera.step(dt, drift, now.current.ratio) || drift)
       last = t
-      if (sing(t)) fresh = true
-      if (over.flip < 1) {
-        const step = Math.min(1, Math.floor((t - since) / TICK) / FLIP)
-        if (step !== over.flip) fresh = true
-        over.flip = step
-      }
+      if (sing()) fresh = true
       // the last picture of a change is drawn before the ring goes to rest
       const off = [reach(dt), refocus(dt)].includes(true)
       if (off && (!going || !moving)) {
@@ -1093,7 +1346,7 @@ export function Rings(props: {
         show()
         drawn = t
       }
-      return idle && !going && !fresh && over.flip === 1
+      return idle && !going && !fresh && !wear.busy
     }
     const run = () => {
       if (turn(performance.now())) nap = window.setTimeout(run, 100)
@@ -1115,6 +1368,7 @@ export function Rings(props: {
       // along the wall as far as the rim, or the window's edge
       const free = room()
       settle()
+      wear.settle(over.lane)
       const q = (far: number) =>
         ((far - RHO) / (FLARE + far)) * Math.hypot(1, FLARE)
       const far = Math.min(0.76, free.x - 0.03)
@@ -1126,7 +1380,8 @@ export function Rings(props: {
     const lost = (e: Event) => e.preventDefault()
     const back = () => {
       gl = painter(canvas)
-      gl?.load(cells, bare)
+      gl?.load(cells)
+      wear.fresh = true
       lanes.forEach((c, i) => c.width === LANE.w && gl?.words(i, c))
       show()
     }
@@ -1136,6 +1391,7 @@ export function Rings(props: {
     return () => {
       cancelAnimationFrame(frame)
       clearTimeout(nap)
+      rest()
       size.disconnect()
       window.removeEventListener('pointermove', camera.aim)
       canvas.removeEventListener('webglcontextlost', lost)
