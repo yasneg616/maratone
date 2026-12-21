@@ -3972,7 +3972,7 @@ dialog.arc.idle {
     visibility: hidden;
   }
 }
-@keyframes snapdialog[open]:not(.arc) > *,
+dialog[open]:not(.arc) > *,
 dialog[open]:not(.arc) > form > * {
   animation: rows-in 200ms steps(4) both;
   animation-delay: calc(min(sibling-index(), 10) * 36ms);

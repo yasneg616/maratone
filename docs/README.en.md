@@ -24,7 +24,7 @@ MARATONE is an independent desktop music player for Windows x64. Choose between 
 
 Double-click `MARATONE.exe`. The unsigned portable app unpacks to a temporary folder each time it starts. It stores sign-in sessions and local playlists in your Windows user profile’s application data folder. Spotify and Apple Music require WebView2 Runtime and .NET Framework 4.8.
 
-Version **v0.2.0** adds beat-responsive rings, `MV` badges and music videos at their original resolution. Spotify and Apple Music now support videos, beat visualization and repeat. See [how these features work and their limits](#how-spotify-and-apple-music-integration-works).
+Version **v0.3.0** adds a [settings page](#settings), five interface languages, an upright layout and close to tray. In ring view, turn the ring like a record to seek, and click the artist to open their page. Playing a song from a list now queues the whole list. For videos and beat effects on Spotify and Apple Music, see [how these features work and their limits](#how-spotify-and-apple-music-integration-works).
 
 The interface starts in Simplified Chinese and can be switched to English under [Settings](#settings). This guide gives the Chinese labels of key controls. MARATONE is independent of all four services. Account permissions, region and website changes can affect playback and sync. The heart and playlist controls can modify your signed-in account. Check the service and look for the local label (本机) before confirming.
 
