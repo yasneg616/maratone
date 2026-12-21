@@ -100,11 +100,12 @@ jobs:
           echo no | $tools/avdmanager create avd -n phone -k "$image" -d pixel_7
           nohup $ANDROID_HOME/emulator/emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > test-output/emulator.log 2>&1 &
           for i in $(seq 100); do
-            [ "$(timeout 5 $ANDROID_HOME/platform-tools/adb shell getprop sys.boot_completed 2>/dev/null)" = 1 ] && exit 0
+            # up to its home screen: the app has to have something to step back to
+            timeout 9 $ANDROID_HOME/platform-tools/adb shell dumpsys activity activities 2>/dev/null | grep -qi 'ResumedActivity.*launcher' && exit 0
             sleep 3
           done
           tail -40 test-output/emulator.log
-          exit 1
+          timeout 9 $ANDROID_HOME/platform-tools/adb shell getprop sys.boot_completed | grep 1
       - name: The app itself
         timeout-minutes: 8
         run: |
@@ -115,9 +116,12 @@ jobs:
           node android/test.cjs device player
       # NetEase and QQ may turn a machine outside of China away
       - name: The app with the real platforms
+        if: ${{ !cancelled() }}
         timeout-minutes: 6
         continue-on-error: true
-        run: node android/test.cjs device cloud qq
+        run: |
+          $ANDROID_HOME/platform-tools/adb shell am start -W -n local.maratone.player/.MainActivity
+          node android/test.cjs device cloud qq
       - name: The page at a phone's size
         if: ${{ !cancelled() }}
         run: node android/test.cjs player

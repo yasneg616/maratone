@@ -311,7 +311,13 @@ export function Finder({
         else if (value.trim()) submit()
         else setOpen(false)
       }}
-      onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape') return
+        // a hidden field keeps the focus until the next frame, and with it the
+        // key that would open it again
+        input.current!.blur()
+        setOpen(false)
+      }}
       onBlur={(e) => {
         // another window taking the focus is not leaving the field
         if (document.hasFocus() && !e.currentTarget.contains(e.relatedTarget))
