@@ -114,7 +114,7 @@ async function test(part) {
   const { page, shell, screen, close } = await (device ? phone() : browser())
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
-  page.setDefaultTimeout(device ? 30000 : 8000)
+  page.setDefaultTimeout(process.env.CI ? 60000 : device ? 30000 : 8000)
   const shot = async (name) => {
     const file = path.join(shots, 'android-' + name + '.png')
     if (screen) fs.writeFileSync(file, await screen())
