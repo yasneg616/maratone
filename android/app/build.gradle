@@ -1,0 +1,26 @@
+// The page comes from `npm run build:android`, which writes src/main/assets.
+import groovy.json.JsonSlurper
+
+plugins {
+    id 'com.android.application' version '8.7.3'
+}
+
+def release = new JsonSlurper().parse(file('../../package.json')).version
+def parts = release.tokenize('.')*.toInteger()
+
+android {
+    namespace 'local.maratone.player'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'local.maratone.player'
+        minSdk 26
+        // 35 would put the page under the status and navigation bars
+        targetSdk 34
+        versionCode parts[0] * 10000 + parts[1] * 100 + parts[2]
+        versionName release
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

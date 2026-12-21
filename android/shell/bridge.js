@@ -1,0 +1,114 @@
+// What desktop/preload.cjs is to Electron, for the Android app: the page finds the
+// same window.media, and the NetEase and QQ code of the desktop runs unchanged on
+// top of ./electron.js. MainActivity.java stands behind `Native`.
+import './globals.js'
+import { call, frame, popups } from './electron.js'
+import registerCloud from '../../desktop/netease.cjs'
+import registerQQ from '../../desktop/qq.cjs'
+
+const platforms = ['cloud', 'qq']
+let active
+const lives = {}
+
+/** Leaving a platform ends its requests; they stay ended until it is back. */
+function select(next) {
+  if (next === active) return
+  lives[active]?.abort()
+  popups.forEach((popup) => popup.close())
+  active = next
+  lives[next] = new AbortController()
+}
+function gate(source) {
+  const life = () => lives[source].signal
+  return {
+    async run(fn) {
+      if (source !== active) throw Error('Inactive platform')
+      const signal = life()
+      const result = await fn()
+      signal.throwIfAborted()
+      return result
+    },
+    signal: () => AbortSignal.any([life(), AbortSignal.timeout(15000)]),
+    life,
+  }
+}
+const win = { webContents: { mainFrame: frame } }
+registerCloud(win, gate('cloud'))
+registerQQ(win, gate('qq'))
+
+const commands = new Set()
+const never = () => () => {}
+const none = async () => {
+  throw Error('Not on Android')
+}
+window.media = {
+  os: 'android',
+  async connection(action, next) {
+    if (action === 'select' && platforms.includes(next)) select(next)
+    else if (action !== 'status') throw Error('Invalid connection')
+    return { active, opened: false }
+  },
+  webControl() {},
+  onConnection: never,
+  onSound: never,
+  onLevel: never,
+  twin: none,
+  session: none,
+  cloud: (action, id, options) => call('netease', action, id, options),
+  qq: (action, id, options, info) =>
+    call('qq-music', action, id, options, info),
+  /** for the notification and the keys of a headset */
+  now: (song) => Native.now(JSON.stringify(song)),
+  lyrics: {
+    open() {},
+    line() {},
+    state: async () => false,
+    onState: never,
+    onCommand(callback) {
+      commands.add(callback)
+      return () => commands.delete(callback)
+    },
+  },
+}
+
+// The whole screen is the activity's to give, not the page's.
+let full = null
+function screen(element) {
+  full = element
+  Native.immersive(!!element)
+  document.dispatchEvent(new Event('fullscreenchange'))
+}
+Object.defineProperty(document, 'fullscreenElement', { get: () => full })
+Element.prototype.requestFullscreen = async function () {
+  screen(this)
+}
+document.exitFullscreen = async () => {
+  if (full) screen(null)
+}
+
+/** Called by MainActivity. */
+window.shell = {
+  command: (word) => commands.forEach((run) => run(word)),
+  closed: () => popups.forEach((popup) => popup.gone()),
+  /** The back key: closes what lies on top. False when there is nothing left. */
+  back() {
+    const dialog = [...document.querySelectorAll('dialog[open]')].at(-1)
+    if (dialog) {
+      // what Escape does to it on a keyboard
+      if (dialog.dispatchEvent(new Event('cancel', { cancelable: true })))
+        dialog.close()
+      return true
+    }
+    const search = document.querySelector('.global.open input')
+    if (search) {
+      search.blur()
+      return true
+    }
+    const way =
+      document.querySelector('.seam[data-back]') ||
+      document.querySelector('[data-back]')
+    way?.click()
+    return !!way
+  },
+}
+document.documentElement.dataset.os = 'android'

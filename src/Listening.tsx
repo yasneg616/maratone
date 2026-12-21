@@ -1,3 +1,4 @@
+import { tr } from './language'
 import { useEffect, useRef, useState } from 'react'
 import { Heart, Timer } from 'lucide-react'
 
@@ -11,7 +12,7 @@ export function useStoredLists<T>(key: string) {
       setLists(next)
       return true
     } catch {
-      window.alert('本机存储空间不足，歌单未保存。')
+      window.alert(tr('本机存储空间不足，歌单未保存。'))
       return false
     }
   }
@@ -37,7 +38,7 @@ export function Like({
   const localOnly = liked === undefined
   const active = localOnly ? local : liked
   const label =
-    (active ? '取消喜欢' : '喜欢') + ' · ' + (localOnly ? '本机' : platform)
+    (active ? tr('取消喜欢') : tr('喜欢')) + ' · ' + (localOnly ? tr('本机') : platform)
   useEffect(() => {
     if (pending === undefined) return
     if (pending === liked) {
@@ -72,12 +73,12 @@ export function Like({
         }}
       >
         <Heart fill={active ? 'currentColor' : 'none'} />
-        {localOnly && <small>本机</small>}
+        {localOnly && <small>{tr('本机')}</small>}
       </button>
-      {pending !== undefined && <small role="status">同步中…</small>}
+      {pending !== undefined && <small role="status">{tr('同步中…')}</small>}
       {failed && (
         <small role="status">
-          平台未确认
+          {tr('平台未确认')}
           {!localOnly && !local && (
             <button
               onClick={() => {
@@ -85,12 +86,12 @@ export function Like({
                 fail(false)
               }}
             >
-              收藏到本机
+              {tr('收藏到本机')}
             </button>
           )}
         </small>
       )}
-      {!localOnly && local && <small>本机已收藏</small>}
+      {!localOnly && local && <small>{tr('本机已收藏')}</small>}
     </span>
   )
 }
@@ -113,11 +114,11 @@ export function SleepTimer({ pause }: { pause: () => void }) {
     return () => clearInterval(tick)
   }, [until])
   return (
-    <label className="sleep" title="定时暂停">
+    <label className="sleep" title={tr('定时暂停')}>
       <Timer size={17} />
-      {!!until && <b>{minutes} 分</b>}
+      {!!until && <b>{minutes} {tr('分')}</b>}
       <select
-        aria-label="定时暂停"
+        aria-label={tr('定时暂停')}
         value=""
         onChange={(e) => {
           const n = Number(e.target.value)
@@ -126,14 +127,14 @@ export function SleepTimer({ pause }: { pause: () => void }) {
         }}
       >
         <option value="" disabled>
-          {until ? '剩余 ' + minutes + ' 分钟' : '定时暂停'}
+          {until ? tr('剩余') + ' ' + minutes + ' ' + tr('分钟') : tr('定时暂停')}
         </option>
         {[15, 30, 45, 60, 90].map((n) => (
           <option value={n} key={n}>
-            {n} 分钟后暂停
+            {n} {tr('分钟后暂停')}
           </option>
         ))}
-        <option value="0">取消定时</option>
+        <option value="0">{tr('取消定时')}</option>
       </select>
     </label>
   )

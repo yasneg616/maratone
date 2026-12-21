@@ -4,7 +4,11 @@ const { join } = require('node:path')
 const { createInterface } = require('node:readline')
 const { AsyncLocalStorage } = require('node:async_hooks')
 
-const platforms = ['cloud', 'qq', 'spotify', 'apple']
+// Spotify and Apple Music play in WebView2, which only Windows has
+const platforms =
+  process.platform === 'win32'
+    ? ['cloud', 'qq', 'spotify', 'apple']
+    : ['cloud', 'qq']
 module.exports = function connections(win) {
   let active
   let browser
@@ -159,6 +163,7 @@ module.exports = function connections(win) {
         'reload',
         'mute',
         'listen',
+        'fade',
         'repeat',
       ].includes(command) ||
       values.length !== 1
@@ -184,7 +189,7 @@ module.exports = function connections(win) {
     }
   }
   win.on('close', (event) => {
-    if (!browser) return
+    if (!browser || event.defaultPrevented) return
     event.preventDefault()
     switching = true
     closeWeb().then(() => win.destroy())

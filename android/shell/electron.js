@@ -1,0 +1,89 @@
+// The part of Electron that desktop/netease.cjs and desktop/qq.cjs use.
+const handlers = {}
+export const frame = {}
+export const ipcMain = {
+  handle: (channel, handler) => (handlers[channel] = handler),
+}
+export const call = async (channel, ...args) =>
+  handlers[channel]({ senderFrame: frame }, ...args)
+
+let count = 0
+/** A page may not set a Referer or read another site's answer, so MainActivity
+    makes the request and streams the answer back under the page's own address. */
+async function net(url, options = {}) {
+  const res = await fetch('/net/' + ++count, {
+    signal: options.signal,
+    cache: 'no-store',
+    headers: {
+      'x-url': encodeURIComponent(url),
+      'x-method': options.method || 'GET',
+      'x-headers': encodeURIComponent(JSON.stringify(options.headers || {})),
+      'x-body': encodeURIComponent(options.body || ''),
+      'x-cookies': options.credentials === 'include' ? '1' : '0',
+      'x-follow': options.redirect === 'error' ? '0' : '1',
+    },
+  })
+  if (res.headers.has('x-failed')) throw TypeError('Failed to fetch')
+  return res
+}
+/** One jar for the whole app; the two platforms never share a domain. */
+export const session = {
+  fromPartition(name) {
+    const site = name.includes('netease') ? '163.com' : 'qq.com'
+    return {
+      site,
+      setPermissionRequestHandler() {},
+      fetch: net,
+      async clearStorageData() {
+        Native.forget(site)
+      },
+      cookies: {
+        async get({ name, url }) {
+          return Native.cookies(url)
+            .split('; ')
+            .map((pair) => {
+              const at = pair.indexOf('=')
+              return { name: pair.slice(0, at), value: pair.slice(at + 1) }
+            })
+            .filter((cookie) => cookie.name === name)
+        },
+        async flushStore() {
+          Native.flush()
+        },
+      },
+    }
+  },
+}
+
+export const popups = new Set()
+/** A platform's own sign-in page, in a web view that cannot reach `Native`. */
+export class BrowserWindow {
+  webContents = { setWindowOpenHandler() {}, on() {} }
+  #site
+  #ended
+  #open = true
+  constructor({ webPreferences }) {
+    this.#site = webPreferences.session.site
+    popups.add(this)
+  }
+  once(event, callback) {
+    if (event === 'closed') this.#ended = callback
+  }
+  async loadURL(url) {
+    // the desktop page offers a code to scan, which a phone cannot do to itself
+    const phone = url.includes('163.com')
+    Native.open(phone ? 'https://music.163.com/m/login' : url, this.#site)
+  }
+  setTitle() {}
+  isDestroyed() {
+    return !this.#open
+  }
+  close() {
+    if (this.#open) Native.shut()
+  }
+  gone() {
+    this.#open = false
+    popups.delete(this)
+    this.#ended?.()
+  }
+}

@@ -49,7 +49,7 @@
   --on-fac: #151517;
   --ui:
     "Bahnschrift", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI",
-    sans-serif;
+    "PingFang SC", "Noto Sans CJK SC", "Noto Sans SC", system-ui, sans-serif;
   --grid: "Relay Grid", "Bahnschrift", "Microsoft YaHei UI", sans-serif;
   --mono:
     "Relay Mono", "Cascadia Mono", Consolas, "Microsoft YaHei UI", monospace;
@@ -88,6 +88,10 @@
   font: 14px/1.4 var(--ui);
   font-synthesis: none;
   font-variant-numeric: tabular-nums;
+}
+/* macOS has its three lights on the left instead, a phone has nothing */
+:root:is([data-os="darwin"], [data-os="android"]) {
+  --wco: 0px;
 }
 html,
 body {
@@ -405,6 +409,27 @@ dialog,
 }
 .topbar :is(button, input) {
   -webkit-app-region: no-drag;
+}
+/* the settings key: a sign as heavy as the lens next to it */
+.tune {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-left: auto;
+}
+.tune + .global {
+  margin-left: 6px;
+}
+.tune-icon {
+  width: 22px;
+  height: 22px;
+  fill: currentColor;
+}
+.tune:hover {
+  background: var(--chalk);
+  color: var(--ink);
 }
 /* search, folded into its icon; the field unfolds to the left of it */
 .global {
@@ -831,6 +856,10 @@ html:not(.ring-view) .plate-head .codes {
   overflow: hidden;
   -webkit-app-region: drag;
 }
+/* they stand over the cover's strip where that reaches the window's corner */
+[data-os="darwin"].ring-view .plate-head {
+  padding-left: 88px;
+}
 .plate-head .codes {
   flex: 1;
   min-width: 0;
@@ -957,6 +986,13 @@ html:not(.ring-view) .plate-head .codes {
 .item-label {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+:is(:lang(ko), :lang(en), :lang(ja)) .rail > button {
+  gap: 5px;
+  padding-inline: 7px;
+}
+:lang(ko) .rail > button.add {
+  flex-grow: 1.18;
 }
 .item-no {
   order: -1;
@@ -2023,28 +2059,20 @@ html:not(.ring-view) .plate-head .codes {
 .cmd-keys .key:nth-of-type(n + 2) {
   margin-left: 12px;
 }
+.cmd-keys .key {
+  flex: none;
+}
+:lang(en) .cmd-keys .key:nth-of-type(n + 2) {
+  margin-left: 2px;
+}
+:lang(en) .cmd-keys {
+  gap: 4px;
+}
+:lang(en) .cmd-end .arc-switch {
+  letter-spacing: 0;
+}
 .deck kbd.key {
   border-radius: 0;
-}
-.fx-switch {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  height: 18px;
-  font: 9px/1 var(--mono);
-  letter-spacing: 0.16em;
-  color: var(--text);
-}
-.fx-switch i {
-  padding: 3px 5px;
-  font-style: normal;
-  box-shadow: inset 0 0 0 1px currentColor;
-  color: var(--dim);
-}
-.fx-switch[aria-pressed="true"] i {
-  background: var(--acid);
-  box-shadow: none;
-  color: var(--ink);
 }
 output {
   position: absolute;
@@ -2676,6 +2704,86 @@ dialog p {
 dialog p[role="status"] {
   color: var(--text);
 }
+/* the settings: one line per switch, split by hairlines */
+.settings {
+  width: min(520px, calc(100vw - 32px));
+}
+.setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  width: calc(100% - 36px);
+  min-height: 64px;
+  padding: 10px 0;
+}
+.setting + .setting {
+  border-top: 1px solid var(--line);
+}
+.setting span {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.setting b {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.setting small {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--dim);
+}
+.setting > i {
+  flex: none;
+  min-width: 46px;
+  padding: 8px 0 7px;
+  box-shadow: inset 0 0 0 1px currentColor;
+  font: 10px/1 var(--mono);
+  font-style: normal;
+  letter-spacing: 0.14em;
+  text-align: center;
+  color: var(--dim);
+}
+.setting[aria-checked="true"] > i {
+  background: var(--acid);
+  box-shadow: none;
+  color: #151517;
+}
+button.setting:hover b {
+  color: var(--acid);
+}
+dialog .language {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  min-height: 0;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  background: none;
+  font: 600 12px/1 var(--ui);
+}
+.language::after {
+  content: "▾";
+}
+dialog .language:is(:hover, :focus-within) {
+  border-color: var(--chalk);
+  color: #151517;
+  background: var(--chalk);
+}
+dialog .language select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: pointer;
+  opacity: 0;
+}
 .remote {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -3108,6 +3216,75 @@ dialog.arc.idle {
 .arc-line small {
   font-size: 12px;
   color: var(--text);
+}
+/* on an upright screen the film stands whole in the middle, and the words under
+   it, on the dimmed wall, where there is room for them to be large */
+@media (max-aspect-ratio: 1/1) {
+  .arc-core {
+    top: 66%;
+    width: 92vw;
+    gap: min(1.4vw, 12px);
+  }
+  .arc-wire {
+    --half: 30vw;
+  }
+  .arc-hud > .arc-read {
+    display: none;
+  }
+  .arc-x:is(.a, .b) {
+    top: 24%;
+  }
+  .arc-x.a,
+  .arc-x.c {
+    left: 12%;
+  }
+  .arc-x.b,
+  .arc-x.d {
+    right: 12%;
+  }
+  .arc-x:is(.c, .d) {
+    top: 80%;
+  }
+  .arc-title {
+    display: -webkit-box;
+    font-size: clamp(48px, min(14vw, 9vh), 168px);
+    white-space: normal;
+    text-wrap: balance;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .arc-title > span {
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+  }
+  .arc-sub {
+    font-size: clamp(14px, 2.4vw, 26px);
+  }
+  .arc-line {
+    gap: 8px;
+    margin-top: min(3vw, 26px);
+    font-size: clamp(20px, 5vw, 48px);
+    line-height: 1.3;
+    text-wrap: balance;
+  }
+  .arc-line > span {
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+  }
+  .arc-line small {
+    font-size: clamp(14px, 2.8vw, 26px);
+  }
+}
+@media (max-width: 1360px) {
+  .arc-hud .arc-bar {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .arc-keys > * {
+    flex: none;
+  }
+  .arc-bar .arc-pill {
+    display: none;
+  }
 }
 .arc-pads {
   position: absolute;

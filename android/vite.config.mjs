@@ -1,0 +1,35 @@
+// The same page as on the desktop, started through android/shell.
+import { fileURLToPath } from 'node:url'
+
+const here = (path) => fileURLToPath(new URL(path, import.meta.url))
+
+export default {
+  root: here('..'),
+  base: './',
+  build: {
+    outDir: here('app/src/main/assets'),
+    emptyOutDir: true,
+    commonjsOptions: { include: [/node_modules/, /desktop/] },
+  },
+  resolve: {
+    alias: {
+      electron: here('shell/electron.js'),
+      'node:crypto': here('shell/crypto.js'),
+    },
+  },
+  plugins: [
+    {
+      name: 'android-page',
+      transformIndexHtml: {
+        order: 'pre',
+        handler: (html) =>
+          html.replace('/src/main.tsx', '/android/shell/main.js').replace(
+            '<meta charset="UTF-8" />',
+            `<meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+    <meta name="referrer" content="no-referrer" />`,
+          ),
+      },
+    },
+  ],
+}

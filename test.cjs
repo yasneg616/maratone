@@ -21,6 +21,8 @@ async function test() {
       localStorage.removeItem('sheet')
       localStorage.removeItem('ring-view')
       localStorage.removeItem('cloud-recent')
+      localStorage.removeItem('fade')
+      localStorage.removeItem('tray')
     })
     await page.reload()
     await page.waitForSelector('h1')
@@ -46,8 +48,23 @@ async function test() {
       () => document.querySelector('audio').currentTime > 0.15,
     )
     const gain = () => page.locator('audio').evaluate((a) => a.volume)
+    // no fade unless it is switched on: full volume from the first beat
+    assert.equal(await gain(), 0.65)
+    const flip = async (name) => {
+      await page.keyboard.press(',')
+      await page.getByRole('switch', { name, exact: true }).click()
+      await page.keyboard.press('Escape')
+      await page.locator('dialog[open]').waitFor({ state: 'detached' })
+    }
+    await flip('淡入淡出')
+    await page.locator('audio').evaluate((a) => {
+      a.currentTime = 0.5
+    })
+    await page.waitForFunction(() => {
+      const a = document.querySelector('audio')
+      return a.volume > 0 && a.volume < 0.4
+    })
     const intro = await gain()
-    assert.ok(intro > 0 && intro < 0.65)
     await page.locator('audio').evaluate((a) => {
       a.currentTime = 10
     })
@@ -216,9 +233,37 @@ async function test() {
     await block('100% 100%')
     await page.waitForFunction(() => document.documentElement.className === '')
     await page.locator('.deck .play').waitFor()
+    // the close button leaves the player in the tray, and the tray's menu ends it
+    const shown = () =>
+      app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0].isVisible(),
+      )
+    await flip('关闭时留在托盘')
+    if ((await audio()).paused) await click('播放')
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].close(),
+    )
+    assert.equal(await shown(), false)
+    const at = (await audio()).at
+    await page.waitForTimeout(700)
+    assert.ok((await audio()).at !== at, 'plays on while hidden')
+    await page.evaluate(() => {
+      const bridge = window.media.tray
+      bridge({ on: false })
+    })
+    await page.waitForTimeout(200)
+    assert.equal(await shown(), true)
+    await flip('关闭时留在托盘')
+    await click('暂停')
     await click('音源通道')
-    await page.waitForSelector('.remote button:enabled', { timeout: 13000 })
-    assert.ok(!(await page.textContent('dialog p')).startsWith('无法'))
+    if (process.platform === 'win32') {
+      await page.waitForSelector('.remote button:enabled', { timeout: 13000 })
+      assert.ok(!(await page.textContent('dialog p')).startsWith('无法'))
+    } else {
+      // no Windows session to steer, and no web players
+      assert.equal(await page.locator('.remote').count(), 0)
+      assert.equal(await page.locator('dialog .platform').count(), 2)
+    }
     console.log(
       'PASS: playback, queue, auto advance, local file, URL validation, intercepted HTTPS audio, ring view, session read',
     )

@@ -1,3 +1,4 @@
+import { tr } from './language'
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { MvMark } from './frame'
 
@@ -151,8 +152,8 @@ export function TwinSwitch() {
       aria-pressed={on}
       title={
         on
-          ? '正在用歌名和歌手名到网易云和 QQ 音乐查找 MV，点击关闭'
-          : '到网易云和 QQ 音乐查找这些歌的 MV'
+          ? tr('正在用歌名和歌手名到网易云和 QQ 音乐查找 MV，点击关闭')
+          : tr('到网易云和 QQ 音乐查找这些歌的 MV')
       }
       onClick={() => {
         if (on) return allow(false)
@@ -160,7 +161,7 @@ export function TwinSwitch() {
         tell()
       }}
     >
-      查找 MV · {on ? '开' : '关'}
+      {tr('查找 MV ·')} {on ? tr('开') : tr('关')}
     </button>
   )
 }
@@ -191,27 +192,26 @@ export function TwinQuestion({ ready }: { ready: boolean }) {
   return (
     <dialog
       ref={ref}
-      aria-label="查找 MV"
+      aria-label={tr('查找 MV')}
       data-form="RELAY / VIDEO"
       onClose={() => {
         asking = false
         tell()
       }}
     >
-      <h2>帮这里的歌找 MV？</h2>
+      <h2>{tr('帮这里的歌找 MV？')}</h2>
       <p>
-        Spotify 和 Apple Music 不提供 MV。允许后，会用歌名和歌手名到网易云和 QQ
-        音乐查找同一首歌的 MV：正在播放的歌，以及列表里看得到的歌。
+        {tr('Spotify 和 Apple Music 不提供 MV。允许后，会用歌名和歌手名到网易云和 QQ 音乐查找同一首歌的 MV：正在播放的歌，以及列表里看得到的歌。')}
       </p>
       <p>
-        查找时不登录任何账号，结果只保存在本机。之后可以在歌曲列表上方关闭。
+        {tr('查找时不登录任何账号，结果只保存在本机。之后可以在歌曲列表上方关闭。')}
       </p>
       <div className="tools">
         <button type="button" onClick={() => allow(false)}>
-          不用
+          {tr('不用')}
         </button>
         <button type="button" className="acid" onClick={() => allow(true)}>
-          允许查找
+          {tr('允许查找')}
         </button>
       </div>
     </dialog>

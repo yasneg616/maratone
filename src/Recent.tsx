@@ -1,3 +1,4 @@
+import { tr } from './language'
 import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Play, X } from 'lucide-react'
@@ -92,32 +93,32 @@ export function Recent({
           dialog.current!.showModal()
         }}
       >
-        最近播放
+        {tr('最近播放')}
       </button>
       {createPortal(
-        <dialog ref={dialog} aria-label="最近播放" data-form="RELAY / HISTORY">
+        <dialog ref={dialog} aria-label={tr('最近播放')} data-form="RELAY / HISTORY">
           <h2>
-            最近播放 · {label}
+            {tr('最近播放 ·')} {label}
             <button
-              aria-label="关闭最近播放"
+              aria-label={tr('关闭最近播放')}
               onClick={() => dialog.current!.close()}
             >
               <X />
             </button>
           </h2>
           {!rows.length ? (
-            <p>这个平台还没有播放记录。</p>
+            <p>{tr('这个平台还没有播放记录。')}</p>
           ) : (
             <>
               <div className="tools">
-                <span>本机 · {rows.length} 首</span>
+                <span>{tr('本机 ·')} {rows.length} {tr('首')}</span>
                 <button
                   onClick={() => {
                     history.clear()
                     setRows([])
                   }}
                 >
-                  清空此平台记录
+                  {tr('清空此平台记录')}
                 </button>
               </div>
               <div className="recent-tracks">
@@ -141,7 +142,7 @@ export function Recent({
                       </small>
                     </span>
                     <time>
-                      {row.position ? clock(row.position) : '从头播放'}
+                      {row.position ? clock(row.position) : tr('从头播放')}
                     </time>
                   </button>
                 ))}

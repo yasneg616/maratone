@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { tr } from './language'
+import { useEffect, useState, type MouseEvent } from 'react'
 import {
   ChevronLeft,
   Play,
@@ -175,9 +176,24 @@ type Task =
   | { kind: 'create' | 'rename' | 'delete' | 'copy' }
   | { kind: 'del'; song: Song }
   | { kind: 'add'; songs: Song[]; label: string }
+/** The library closes under the pointer once a song is picked. For whoever is
+    used to double clicks, the second one must not press what stands there now. */
+function single(first: MouseEvent) {
+  if (!first.detail) return
+  const again = (e: globalThis.MouseEvent) => {
+    if (Math.hypot(e.clientX - first.clientX, e.clientY - first.clientY) > 6)
+      return
+    e.stopPropagation()
+    e.preventDefault()
+  }
+  window.addEventListener('click', again, true)
+  setTimeout(() => window.removeEventListener('click', again, true), 500)
+}
+
 export function Cloud({
   source,
   play,
+  playOne,
   enqueue,
   local,
   persist,
@@ -189,7 +205,8 @@ export function Cloud({
   save,
 }: {
   source: Source
-  play: (songs: Song[]) => void
+  play: (songs: Song[], start?: number) => void
+  playOne: (song: Song) => void
   enqueue: (song: Song, next: boolean) => void
   local: List[]
   persist: (lists: List[]) => boolean
@@ -204,7 +221,7 @@ export function Cloud({
   const qq = source === 'qq'
   const hot: List = {
     id: charts[source],
-    name: '热歌榜',
+    name: tr('热歌榜'),
     count: qq ? 100 : 200,
     own: false,
   }
@@ -235,8 +252,8 @@ export function Cloud({
     } catch {
       setMessage(
         task?.kind === 'add'
-          ? '平台未确认添加，请核对账号或选择本机歌单。'
-          : '请求失败，请刷新核对结果后再操作。',
+          ? tr('平台未确认添加，请核对账号或选择本机歌单。')
+          : tr('请求失败，请刷新核对结果后再操作。'),
       )
     } finally {
       setBusy(false)
@@ -274,7 +291,7 @@ export function Cloud({
         if (!stale) setDetail(d)
       })
       .catch(() => {
-        if (!stale) setMessage('详情加载失败，请重试')
+        if (!stale) setMessage(tr('详情加载失败，请重试'))
       })
     return () => {
       stale = true
@@ -304,7 +321,7 @@ export function Cloud({
         p.type === 'list'
           ? await cloud('songs', p.list.id)
           : (await cloud(p.type, p.id)).songs
-      if (!songs.length) setMessage('没有可播放的歌曲')
+      if (!songs.length) setMessage(tr('没有可播放的歌曲'))
       else if (action === 'play') play(songs)
       else setTask({ kind: 'add', songs, label: hit.name })
     })
@@ -330,7 +347,7 @@ export function Cloud({
       (createTarget || ['create', 'copy', 'rename'].includes(kind)) &&
       !name
     ) {
-      setMessage('请输入歌单名')
+      setMessage(tr('请输入歌单名'))
       return
     }
     if (
@@ -360,7 +377,7 @@ export function Cloud({
           const ids = new Set(songs.map((s) => s.id))
           const additions = task.songs.filter((s) => !ids.has(s.id))
           if (!additions.length) {
-            setMessage('歌曲已在该歌单中')
+            setMessage(tr('歌曲已在该歌单中'))
             return
           }
           songs = [...songs, ...additions]
@@ -403,7 +420,7 @@ export function Cloud({
     setTask(undefined)
     setNewTarget(false)
     if (kind === 'add')
-      setMessage('已添加至「' + (createTarget ? name : target?.name) + '」')
+      setMessage(tr('已添加至「') + (createTarget ? name : target?.name) + '」')
   }
   const matches = (s: string) =>
     s.toLowerCase().includes(query.trim().toLowerCase())
@@ -412,25 +429,25 @@ export function Cloud({
       matches(s.title + ' ' + s.artist + ' ' + (s.album?.name || '')),
     ) || []
   const labels = {
-    create: '新建歌单',
-    rename: '重命名',
-    copy: '另存到本机',
-    delete: '删除歌单',
-    add: '加入歌单',
-    del: '移除歌曲',
+    create: tr('新建歌单'),
+    rename: tr('重命名'),
+    copy: tr('另存到本机'),
+    delete: tr('删除歌单'),
+    add: tr('加入歌单'),
+    del: tr('移除歌曲'),
   }
   return (
     <section className="cloud">
       <nav>
         <div className="railhead">
-          音乐库
-          <button title="新建歌单" onClick={() => setTask({ kind: 'create' })}>
+          {tr('音乐库')}
+          <button title={tr('新建歌单')} onClick={() => setTask({ kind: 'create' })}>
             <Plus />
-            新建歌单
+            {tr('新建歌单')}
           </button>
         </div>
-        <button onClick={() => show(hot)}>浏览公开歌单 · 热歌榜</button>
-        {['本机歌单', '我创建的', '我收藏的'].map((label, i) => (
+        <button onClick={() => show(hot)}>{tr('浏览公开歌单 · 热歌榜')}</button>
+        {[tr('本机歌单'), tr('我创建的'), tr('我收藏的')].map((label, i) => (
           <div key={label}>
             <h4>{label}</h4>
             {(i === 0 ? local : lists.filter((l) => l.own === (i === 1))).map(
@@ -441,7 +458,7 @@ export function Cloud({
                   onClick={() => show(l)}
                 >
                   <Cover url={l.cover} />
-                  <b>{l.name}</b>
+                  <b>{l.id === 0 && l.songs ? tr(l.name) : l.name}</b>
                   <small>{l.count}</small>
                 </button>
               ),
@@ -453,7 +470,7 @@ export function Cloud({
         <div className="tools">
           {page && (
             <button
-              aria-label="返回"
+              aria-label={tr('返回')}
               onClick={() => {
                 setHistory(history.slice(0, -1))
                 setMessage('')
@@ -483,7 +500,7 @@ export function Cloud({
                 }
               >
                 <RefreshCw />
-                同步歌单
+                {tr('同步歌单')}
               </button>
               <button
                 disabled={busy}
@@ -497,7 +514,7 @@ export function Cloud({
                   })
                 }
               >
-                退出登录
+                {tr('退出登录')}
               </button>
             </>
           ) : (
@@ -509,11 +526,11 @@ export function Cloud({
                   await cloud('login')
                   const fresh = await sync()
                   if (await cloud('account')) await connected(fresh)
-                  else setMessage('尚未检测到登录，请在官网完成确认。')
+                  else setMessage(tr('尚未检测到登录，请在官网完成确认。'))
                 })
               }
             >
-              {qq ? 'QQ 音乐官网登录' : '网易云官网登录'}
+              {qq ? tr('QQ 音乐官网登录') : tr('网易云官网登录')}
             </button>
           )}
           {qq && user && (
@@ -527,31 +544,31 @@ export function Cloud({
                 })
               }
             >
-              官网管理
+              {tr('官网管理')}
             </button>
           )}
           {!search && (
             <input
-              aria-label="筛选"
-              placeholder={page ? '筛选歌曲、歌手或专辑' : '筛选歌单'}
+              aria-label={tr('筛选')}
+              placeholder={page ? tr('筛选歌曲、歌手或专辑') : tr('筛选歌单')}
               value={query}
               onChange={(e) => filter(e.target.value)}
             />
           )}
           <button
             style={{ marginLeft: search ? 'auto' : 0 }}
-            aria-label="关闭"
+            aria-label={tr('关闭')}
             onClick={close}
           >
             <X />
           </button>
         </div>
         {qq && !user && !search && (
-          <small>请在官网点击登录，确认后关闭官网窗口返回。</small>
+          <small>{tr('请在官网点击登录，确认后关闭官网窗口返回。')}</small>
         )}
-        {detail?.note && <small>{detail.note}</small>}
+        {detail?.note && <small>{tr(detail.note)}</small>}
         {!task && (message || busy) && (
-          <p role="status">{message || '正在同步…'}</p>
+          <p role="status">{tr(message) || tr('正在同步…')}</p>
         )}
         {search && (
           <div className="tools results">
@@ -562,17 +579,17 @@ export function Cloud({
                 className={kind === search.kind ? 'active' : ''}
                 onClick={() => changeSearch({ ...search, kind, offset: 0 })}
               >
-                {categories[kind]}
+                {tr(categories[kind])}
               </button>
             ))}
-            <small>{detail?.total ?? '…'} 条</small>
+            <small>{detail?.total ?? '…'} {tr('条')}</small>
             <button
               disabled={!search.offset}
               onClick={() =>
                 changeSearch({ ...search, offset: search.offset - 30 })
               }
             >
-              上一页
+              {tr('上一页')}
             </button>
             {1 + search.offset / 30}
             <button
@@ -581,14 +598,14 @@ export function Cloud({
                 changeSearch({ ...search, offset: search.offset + 30 })
               }
             >
-              下一页
+              {tr('下一页')}
             </button>
           </div>
         )}
         {!page ? (
           <div className="overview">
             <h2>
-              全部歌单 <span>{all.length + 1}</span>
+              {tr('全部歌单')} <span>{all.length + 1}</span>
             </h2>
             <div className="tiles">
               {[...all, hot]
@@ -596,16 +613,16 @@ export function Cloud({
                 .map((l) => (
                   <button key={l.id} onClick={() => show(l)}>
                     <Cover url={l.cover} size={320} />
-                    <b>{l.name}</b>
+                    <b>{l.id === 0 && l.songs ? tr(l.name) : l.name}</b>
                     <small>
                       {l.songs
-                        ? '本机'
+                        ? tr('本机')
                         : l === hot
-                          ? '公开榜单'
+                          ? tr('公开榜单')
                           : l.own
-                            ? names[source] + ' · 创建'
-                            : names[source] + ' · 收藏'}
-                      　/　{l.count} 首
+                            ? tr(names[source]) + ' ' + tr('· 创建')
+                            : tr(names[source]) + ' ' + tr('· 收藏')}
+                      　/　{l.count} {tr('首')}
                     </small>
                   </button>
                 ))}
@@ -622,16 +639,16 @@ export function Cloud({
                 <div>
                   <span>
                     {page.type === 'album'
-                      ? '专辑 / ALBUM'
+                      ? tr('专辑 / ALBUM')
                       : page.type === 'artist'
-                        ? '歌手 / ARTIST'
+                        ? tr('歌手 / ARTIST')
                         : selected?.songs
-                          ? '本机歌单'
-                          : names[source]}
-                    　·　{detail.songs.length} 首
+                          ? tr('本机歌单')
+                          : tr(names[source])}
+                    　·　{detail.songs.length} {tr('首')}
                   </span>
                   <h2>
-                    <Tall text={detail.name} />
+                    <Tall text={selected?.id === 0 ? tr(detail.name) : detail.name} />
                   </h2>
                   {detail.description && <p>{detail.description}</p>}
                   <div className="tools">
@@ -641,11 +658,11 @@ export function Cloud({
                       onClick={() => play(rows)}
                     >
                       <Play />
-                      {query ? '播放筛选结果' : '播放全部'}
+                      {query ? tr('播放筛选结果') : tr('播放全部')}
                     </button>
                     {!selected?.songs && (
                       <button onClick={() => setTask({ kind: 'copy' })}>
-                        另存到本机
+                        {tr('另存到本机')}
                       </button>
                     )}
                     {editable &&
@@ -653,10 +670,10 @@ export function Cloud({
                       !selected.special && (
                         <>
                           <button onClick={() => setTask({ kind: 'rename' })}>
-                            重命名
+                            {tr('重命名')}
                           </button>
                           <button onClick={() => setTask({ kind: 'delete' })}>
-                            删除歌单
+                            {tr('删除歌单')}
                           </button>
                         </>
                       )}
@@ -666,7 +683,7 @@ export function Cloud({
             )}
             {search && search.kind !== 'song' ? (
               <div className="library hits">
-                {!detail.items?.length && <p>没有匹配结果</p>}
+                {!detail.items?.length && <p>{tr('没有匹配结果')}</p>}
                 {detail.items?.map((hit) => (
                   <div className="songrow" key={hit.id}>
                     <button onClick={() => visit(resultPage(hit))}>
@@ -676,14 +693,14 @@ export function Cloud({
                     <small>{hit.subtitle}</small>
                     <button
                       disabled={busy}
-                      aria-label={'播放 ' + hit.name}
+                      aria-label={tr('播放') + ' ' + hit.name}
                       onClick={() => openResult(hit, 'play')}
                     >
                       <Play />
-                      {search.kind === 'artist' ? '播放热门' : '播放全部'}
+                      {search.kind === 'artist' ? tr('播放热门') : tr('播放全部')}
                     </button>
                     <button
-                      aria-label={'添加 ' + hit.name}
+                      aria-label={tr('添加') + ' ' + hit.name}
                       disabled={busy}
                       onClick={() => openResult(hit, 'add')}
                     >
@@ -694,10 +711,17 @@ export function Cloud({
               </div>
             ) : (
               <div className="library" key={detail.name}>
-                {!rows.length && <p>没有匹配的歌曲</p>}
+                {!rows.length && <p>{tr('没有匹配的歌曲')}</p>}
                 {rows.map((s, i) => (
                   <div className="songrow with-queue" key={i}>
-                    <button onClick={() => play([s])}>
+                    <button
+                      onClick={(e) => {
+                        single(e)
+                        // the filter only finds the song: the whole list plays on
+                        if (search) playOne(s)
+                        else play(detail.songs, detail.songs.indexOf(s))
+                      }}
+                    >
                       <Cover url={s.cover} />
                       <b>{s.title}</b>
                       {s.mv && <MvMark />}
@@ -709,7 +733,7 @@ export function Cloud({
                       {String(Math.floor(s.duration % 60)).padStart(2, '0')}
                     </small>
                     <div className="queue-actions">
-                      {['下一首播放', '加入队尾'].map((action, i) => (
+                      {[tr('下一首播放'), tr('加入队尾')].map((action, i) => (
                         <button
                           key={action}
                           title={action}
@@ -720,7 +744,7 @@ export function Cloud({
                               '「' +
                                 s.title +
                                 '」' +
-                                (i ? '已加入队尾' : '将在下一首播放'),
+                                (i ? tr('已加入队尾') : tr('将在下一首播放')),
                             )
                           }}
                         >
@@ -729,7 +753,7 @@ export function Cloud({
                       ))}
                     </div>
                     <button
-                      aria-label={'添加 ' + s.title}
+                      aria-label={tr('添加') + ' ' + s.title}
                       onClick={() =>
                         setTask({ kind: 'add', songs: [s], label: s.title })
                       }
@@ -738,7 +762,7 @@ export function Cloud({
                     </button>
                     {editable && (
                       <button
-                        aria-label={'移除 ' + s.title}
+                        aria-label={tr('移除') + ' ' + s.title}
                         onClick={() => setTask({ kind: 'del', song: s })}
                       >
                         <Minus />
@@ -758,10 +782,10 @@ export function Cloud({
                   refresh(revision + 1)
                 }}
               >
-                重新加载
+                {tr('重新加载')}
               </button>
             ) : (
-              '读取中…'
+              tr('读取中…')
             )}
           </p>
         )}
@@ -784,16 +808,16 @@ export function Cloud({
             <h2>{labels[task.kind]}</h2>
             {task.kind === 'create' && (
               <select name="where">
-                <option value="local">本机</option>
+                <option value="local">{tr('本机')}</option>
                 {user && !qq && (
-                  <option value="cloud">网易云 · 新建私密歌单</option>
+                  <option value="cloud">{tr('网易云 · 新建私密歌单')}</option>
                 )}
               </select>
             )}
             {['create', 'copy', 'rename'].includes(task.kind) && (
               <input
                 name="name"
-                placeholder="歌单名"
+                placeholder={tr('歌单名')}
                 required
                 maxLength={40}
                 defaultValue={
@@ -804,27 +828,27 @@ export function Cloud({
             {task.kind === 'add' && (
               <>
                 <p>
-                  {task.label} · {task.songs.length} 首
+                  {task.label} · {task.songs.length} {tr('首')}
                 </p>
                 <select
                   name="target"
-                  aria-label="目标歌单"
+                  aria-label={tr('目标歌单')}
                   key={owned.map((l) => l.id).join(',')}
                   disabled={busy}
                   onChange={(e) => setNewTarget(e.target.value === 'new')}
                 >
                   {owned.map((l) => (
                     <option key={l.id} value={l.id}>
-                      {l.songs ? '本机' : names[source]} · {l.name}
+                      {l.songs ? tr('本机') : tr(names[source])} · {l.id === 0 && l.songs ? tr(l.name) : l.name}
                     </option>
                   ))}
-                  <option value="new">＋ 新建本机歌单并加入</option>
+                  <option value="new">{tr('＋ 新建本机歌单并加入')}</option>
                 </select>
                 {(newTarget || !owned.length) && (
                   <input
                     name="name"
                     required
-                    placeholder="歌单名"
+                    placeholder={tr('歌单名')}
                     maxLength={40}
                   />
                 )}
@@ -833,13 +857,13 @@ export function Cloud({
             {['del', 'delete', 'rename'].includes(task.kind) && (
               <p>
                 {selected?.songs
-                  ? '本机'
-                  : '将直接修改' + names[source] + '账号'}{' '}
+                  ? tr('本机')
+                  : tr('将直接修改') + tr(names[source]) + tr('账号')}{' '}
                 · {selected?.name}{' '}
                 {task.kind === 'del' && ' / ' + task.song.title}
               </p>
             )}
-            {message && <p role="status">{message}</p>}
+            {message && <p role="status">{tr(message)}</p>}
             <div className="tools">
               <button
                 type="button"
@@ -850,10 +874,10 @@ export function Cloud({
                   setMessage('')
                 }}
               >
-                取消
+                {tr('取消')}
               </button>
               <button className="acid" disabled={busy}>
-                确认{labels[task.kind]}
+                {tr('确认')}{labels[task.kind]}
               </button>
             </div>
           </form>

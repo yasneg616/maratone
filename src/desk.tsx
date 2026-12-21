@@ -1,3 +1,4 @@
+import { tr } from './language'
 import {
   useEffect,
   useLayoutEffect,
@@ -94,10 +95,12 @@ export function DeskSwitch({
   /** Runs just before the window opens (web players open their lyrics). */
   opening?: () => void
 }) {
+  // a phone has no desktop to float the words on
+  if (window.media.os === 'android') return null
   return (
     <button
       className="arc-switch desk-switch"
-      aria-label="桌面歌词"
+      aria-label={tr('桌面歌词')}
       aria-pressed={desk.open}
       disabled={!desk.available}
       onClick={() => {
@@ -106,7 +109,7 @@ export function DeskSwitch({
       }}
     >
       <Key>L</Key>
-      <span aria-hidden="true">桌面歌词</span>
+      <span aria-hidden="true">{document.documentElement.lang.startsWith('zh') ? tr('桌面歌词') : tr('歌词')}</span>
     </button>
   )
 }
@@ -280,7 +283,7 @@ export function DeskLyrics() {
           </span>
           <span className="desk-keys">
             <button
-              aria-label="上一首"
+              aria-label={tr('上一首')}
               disabled={!line?.can.prev}
               onClick={() => window.lyricsBridge?.command('prev')}
             >
@@ -288,27 +291,27 @@ export function DeskLyrics() {
             </button>
             <button
               className="desk-play"
-              aria-label={line?.playing ? '暂停' : '播放'}
+              aria-label={line?.playing ? tr('暂停') : tr('播放')}
               disabled={!line?.can.toggle}
               onClick={() => window.lyricsBridge?.command('toggle')}
             >
               {line?.playing ? <Pause /> : <Play />}
             </button>
             <button
-              aria-label="下一首"
+              aria-label={tr('下一首')}
               disabled={!line?.can.next}
               onClick={() => window.lyricsBridge?.command('next')}
             >
               <SkipForward />
             </button>
           </span>
-          <button onClick={() => lock(true)}>锁定</button>
-          <button onClick={() => window.lyricsBridge?.close()}>关闭</button>
+          <button onClick={() => lock(true)}>{tr('锁定')}</button>
+          <button onClick={() => window.lyricsBridge?.close()}>{tr('关闭')}</button>
         </div>
         {shown && <Run key={shown.key} line={shown} out={out} />}
         {locked && (
           <button className="desk-unlock" onClick={() => lock(false)}>
-            解锁
+            {tr('解锁')}
           </button>
         )}
       </div>

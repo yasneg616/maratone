@@ -1,5 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron')
 contextBridge.exposeInMainWorld('media', {
+  os: process.platform,
   connection: (action, next) => ipcRenderer.invoke('connection', action, next),
   webControl: (key, command, ...values) =>
     ipcRenderer.send('web-control', key, command, values),
@@ -27,6 +28,7 @@ contextBridge.exposeInMainWorld('media', {
   qq: (action, id, options, info) =>
     ipcRenderer.invoke('qq-music', action, id, options, info),
   twin: (action, what) => ipcRenderer.invoke('twin', action, what),
+  tray: (state) => ipcRenderer.send('tray', state),
   session: (action) => ipcRenderer.invoke('session', action),
   lyrics: {
     open: (on) => ipcRenderer.send('lyrics:open', on === true),

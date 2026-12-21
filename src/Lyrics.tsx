@@ -1,3 +1,4 @@
+import { tr } from './language'
 import { useState, useEffect, useRef } from 'react'
 
 function parse(raw: string) {
@@ -75,7 +76,7 @@ export function Lyrics({
         }
       })
       .catch(() => {
-        if (!stale) setRaw('歌词加载失败')
+        if (!stale) setRaw(tr('歌词加载失败'))
       })
     return () => {
       stale = true
@@ -105,7 +106,7 @@ export function Lyrics({
           </button>
         ))
       ) : (
-        <p>{raw === undefined ? '正在读取歌词…' : raw || '暂无歌词'}</p>
+        <p>{raw === undefined ? tr('正在读取歌词…') : raw || tr('暂无歌词')}</p>
       )}
     </div>
   )

@@ -1,0 +1,279 @@
+// The Android app's page, two ways:
+//   node android/test.cjs          in Chrome or Edge at a phone's size, with a
+//                                  stand-in for MainActivity.java
+//   node android/test.cjs device   in the app itself, on the phone or emulator
+//                                  that adb sees (a debug build, already started)
+// Both ask the real NetEase and QQ servers; `--offline` leaves that part out.
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const { chromium, _android } = require('playwright-core')
+
+const APP = 'local.maratone.player'
+const ORIGIN = 'https://appassets.androidplatform.net'
+const device = process.argv.includes('device')
+const offline = process.argv.includes('--offline')
+const shots = path.resolve('test-output')
+const types = {
+  '.html': 'text/html',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.svg': 'image/svg+xml',
+  '.jpg': 'image/jpeg',
+  '.wav': 'audio/wav',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+}
+
+/** What MainActivity.net does, with a jar that starts empty. */
+async function answer(route) {
+  const asked = route.request().headers()
+  const ask = (name) => decodeURIComponent(asked[name] || '')
+  try {
+    const res = await fetch(ask('x-url'), {
+      method: ask('x-method'),
+      headers: {
+        ...JSON.parse(ask('x-headers')),
+        'User-Agent': asked['user-agent'],
+      },
+      body: ask('x-body') || undefined,
+      redirect: ask('x-follow') === '1' ? 'follow' : 'error',
+    })
+    await route.fulfill({
+      status: res.status,
+      contentType: 'application/octet-stream',
+      body: Buffer.from(await res.arrayBuffer()),
+    })
+  } catch {
+    await route.fulfill({ status: 502, headers: { 'x-failed': '1' } })
+  }
+}
+async function browser() {
+  const channel = fs.existsSync('/usr/bin/google-chrome')
+    ? 'chrome'
+    : process.platform === 'win32'
+      ? 'msedge'
+      : 'chrome'
+  const app = await chromium.launch({ channel, args: ['--mute-audio'] })
+  const phone = await app.newContext({
+    viewport: { width: 412, height: 840 },
+    deviceScaleFactor: 2,
+    isMobile: true,
+    hasTouch: true,
+    userAgent:
+      'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/140.0.0.0 Mobile Safari/537.36',
+  })
+  await phone.addInitScript(() => {
+    window.told = {}
+    window.Native = {
+      cookies: () => '',
+      flush() {},
+      forget: (domain) => (told.forget = domain),
+      open: (url, domain) => (told.open = [url, domain]),
+      shut: () => shell.closed(),
+      immersive: (on) => (told.immersive = on),
+      now: (song) => (told.now = JSON.parse(song)),
+    }
+  })
+  await phone.route(ORIGIN + '/**', (route) => {
+    const { pathname } = new URL(route.request().url())
+    if (pathname.startsWith('/net/')) return answer(route)
+    const file = path.join(__dirname, 'app/src/main/assets', pathname)
+    const body = fs.readFileSync(file)
+    const start = /bytes=(\d+)-/.exec(route.request().headers().range)?.[1]
+    return route.fulfill({
+      status: start ? 206 : 200,
+      contentType: types[path.extname(file)],
+      headers: {
+        'Accept-Ranges': 'bytes',
+        ...(start && {
+          'Content-Range': `bytes ${start}-${body.length - 1}/${body.length}`,
+        }),
+      },
+      body: start ? body.subarray(Number(start)) : body,
+    })
+  })
+  const page = await phone.newPage()
+  await page.goto(ORIGIN + '/index.html')
+  return { page, close: () => app.close() }
+}
+async function phone() {
+  const [it] = await _android.devices()
+  assert.ok(it, 'no device')
+  const view = await it.webView({ pkg: APP })
+  const page = await view.page()
+  return {
+    page,
+    shell: async (line) => (await it.shell(line)).toString(),
+    close: () => it.close(),
+  }
+}
+
+async function test(part) {
+  const { page, shell, close } = await (device ? phone() : browser())
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.setDefaultTimeout(device ? 30000 : 8000)
+  const shot = (name) =>
+    page.screenshot({ path: path.join(shots, 'android-' + name + '.png') })
+  const press = (name) =>
+    page.getByRole('button', { name, exact: true }).first().tap()
+  const title = () => page.textContent('h1')
+  const sound = () =>
+    page.evaluate(() => {
+      const { currentTime, paused } = document.querySelector('audio')
+      return { currentTime, paused }
+    })
+  const fits = async () =>
+    assert.ok(
+      await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+      'wider than the screen',
+    )
+  const moving = () =>
+    page.waitForFunction(
+      () => {
+        const a = document.querySelector('audio')
+        return !a.paused && a.currentTime > 0.3
+      },
+      null,
+      { timeout: 30000 },
+    )
+  async function player() {
+    assert.equal(
+      await page.evaluate(() => document.documentElement.dataset.os),
+      'android',
+    )
+    // only what can be played here is offered
+    assert.equal(await page.locator('.swap option').count(), 2)
+    assert.equal(await page.locator('.desk-switch').count(), 0)
+    await fits()
+    await page.waitForTimeout(2500)
+    await shot('main')
+
+    // the built-in songs, the notification's keys and the seek bar
+    const first = await title()
+    await press('播放')
+    await moving()
+    if (!device)
+      assert.deepEqual(
+        await page.evaluate(() => [told.now.title, told.now.playing]),
+        [first, true],
+      )
+    await page.evaluate(() => shell.command('next'))
+    await page.waitForFunction(
+      (old) => document.querySelector('h1').textContent !== old,
+      first,
+    )
+    await moving()
+    const bar = await page.locator('input[aria-label=进度]').boundingBox()
+    await page.touchscreen.tap(bar.x + bar.width / 2, bar.y + bar.height / 2)
+    await page.waitForFunction(() => {
+      const a = document.querySelector('audio')
+      return Math.abs(a.currentTime / a.duration - 0.5) < 0.15
+    })
+    if (device) {
+      const seen = await shell('dumpsys media_session')
+      assert.match(seen, new RegExp(APP))
+      assert.match(seen, /state=(PLAYING|3)|PLAYING\(3\)/)
+      await shell('input keyevent KEYCODE_MEDIA_PAUSE')
+    } else await page.evaluate(() => shell.command('toggle'))
+    await page.waitForFunction(() => document.querySelector('audio').paused)
+    console.log('Played', first, 'then', await title(), await sound())
+
+    // the back key closes what lies on top, and then leaves the app
+    const back = () => page.evaluate(() => shell.back())
+    await press('设置')
+    await page.waitForSelector('dialog[open]')
+    assert.equal(await page.getByRole('switch').count(), 3)
+    await shot('settings')
+    assert.equal(await back(), true)
+    assert.equal(await page.locator('dialog[open]').count(), 0)
+    await press('环盘视图')
+    await page.waitForSelector('.ring-view')
+    await page.waitForTimeout(900)
+    await fits()
+    await shot('ring')
+    assert.equal(await back(), true)
+    await page.waitForSelector('html:not(.ring-view)', { state: 'attached' })
+    assert.equal(await back(), false)
+
+    // the whole screen
+    await page.waitForTimeout(700)
+    await press('沉浸模式')
+    await page.waitForSelector('.arc[open]')
+    await page.waitForTimeout(3500)
+    if (!device) assert.equal(await page.evaluate(() => told.immersive), true)
+    await shot('immersive')
+    assert.equal(await back(), true)
+    await page.waitForFunction(
+      () =>
+        !document.querySelector('.arc[open]') && !document.fullscreenElement,
+    )
+    if (!device) assert.equal(await page.evaluate(() => told.immersive), false)
+  }
+  /** The chart of a platform, straight from its servers, and its sign-in page. */
+  async function platform(name) {
+    await page.selectOption('select[aria-label=音乐平台]', name)
+    await page.waitForTimeout(600)
+    await page.locator('.rail button').nth(1).tap()
+    await page.getByRole('button', { name: /^浏览公开歌单/ }).tap()
+    await page.locator('.songrow').nth(3).waitFor({ timeout: 30000 })
+    await fits()
+    await page.waitForTimeout(1200)
+    await shot(name)
+    if (!device) await signIn(name)
+    // a song of the chart plays, and the rest of the chart comes after it
+    const row = page.locator('.songrow').filter({ hasNotText: 'VIP' }).first()
+    await row.locator('button').first().tap()
+    await moving()
+    const queue = await page.locator('.tally, .bay').first().textContent()
+    const src = await page.evaluate(
+      () => new URL(document.querySelector('audio').src).hostname,
+    )
+    console.log(
+      name,
+      'plays',
+      await title(),
+      'from',
+      src,
+      queue.match(/\d+\s*\/\s*\d+/)?.[0],
+    )
+    assert.match(queue, /\/\s*(100|200)/)
+    await page.evaluate(() => shell.command('toggle'))
+  }
+  async function signIn(name) {
+    await page
+      .getByRole('button', { name: /官网登录/ })
+      .first()
+      .tap()
+    await page.waitForFunction(() => told.open)
+    const [url, domain] = await page.evaluate(() => told.open)
+    assert.ok(new URL(url).hostname.endsWith(domain), url)
+    console.log(name, 'signs in at', url)
+    await page.evaluate(() => shell.closed())
+  }
+  try {
+    await page.waitForSelector('h1', { state: 'attached' })
+    await (part === 'player' ? player() : platform(part))
+    assert.deepEqual(errors, [])
+    console.log('PASS:', part, device ? 'in the app' : 'at a phone’s size')
+  } catch (error) {
+    await shot('failed-' + part).catch(() => {})
+    throw error
+  } finally {
+    await close()
+  }
+}
+async function all() {
+  fs.mkdirSync(shots, { recursive: true })
+  const parts = offline ? ['player'] : ['player', 'cloud', 'qq']
+  if (device) for (const part of parts) await test(part)
+  else {
+    const done = await Promise.allSettled(parts.map(test))
+    for (const { reason } of done) if (reason) throw reason
+  }
+}
+all().catch((error) => {
+  console.error(error)
+  process.exitCode = 1
+})

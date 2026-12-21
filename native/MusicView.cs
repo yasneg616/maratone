@@ -191,7 +191,7 @@ class MusicView {
     static CoreWebView2Controller main, login;
     static string home, script, panels;
     static Rectangle bounds;
-    static bool visible, reading, failed, armed, muted, listening;
+    static bool visible, reading, failed, armed, muted, listening, fading;
     static volatile bool deaf;
     static readonly ProcessEar ear = new ProcessEar();
     static readonly LoudnessMeter meter = new LoudnessMeter();
@@ -355,6 +355,7 @@ class MusicView {
                 listening=args[1]=="1";
                 Listen();
                 return;
+            case "fade":fading=args[1]=="1";break;
             case "mute":muted=!muted;main.CoreWebView2.IsMuted=!armed || muted;break;
             case "name":case "search":
                 await Execute(command,0,args[1]);
@@ -376,7 +377,7 @@ class MusicView {
             Console.WriteLine("auth "+current.Host);
             return;
         }
-        string state=await view.ExecuteScriptAsync("("+script+")('"+command+"',"+amount+","+(muted?"true":"false")+",'"+query+"',("+panels+"),"+(armed?"true":"false")+")");
+        string state=await view.ExecuteScriptAsync("("+script+")('"+command+"',"+amount+","+(muted?"true":"false")+",'"+query+"',("+panels+"),"+(armed?"true":"false")+","+(fading?"true":"false")+")");
         if(state.StartsWith("{")) Console.WriteLine(state);
     }
 }

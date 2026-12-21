@@ -52,7 +52,7 @@ MARATONE 是一台**中继终端**，每个平台是一个**中继节点**：
 
 ```
 ┌──────────── 控制台（酸绿纸，50%） ───────────┬──────── 封面（满幅，50%） ───────┐
-│                                         ⌕     │                                  │
+│                                       ⚙ ⌕     │                                  │
 │    歌名（窄高大字）                            │                                  │
 │    可以排到三行 [标准▾]  ← 音质跟在最后一个字后 │                                  │
 │    歌手  ＋                                    │                                  │
@@ -64,7 +64,7 @@ MARATONE 是一台**中继终端**，每个平台是一个**中继节点**：
 ├█01 播放台█│ 02 音乐库 │ 03 音源通道 │ 04 添加 ＋│⇄┤                                │
 ├+ 细线进度 ───────────────────────────────────+┤                                  │
 │    00:00 / 03:48 [⏮][▶ PLAY][⏭]   循环 · 音量 │                                  │
-└    SPACE 播放/暂停  / 搜索  O 环盘  L 桌面歌词 F 沉浸 FX ┴────────────────────────┘
+└    SPACE 播放/暂停  / 搜索  O 环盘  L 桌面歌词 F 沉浸 ───┴────────────────────────┘
 ```
 
 - **歌名页**：左上角只有歌名。顶条（`.topbar`）是空的窗口拖动区，右端一个搜索图标；字标、平台名、来源、专辑名、规格表都不写。专辑入口在音乐库和搜索结果的曲目行里。
@@ -108,6 +108,19 @@ MARATONE 是一台**中继终端**，每个平台是一个**中继节点**：
 - 播放台左对齐：时间 | 走带键 | 其余；宽度不足 880px 时循环键只留图标、播放键去掉键帽，不足 700px 时走带键再收窄。
 - 对话框仍是阵营色标题条 + 炭灰正文 + 切角，右上角键帽 ESC。
 
+### 直屏、窄窗口与手机（`src/tall.css`）
+
+- 条件：高大于宽，或宽度不足 900px 且高度至少 560px。`frame.tsx` 的 `TALL` 是同一条查询，改一处要改两处。窗口最小 420×680。
+- 同样的两半，改为上下：封面在上（`--cover`），控制台在下，方块在横向接缝正中。方块在这里只能点，不能拖。
+- 音乐库和平台自己的页面需要高度：封面只留顶部黑条，方块隐藏。
+- 宽度不足 700px 是手机版：单列，按键至少 42px 高，导航不写编号；打开队列或歌词时封面缩成一条。歌名的大小由舞台剩下的高度决定（`cqh`，行数是 `--rows`），短歌名不能把歌手和编号行挤出去。
+- 环盘视图的方块移到底部正中。
+
+### 设置（`src/settings.tsx`）
+
+- 顶条搜索图标左边的滑杆图标（`.tune`，按 `,`）打开 `REQ-05 · SETUP` 对话框。语言、FX 不再占主界面的位置。
+- 开关是 `role=switch` 的小方章：关是空心 `OFF`，开是实心 `ON`。值以 `on`/`off` 存在 localStorage；用 `setting(name)` 读，`useSetting(name)` 订阅。默认值：`fade` 关、`tray` 关、`fx` 开、`arc-mv` 开。
+
 ## 5. 动效（steps()，静止态即终态；环盘的大面积转动除外）
 
 | 名称 | 时机 | 做法 |
@@ -135,7 +148,7 @@ MARATONE 是一台**中继终端**，每个平台是一个**中继节点**：
 | 待机呼吸 | 未播放 | 状态字 `STANDBY` 2.4 秒淡出淡入一次，像标题画面的按键提示 |
 | 接缝滑动 | 打开/关闭音乐库 | 控制台宽度与接缝方块 6 步移到新接缝 |
 
-指令栏右侧的 FX 开关（`localStorage 'fx'`）和系统“减少动态效果”关闭全部动效与马赛克层。
+设置里的「界面动效」（`localStorage 'fx'`）和系统“减少动态效果”关闭全部动效与马赛克层。
 
 ## 5a. 沉浸模式（拱形墙）
 
@@ -172,6 +185,8 @@ MARATONE 是一台**中继终端**，每个平台是一个**中继节点**：
 - 按键：`Esc`/`F` 退出（墙面 7 步压成一条线后消失），`H` 隐藏/显示界面，`空格` 播放/暂停，`← →` 切歌，`V` 开关 MV；鼠标静止 2.6 秒隐藏指针。
 - 实现：`dialog.arc` 只在开启时挂载，不含 `<p>`/`<h1>`；先进入全屏、再 `showModal()`（全屏根元素也会进 top layer，先开对话框会被盖住），中间由 `.arc-veil` 黑幕遮挡。播放器的空格键判断改为 `dialog[open]:not(.arc)`。
 - FX 关闭或减少动态效果：无进场与转场，墙面为静止的一帧，不放 MV，HUD 直接显示。
+
+- **拱形跟着画面比例变**：`film.ts` 的 `arch(width, height)` 算出上下缘和弯度，`arc.tsx` 与着色器共用。越窄弯得越少；直屏上 MV 完整地放在中间，上下用它自己的镜像（压暗）接满，竖版 MV 直接铺满。
 
 ## 5b. 桌面歌词（疾行完成式进场）
 
@@ -215,7 +230,9 @@ MARATONE 是一台**中继终端**，每个平台是一个**中继节点**：
 
 ## 7. 文件
 
-- `src/relay.css`：整套样式。
+- `src/relay.css`：整套样式。`src/tall.css`：直屏、窄窗口与手机，另有 macOS 和 Android 的几条。
+- `src/settings.tsx`：设置对话框与设置值。`src/language.tsx`：五种语言的文字。`desktop/tray.cjs`：关闭时留在托盘。
+- `android/`：同一个页面装进系统 WebView。`shell/bridge.js` 提供 `window.media`，`shell/electron.js` 顶替 Electron，`desktop/netease.cjs` 和 `desktop/qq.cjs` 原样运行；`MainActivity.java` 发请求、管 Cookie 和登录页，`PlayService.java` 是通知和后台播放。`android/test.cjs` 在手机尺寸的浏览器里测，加 `device` 在真机或模拟器里测。
 - `src/frame.tsx`：节点表、点阵精灵、导航条目（`Item`/`Swap`）、搜索（`Finder`）、清单开关（`useSheet`）、接缝方块（`Seam`，环盘拉柄，`useRingView`/`ringMove`）、FX、键帽、点阵进度、音量格、十字、封面板 `Plate`、马赛克、条码、遥测串（已不在主界面使用）、连接线、歌名（`Title`/`Tall`/`fitTitle`）、符号行（`Tally`）、Handshake、Relink、代码解码（`useDecode`/`Decode`）。
 - `src/marks.tsx`：logo（`LOGO`/`Logo`）、平台标志（`PlatformMark`）、搜索与换平台图标。
 - `src/rings.tsx`：环盘的故障环（`Scene` 生成与推进色块、破损、故障；`painter` 是着色器，歌词和进度线也在里面画；`Camera` 是相机；`Rings` 是画布组件；`Disc` 印紫色封面）。
@@ -223,7 +240,7 @@ MARATONE 是一台**中继终端**，每个平台是一个**中继节点**：
 - `src/hear.ts`：听网页播放器：`ears` 共用一路声音（`native/MusicView.cs` 的 `ProcessEar`，命令 `listen 1/0`，经 `web-sound` 传来；不行时是 `LoudnessMeter`）、`pace` 在两次报告之间推算歌曲的时间、`chase` 边听边对 MV。`src/twin.tsx`、`desktop/twin.cjs`：替网页平台的歌找 MV（`pick` 由 `twin-test.cjs` 测）。
 - `src/dial.tsx`：环盘的操作：`Dial`（点按播放、滑动切歌）、`Track`（进度环的点与拖）、`useAim`。`src/words.ts`：`setLine` 把一行歌词排进要投影的贴图，`place` 给它找位置。
 - `src/arc.tsx`：沉浸模式（拱形墙渲染、HUD）。`src/Lyrics.tsx` 的 `useLyricLine` 给它提供当前歌词行。
-- `src/film.ts`：沉浸模式里的 MV（跟随歌曲、染紫、弯成拱形；拱形的尺寸 `ARCH` 与 `arc.tsx` 共用）。`src/align.ts`：对时，`match` 是纯计算，可以单独在 node 里测。`desktop/sound.cjs`：主进程读两边的声音。
+- `src/film.ts`：沉浸模式里的 MV（跟随歌曲、染紫、弯成拱形；拱形的尺寸 `arch()` 与 `arc.tsx` 共用）。`src/align.ts`：对时，`match` 是纯计算，可以单独在 node 里测。`desktop/sound.cjs`：主进程读两边的声音。
 - `src/load.tsx`：沉浸模式的进场（方格、底图 `sheet`、圆柱着色器、`Load`）。`src/gl.ts`：环盘和进场共用的全画布着色器底子 `surface`。
 - `src/desk.tsx`、`src/desk.css`：桌面歌词（`useDesk`/`useDeskFeed`/`DeskSwitch` 在主窗口，`DeskLyrics` 是歌词窗口的页面）。`desktop/lyrics.cjs` 建窗与 IPC，`desktop/lyrics-preload.cjs` 是歌词窗口的 preload。
 - `src/fonts/`：GRID / SIGNAL / Relay Tall 字体及来源说明。

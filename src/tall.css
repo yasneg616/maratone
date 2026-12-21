@@ -1,0 +1,329 @@
+/* ═══════════════════════════════════════════════════════════════════
+   RELAY on an upright screen: a turned monitor, a narrow window, a phone.
+   The same two halves, one over the other: the cover above, the acid console
+   under it, and the block on the seam between them. The query is TALL in
+   frame.tsx too; keep the two alike.
+   ═══════════════════════════════════════════════════════════════════ */
+@media (max-aspect-ratio: 1/1),
+  (max-width: 899px) and (min-height: 560px) {
+  :root {
+    --lw: 100vw;
+    --cover: min(100vw, 46vh);
+    --block: clamp(72px, 9vh, 132px);
+    --head: calc(var(--block) / 2 + 12px);
+  }
+  .topbar,
+  .rail,
+  .bay,
+  .cloud,
+  .waiting:not(.boot-wait),
+  .web-slot,
+  .deck {
+    --m: clamp(20px, 5vw, 72px);
+    --mr: var(--m);
+  }
+  #root,
+  #root:has(> .cloud) {
+    --lw: 100vw;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: var(--cover) var(--head) minmax(0, 1fr) auto auto;
+    grid-template-areas: "cover" "top" "body" "rail" "deck";
+    transition: grid-template-rows 240ms steps(6);
+  }
+  /* the library, and a platform's own page, need the height: of the cover only
+     its strip stays, to move the window by */
+  #root:has(> .cloud),
+  #root:has(> .web-slot):not(:has(> .web-slot > main)) {
+    --cover: var(--top);
+    --head: 56px;
+  }
+  #root:has(> .cloud) .seam,
+  #root:has(> .web-slot):not(:has(> .web-slot > main)) .seam {
+    visibility: hidden;
+  }
+  .topbar {
+    padding: 0 calc(var(--m) - 8px) 0 var(--m);
+  }
+  .global.open {
+    width: min(440px, 100% - 46px);
+  }
+  output {
+    bottom: calc(100% + 100px);
+    right: var(--m);
+  }
+
+  /* ───────── the block, and the ring behind it ───────── */
+  .seam {
+    top: var(--cover);
+    left: 50%;
+    cursor: pointer;
+  }
+  html:not(.ring-view) .plate-head .codes {
+    margin-left: 0;
+  }
+  [data-os="darwin"] .plate-head {
+    padding-left: 88px;
+  }
+  .ring-view #root:has(.plate) .seam {
+    top: calc(100% - var(--block) / 2 - 10px);
+    left: 50%;
+    translate: -50% -50%;
+  }
+  .ring-view:not(.ring-drag, .ring-snap, .ring-opening, .ring-closing)
+    .seam:not(:active) {
+    background-size: 100% 0%;
+  }
+  .ring-view.ring-closing #root:has(.plate) .seam {
+    top: var(--cover);
+    left: 50%;
+  }
+  .ring-view.ring-closing #root:has(.plate) .plate {
+    animation-name: ring-close-tall;
+  }
+  .ring-opening #root .plate {
+    animation-name: ring-open-tall;
+  }
+
+  /* ───────── library ───────── */
+  .cloud > article {
+    padding-right: var(--m);
+  }
+}
+@keyframes ring-open-tall {
+  from {
+    clip-path: inset(0 0 calc(100vh - var(--cover)) 0);
+  }
+}
+@keyframes ring-close-tall {
+  from {
+    clip-path: inset(0);
+  }
+  to {
+    clip-path: inset(0 0 calc(100vh - var(--cover)) 0);
+  }
+}
+
+/* a phone has no keys to press */
+[data-os="android"] :is(.key, .arc-keys, .arc-ghost) {
+  display: none;
+}
+
+/* a hand's width: everything in one column, and nothing smaller than a finger */
+@media (max-width: 699px) and (max-aspect-ratio: 1/1) {
+  /* the queue or the lyrics need the room more than the cover does */
+  #root:has(.bay.open) {
+    --cover: calc(var(--top) + 17vh);
+  }
+  :root {
+    --cover: min(100vw, 42vh);
+  }
+  /* what the artist and the count below it leave of the stage is the title's */
+  .bay:not(.open) .stage {
+    container-type: size;
+  }
+  .bay:not(.open) .title {
+    --size: min(
+      calc((100cqw - var(--tag, 0px)) / var(--em)),
+      calc((100cqh - 112px) / var(--rows, 1))
+    );
+  }
+  .item-no,
+  .item-tab {
+    display: none;
+  }
+  .rail > :is(button, span),
+  :is(:lang(ko), :lang(en), :lang(ja)) .rail > button {
+    justify-content: center;
+    height: 46px;
+    padding: 0 6px;
+  }
+  .rail {
+    padding: 0 calc(var(--m) - 8px);
+  }
+  .tally {
+    height: 30px;
+  }
+  .tally > .sprite,
+  .tally .status {
+    display: none;
+  }
+  .deck {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: var(--seek) 46px 62px auto;
+    grid-template-areas:
+      "seek seek"
+      "readout aux"
+      "controls controls"
+      "cmd cmd";
+  }
+  .seek input {
+    inset: -14px 0 -12px;
+  }
+  .controls {
+    justify-self: stretch;
+    gap: 6px;
+    padding: 0 var(--m);
+  }
+  .controls > button {
+    flex: 1;
+    width: auto;
+    height: 52px;
+  }
+  .controls > .play {
+    flex: 2.4;
+    display: flex;
+    justify-content: center;
+    width: auto;
+  }
+  .cmd {
+    height: 48px;
+    margin-top: 6px;
+  }
+  .cmd-keys {
+    display: none;
+  }
+  .cmd-end {
+    flex: 1;
+    justify-content: space-between;
+  }
+  .cmd-end .key {
+    display: none;
+  }
+  .cmd-end > * {
+    min-height: 44px;
+  }
+
+  .cloud {
+    display: block;
+    overflow: auto;
+  }
+  .cloud > nav {
+    padding: 0 0 6px var(--m);
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .railhead,
+  .cloud > nav > button {
+    margin-right: var(--m);
+  }
+  .cloud > nav > button {
+    height: 42px;
+  }
+  /* the playlists: a strip to push along */
+  .cloud > nav > div:not(.railhead) {
+    flex-direction: row;
+    gap: 6px;
+    padding-bottom: 8px;
+    overflow: auto hidden;
+    border-bottom: 0;
+    scrollbar-width: none;
+  }
+  .cloud > nav > div:not(.railhead) > button {
+    flex: none;
+    grid-template-columns: 36px auto;
+    max-width: 200px;
+    min-height: 46px;
+    padding: 4px 12px 4px 4px;
+    border: 0;
+    box-shadow: inset 0 0 0 1px var(--rule);
+  }
+  .cloud > nav > div:not(.railhead) > button img {
+    width: 38px;
+    height: 38px;
+  }
+  .cloud > nav > div:not(.railhead) > button small {
+    display: none;
+  }
+  .cloud > article {
+    min-height: 0;
+    padding: 14px var(--m) 28px;
+    overflow: visible;
+  }
+  .cloud .tools > :is(button, input) {
+    height: 42px;
+  }
+  .cloud .tools > button[aria-label] {
+    width: 42px;
+  }
+  .summary {
+    grid-template-columns: 112px minmax(0, 1fr);
+    gap: 14px;
+  }
+  .summary > img {
+    width: 112px;
+    height: 112px;
+  }
+  .summary h2 {
+    font-size: 32px;
+  }
+  .summary .tools {
+    grid-column: 1 / -1;
+  }
+  .library .songrow,
+  .library .songrow.with-queue {
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    grid-template-rows: auto auto;
+    gap: 0 4px;
+    min-height: 58px;
+    padding: 6px 0;
+  }
+  .library .songrow > button:first-child {
+    align-self: end;
+    grid-template-columns: 44px minmax(0, auto) auto;
+    grid-area: 1 / 1 / 3 / 2;
+    min-height: 46px;
+  }
+  .library:not(.hits) .songrow > button:first-child b {
+    padding-bottom: 18px;
+  }
+  .songrow > button:first-child img {
+    width: 44px;
+    height: 44px;
+  }
+  .songrow > button:first-child .mv {
+    bottom: calc(50% - 22px);
+  }
+  .library .songrow .credits {
+    grid-area: 2 / 1;
+    padding-left: 54px;
+    pointer-events: none;
+  }
+  .library .songrow .credits > button {
+    display: none;
+  }
+  .library:not(.hits) .songrow > small {
+    display: none;
+  }
+  .songrow > :is(.queue-actions, button:not(:first-child)) {
+    grid-row: 1 / 3;
+  }
+  .queue-actions {
+    display: flex;
+  }
+  .queue-actions button {
+    width: 38px;
+    height: 42px;
+  }
+  .songrow > button:not(:first-child) {
+    height: 42px;
+    min-width: 40px;
+  }
+
+  .arc-pads {
+    left: 14px;
+    right: 14px;
+    bottom: 56px;
+    transform: none;
+  }
+  .arc-pads button {
+    flex: 1;
+    width: auto;
+    height: 46px;
+    font-size: 12px;
+  }
+  .arc-top {
+    gap: 6px;
+    font-size: 8px;
+    letter-spacing: 0.06em;
+  }
+}

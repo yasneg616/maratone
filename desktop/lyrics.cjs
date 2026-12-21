@@ -63,6 +63,12 @@ module.exports = function lyrics(win) {
       y: area.y + area.height - H - 24,
     }
   }
+  // Clicks fall through to what is under the words. Linux cannot tell where the
+  // mouse is then, so the keys would never be reached: there the window takes them.
+  function through(on) {
+    if (process.platform !== 'linux')
+      pane.setIgnoreMouseEvents(on, { forward: true })
+  }
   function tell() {
     if (!win.isDestroyed()) win.webContents.send('lyrics:state', !!pane)
   }
@@ -94,7 +100,13 @@ module.exports = function lyrics(win) {
     })
     const own = pane
     own.setAlwaysOnTop(true, 'screen-saver')
-    own.setIgnoreMouseEvents(true, { forward: true })
+    // over full screen films too, without a second icon in the Dock
+    if (process.platform === 'darwin')
+      own.setVisibleOnAllWorkspaces(true, {
+        visibleOnFullScreen: true,
+        skipTransformProcessType: true,
+      })
+    through(true)
     own.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     own.webContents.on('will-navigate', (e) => e.preventDefault())
     own.once('ready-to-show', () => own.showInactive())
@@ -140,7 +152,7 @@ module.exports = function lyrics(win) {
       win.webContents.send('lyrics:command', command)
   })
   ipcMain.on('lyrics:hit', (e, on) => {
-    if (fromPane(e)) pane.setIgnoreMouseEvents(on !== true, { forward: true })
+    if (fromPane(e)) through(on !== true)
   })
   win.on('closed', () => {
     if (pane && !pane.isDestroyed()) pane.destroy()

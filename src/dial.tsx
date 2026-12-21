@@ -1,3 +1,4 @@
+import { tr } from './language'
 import {
   useEffect,
   useLayoutEffect,
@@ -196,9 +197,9 @@ export function Dial({
     <button
       ref={box}
       className="orbit-press"
-      aria-label={playing ? '暂停' : '播放'}
+      aria-label={playing ? tr('暂停') : tr('播放')}
       aria-disabled={!can.toggle}
-      title="点按播放 / 暂停，左右滑动切歌"
+      title={tr('点按播放 / 暂停，左右滑动切歌')}
       onPointerDown={grab}
       onPointerMove={wake}
       onPointerLeave={sleep}
@@ -257,7 +258,7 @@ export function Track({
         r="39.34"
         role="slider"
         tabIndex={seek ? 0 : -1}
-        aria-label="进度"
+        aria-label={tr('进度')}
         aria-disabled={!seek}
         aria-valuemin={0}
         aria-valuemax={Math.round(duration) || 0}

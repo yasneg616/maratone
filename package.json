@@ -4,31 +4,67 @@
   "private": true,
   "main": "desktop/main.cjs",
   "scripts": {
-    "build": "powershell.exe -NoProfile -File native/build.ps1 && tsc --noEmit && vite build --base=./",
+    "build": "node native/build.cjs && tsc --noEmit && vite build --base=./",
     "dist": "npm run build && electron-builder --win portable --x64 --publish never",
+    "dist:mac": "npm run build && electron-builder --mac --publish never",
+    "dist:linux": "npm run build && electron-builder --linux --x64 --publish never",
+    "build:android": "tsc --noEmit && vite build --config android/vite.config.mjs",
     "start": "npm run build && electron .",
     "test:players": "npm run build && node connections-test.cjs",
     "test:qq": "npm run build && node qq-test.cjs",
-    "test": "npm run build && node test.cjs && node cloud-test.cjs && node listening-test.cjs && node twin-test.cjs"
+    "test:android": "npm run build:android && node android/test.cjs",
+    "test": "npm run build && node test.cjs && node cloud-test.cjs && node listening-test.cjs && node twin-test.cjs",
+    "test:offline": "node test.cjs && node cloud-test.cjs && node listening-test.cjs"
   },
   "build": {
     "appId": "local.maratone.player",
     "productName": "MARATONE",
-    "directories": { "output": "release" },
+    "directories": {
+      "output": "release"
+    },
     "electronDist": "node_modules/electron/dist",
     "asar": false,
     "files": [
       "dist/**/*",
       "desktop/**/*",
-      "native/controls.js",
-      "native/panels.js",
-      "native/out/MusicView.exe",
-      "native/out/Microsoft.Web.WebView2.Core.dll",
-      "native/out/WebView2Loader.dll",
+      "!desktop/sign.cjs",
       "!node_modules/**/*"
     ],
-    "win": { "icon": "desktop/icon.ico" },
-    "portable": { "artifactName": "MARATONE.exe", "unpackDirName": true }
+    "win": {
+      "icon": "desktop/icon.ico",
+      "files": [
+        "native/controls.js",
+        "native/panels.js",
+        "native/out/MusicView.exe",
+        "native/out/Microsoft.Web.WebView2.Core.dll",
+        "native/out/WebView2Loader.dll"
+      ]
+    },
+    "portable": {
+      "artifactName": "MARATONE.exe",
+      "unpackDirName": true
+    },
+    "afterPack": "desktop/sign.cjs",
+    "mac": {
+      "icon": "desktop/icon.png",
+      "category": "public.app-category.music",
+      "target": [
+        "dmg"
+      ],
+      "identity": null,
+      "artifactName": "MARATONE-macos-${arch}.${ext}",
+      "darkModeSupport": true
+    },
+    "linux": {
+      "icon": "desktop/icon.png",
+      "category": "AudioVideo",
+      "target": [
+        "AppImage",
+        "tar.gz"
+      ],
+      "artifactName": "MARATONE-linux-${arch}.${ext}",
+      "executableName": "maratone"
+    }
   },
   "dependencies": {
     "lucide-react": "^0.577.0",

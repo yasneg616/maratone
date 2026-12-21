@@ -68,6 +68,19 @@ export function FindIcon() {
   )
 }
 
+/** Settings: two rails, each with a square run up to its place. */
+export function TuneIcon() {
+  return (
+    <svg className="tune-icon" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fillRule="evenodd"
+        d="M1 5.6H4V2H12.4V5.6H23V8.4H12.4V12H4V8.4H1ZM6.8 4.8V9.2H9.6V4.8Z"
+      />
+      <path d="M1 16.6H12.4V13H20.8V16.6H23V19.4H20.8V23H12.4V19.4H1Z" />
+    </svg>
+  )
+}
+
 /** Change platform: two half arrows passing each other. */
 export function SwapIcon() {
   return (

@@ -63,17 +63,21 @@ async function test() {
             code: 200,
             data: { dailySongs: [4, 5, 6].map(song) },
           })
-        if (url.endsWith('player/url/v1'))
+        if (url.endsWith('player/url/v1')) {
+          const [id] = JSON.parse(body.get('ids'))
+          if (id === store.refused)
+            return Response.json({ data: [{ code: 404, id, url: null }] })
           return Response.json({
             data: [
               {
                 code: 200,
-                id: JSON.parse(body.get('ids'))[0],
+                id,
                 url: 'https://m10.music.126.net/mock.wav',
                 level: 'standard',
               },
             ],
           })
+        }
         throw Error('Unexpected request')
       }
     })
@@ -202,8 +206,27 @@ async function test() {
     await click('网易云音乐')
     await p.locator('nav').getByText('本机喜欢').click()
     await p.locator('.songrow').getByText('曲目4').waitFor()
+
+    // the next song may not be played: it is passed over, but one that was
+    // clicked says why it stays silent
+    await click('关闭')
+    await click('推荐')
+    await p.locator('.list').getByText('曲目4').first().click()
+    await p.waitForFunction(() => !document.querySelector('audio').paused)
+    await app.evaluate(({ session }) => {
+      session.fromPartition('persist:netease-web').refused = 5
+    })
+    await click('下一首')
+    await p.waitForFunction(
+      () =>
+        document.querySelector('h1').textContent === '曲目6' &&
+        !document.querySelector('audio').paused,
+    )
+    await p.locator('.list').getByText('曲目5').first().click()
+    await p.getByText('暂无完整播放权限', { exact: false }).first().waitFor()
+    assert.equal(await p.locator('h1').textContent(), '曲目5')
     console.log(
-      'PASS: verified cloud likes, explicit local fallback, playlist persistence, queue, sleep',
+      'PASS: verified cloud likes, explicit local fallback, playlist persistence, queue, songs passed over, sleep',
     )
   } finally {
     await app.close()

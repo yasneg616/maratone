@@ -1,3 +1,4 @@
+import { tr } from './language'
 import {
   useEffect,
   useLayoutEffect,
@@ -126,6 +127,7 @@ export function fitTitle(title: string) {
     style: {
       '--em': Math.round(em * 100) / 100,
       '--cap': [24, 17.5, 13][lines - 1],
+      '--rows': lines,
       textWrap: lines > 1 ? 'balance' : undefined,
     } as CSSProperties,
     // small type: the real bitrate stands beside the quality, not over it
@@ -220,9 +222,9 @@ export function Tally({
       <Sprite name="dial" />
       <button
         className="tally-queue"
-        aria-label="播放队列"
+        aria-label={tr('播放队列')}
         aria-expanded={queue.open}
-        title={queue.open ? '收起播放队列' : '展开播放队列'}
+        title={queue.open ? tr('收起播放队列') : tr('展开播放队列')}
         onClick={queue.toggle}
       >
         <b aria-hidden="true">
@@ -235,10 +237,10 @@ export function Tally({
           className="tally-lyrics"
           aria-expanded={lyrics.open}
           disabled={lyrics.disabled}
-          title={lyrics.open ? '收起歌词' : '展开歌词'}
+          title={lyrics.open ? tr('收起歌词') : tr('展开歌词')}
           onClick={lyrics.toggle}
         >
-          歌词
+          {tr('歌词')}
         </button>
       )}
       <button
@@ -246,7 +248,7 @@ export function Tally({
         aria-expanded={recommend.open}
         onClick={recommend.toggle}
       >
-        推荐
+        {tr('推荐')}
       </button>
       {recent}
       <span className={'status' + (playing ? ' on' : '')} aria-hidden="true">
@@ -321,14 +323,14 @@ export function Finder({
         type="search"
         value={value}
         maxLength={100}
-        aria-label="全局搜索"
+        aria-label={tr('全局搜索')}
         placeholder={hint}
         onChange={(e) => change(e.target.value)}
       />
       <button
-        aria-label={open ? action : '打开搜索'}
+        aria-label={open ? action : tr('打开搜索')}
         aria-expanded={open}
-        title={open ? action : '搜索（/）'}
+        title={open ? action : tr('搜索（/）')}
         disabled={open && disabled}
       >
         <FindIcon />
@@ -515,6 +517,9 @@ export function Item({
  *   ring-opening / ring-closing   the slide, from --from px
  */
 const RING_KEY = 'ring-view'
+/** The halves lie one over the other (tall.css): the block is only pressed. */
+const TALL =
+  '(max-aspect-ratio: 1/1), (max-width: 899px) and (min-height: 560px)'
 let ringOpen = localStorage.getItem(RING_KEY) === '1'
 const ringSubs = new Set<() => void>()
 const html = () => document.documentElement
@@ -619,13 +624,14 @@ export function Seam({
   return (
     <button
       className="seam"
-      aria-label="环盘视图"
+      aria-label={tr('环盘视图')}
       aria-pressed={ring.open}
+      data-back={ring.open ? '' : undefined}
       disabled={disabled}
-      title={ring.open ? '向右拖动或按 O 收起环盘' : '向左拖动或按 O 打开环盘'}
+      title={ring.open ? tr('向右拖动或按 O 收起环盘') : tr('向左拖动或按 O 打开环盘')}
       onClick={ring.toggle}
       onPointerDown={(e) => {
-        if (e.button !== 0 || disabled) return
+        if (e.button !== 0 || disabled || matchMedia(TALL).matches) return
         // follow the pointer on the window: a quick flick leaves the block
         // before the first move arrives
         const p = { x: e.clientX, seam: seam(), d: 0, moved: false }
@@ -671,25 +677,6 @@ export function Seam({
       ) : (
         <Logo key={seed} />
       )}
-    </button>
-  )
-}
-
-export function FxSwitch() {
-  const [on, setOn] = useState(() => localStorage.getItem('fx') !== 'off')
-  useEffect(() => {
-    document.documentElement.dataset.fx = on ? 'on' : 'off'
-    localStorage.setItem('fx', on ? 'on' : 'off')
-  }, [on])
-  return (
-    <button
-      className="fx-switch"
-      aria-label="动效"
-      aria-pressed={on}
-      onClick={() => setOn(!on)}
-    >
-      <span aria-hidden="true">FX</span>
-      <i aria-hidden="true">{on ? 'ON' : 'OFF'}</i>
     </button>
   )
 }
@@ -892,7 +879,7 @@ export function Plate({
 /** Stands after the title of a song that has a music video. */
 export function MvMark() {
   return (
-    <span className="mv" title="有 MV">
+    <span className="mv" title={tr('有 MV')}>
       MV
     </span>
   )
@@ -1030,11 +1017,11 @@ export function Handshake({ source }: { source: Channel }) {
           <Crosshairs />
           <div className="hs-core">
             <Link lock={phase === 'lock'} />
-            <b>{phase === 'link' ? '正在建立中继…' : '节点锁定'}</b>
+            <b>{phase === 'link' ? tr('正在建立中继…') : tr('节点锁定')}</b>
             <span>
               {phase === 'link'
                 ? 'HANDSHAKE ' + n.node + ' · ' + n.mhz.toFixed(1)
-                : n.node + ' · ' + n.name}
+                : n.node + ' · ' + tr(n.name)}
             </span>
           </div>
         </>

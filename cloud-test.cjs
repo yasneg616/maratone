@@ -47,6 +47,9 @@ async function test() {
     const click = (name) => p.getByRole('button', { name, exact: true }).click()
     await p.waitForSelector('h1')
     await p.evaluate(() => localStorage.clear())
+    // or what a broken run left behind is still in the page
+    await p.reload()
+    await p.waitForSelector('h1')
     if (process.env.NETEASE_LIVE) {
       await click('网易云音乐')
       const waiting = app.waitForEvent('window')
@@ -411,6 +414,8 @@ async function test() {
     await p.waitForFunction(
       () => document.querySelector('audio').currentTime > 0.1,
     )
+    // the search has a song that is in the queue already: it plays there
+    assert.equal(await p.locator('.tally-queue b').textContent(), '02/02')
     await click('暂停')
     await click('网易云音乐')
     await p.locator('nav').getByText('测试本机').click()
@@ -432,6 +437,8 @@ async function test() {
     await p.waitForFunction(
       () => document.querySelector('audio').currentTime > 0.1,
     )
+    // a song picked in a list brings the whole list with it
+    assert.equal(await p.locator('.tally-queue b').textContent(), '02/02')
     await click('歌词')
     await click('第二行')
     await click('暂停')

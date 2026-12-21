@@ -1,9 +1,10 @@
+import { tr, watchLanguage } from './language'
+import { setting, Settings, useSetting, useTray } from './settings'
 import { useRef, useState, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   Decode,
   Finder,
-  FxSwitch,
   Handshake,
   Item,
   Key,
@@ -47,12 +48,14 @@ import {
   X,
 } from 'lucide-react'
 import './relay.css'
+import './tall.css'
 import { Like, SleepTimer, useStoredLists } from './Listening'
 import type { Video, Wanted } from './twin'
 import { Recent, useHistory, type RecentTrack } from './Recent'
 import {
   WebPlayer,
   PlatformSelect,
+  offered,
   platforms,
   type Connection,
   type WebEvent,
@@ -90,6 +93,8 @@ type Session = { source: string; title: string; artist: string }
 declare global {
   interface Window {
     media: {
+      /** 'win32', 'darwin', 'linux' or 'android' */
+      os?: string
       connection: (
         action: 'select' | 'status',
         next?: Platform,
@@ -115,6 +120,13 @@ declare global {
       qq: CloudApi
       cloud: CloudApi
       session: (action: string) => Promise<Session | null>
+      /** Android: what its notification shows */
+      now?: (song: {
+        title: string
+        artist: string
+        cover: string
+        playing: boolean
+      }) => void
     }
   }
 }
@@ -209,7 +221,7 @@ function LocalDesk({
 }
 
 function SystemPanel({ connect }: { connect: (next: Platform) => void }) {
-  const [info, setInfo] = useState('读取中…')
+  const [info, setInfo] = useState(tr('读取中…'))
   const [busy, setBusy] = useState(false)
   async function run(action: string) {
     setBusy(true)
@@ -218,39 +230,45 @@ function SystemPanel({ connect }: { connect: (next: Platform) => void }) {
       setInfo(
         data
           ? [data.source, data.title, data.artist].filter(Boolean).join(' · ')
-          : '未检测到媒体会话',
+          : tr('未检测到媒体会话'),
       )
     } catch {
-      setInfo('无法读取会话或播放器不支持此操作')
+      setInfo(tr('无法读取会话或播放器不支持此操作'))
     } finally {
       setBusy(false)
     }
   }
+  // only Windows lets another program ask
+  const known = (window.media.os ?? 'win32') === 'win32'
   useEffect(() => {
-    void run('read')
+    if (known) void run('read')
   }, [])
   return (
     <>
-      <h3>Windows 当前媒体会话</h3>
+      {known && (
+        <>
+      <h3>{tr('Windows 当前媒体会话')}</h3>
       <p>{info}</p>
       <div className="remote">
         {['previous', 'toggle', 'next', 'read'].map((action, i) => (
           <button key={action} disabled={busy} onClick={() => run(action)}>
             {[<SkipBack />, <Play />, <SkipForward />, <RefreshCw />][i]}
-            {['上一首', '播放 / 暂停', '下一首', '刷新'][i]}
+            {[tr('上一首'), tr('播放 / 暂停'), tr('下一首'), tr('刷新')][i]}
           </button>
         ))}
       </div>
-      <p>指令发送到 Windows 当前选中的播放器，切换应用后请先刷新。</p>
-      <h3>账号通道</h3>
-      <p>切换平台将停止当前播放并载入该平台的队列。</p>
-      {(Object.keys(platforms) as Platform[]).map((key) => (
+      <p>{tr('指令发送到 Windows 当前选中的播放器，切换应用后请先刷新。')}</p>
+        </>
+      )}
+      <h3>{tr('账号通道')}</h3>
+      <p>{tr('切换平台将停止当前播放并载入该平台的队列。')}</p>
+      {offered().map((key) => (
         <button key={key} className="platform" onClick={() => connect(key)}>
-          {platforms[key]}{' '}
+          {tr(platforms[key])}{' '}
           <span>
             {key === 'apple' || key === 'spotify'
-              ? '官方播放器'
-              : '登录 / 歌单'}{' '}
+              ? tr('官方播放器')
+              : tr('登录 / 歌单')}{' '}
             →
           </span>
         </button>
@@ -266,7 +284,7 @@ function App() {
   const pending = useRef(false)
   const [start] = useState<Platform>(() => {
     const saved = localStorage.getItem('source') || 'cloud'
-    return Object.hasOwn(platforms, saved) ? (saved as Platform) : 'cloud'
+    return offered().find((id) => id === saved) || 'cloud'
   })
   async function switchTo(key: Platform, library = false) {
     if (pending.current) return
@@ -278,12 +296,15 @@ function App() {
       setOpenLibrary(library)
       setConnection(state)
     } catch {
-      setProblem('切换未完成，请重试。')
+      setProblem(tr('切换未完成，请重试。'))
     } finally {
       pending.current = false
     }
   }
+  useTray()
   useEffect(() => {
+    document.documentElement.dataset.fx = setting('fx') ? 'on' : 'off'
+    document.documentElement.dataset.os = window.media.os
     paintChannel(start)
     void switchTo(start, false)
   }, [])
@@ -302,12 +323,12 @@ function App() {
         <div className="waiting boot-wait">
           {problem ? (
             <button onClick={() => switchTo('cloud')}>
-              {problem} 点击重试
+              {problem} {tr('点击重试')}
             </button>
           ) : (
             <span className="linking">
               <Link />
-              正在载入音乐平台…
+              {tr('正在载入音乐平台…')}
             </span>
           )}
         </div>
@@ -392,12 +413,12 @@ function Recommendations({
     <>
       <div className="caption">
         <span>
-          {channels[source].short} · {source === 'qq' ? '推荐歌单' : '每日推荐'}
-          {!linked && ' · 公开'}
+          {tr(channels[source].short)} · {source === 'qq' ? tr('推荐歌单') : tr('每日推荐')}
+          {!linked && ' ' + tr('· 公开')}
         </span>
         {lists.length > 0 && (
           <select
-            aria-label="推荐歌单"
+            aria-label={tr('推荐歌单')}
             value={selected ?? lists[0].id}
             onChange={(e) => choose(+e.target.value)}
           >
@@ -408,18 +429,18 @@ function Recommendations({
             ))}
           </select>
         )}
-        <small>{pad(songs.length)} 首</small>
+        <small>{pad(songs.length)} {tr('首')}</small>
         <button
           onClick={() => {
             choose(undefined)
             refresh((n) => n + 1)
           }}
         >
-          刷新
+          {tr('刷新')}
         </button>
       </div>
       <div className="list" key={selected ?? revision}>
-        {status && <p role="status">{status}</p>}
+        {status && <p role="status">{tr(status)}</p>}
         {songs.map((song, i) => (
           <button
             key={i}
@@ -440,6 +461,10 @@ function Recommendations({
   )
 }
 function fade(player: HTMLAudioElement, volume: number) {
+  if (!setting('fade')) {
+    player.volume = volume
+    return
+  }
   const length = player.duration || Infinity
   const edge = Math.min(player.currentTime, length - player.currentTime)
   const gain = Math.min(1, Math.max(0, edge) / Math.min(3, length / 2))
@@ -458,7 +483,7 @@ function Player({
   const api = window.media[source]
   const qq = source === 'qq'
   const qualityKey = qq ? 'qq-quality' : 'quality'
-  const label = names[source]
+  const label = tr(names[source])
   const audio = useRef<HTMLAudioElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const [panel, setPanel] = useState('添加音频')
@@ -488,6 +513,7 @@ function Player({
   const [position, setPosition] = useState(last?.position ?? 0)
   const previousVolume = useRef(0.65)
   const [volume, setVolume] = useState(0.65)
+  const fades = useSetting('fade')
   const [repeat, setRepeat] = useState(false)
   const [error, setError] = useState('')
   const [invalid, setInvalid] = useState(false)
@@ -557,10 +583,19 @@ function Player({
   const [loadingHome, setLoadingHome] = useState(!last)
   const [arc, setArc] = useState(false)
   const desk = useDesk({
-    prev: () => !loadingHome && select(index - 1),
+    prev: () => !loadingHome && step(-1),
     toggle: () => toggle(),
-    next: () => !loadingHome && select(index + 1),
+    next: () => !loadingHome && step(1),
   })
+  const now = track && {
+    title: track.title,
+    artist: track.artist,
+    cover: typeof track.cover === 'string' ? track.cover : '',
+    playing,
+  }
+  useEffect(() => {
+    if (now) window.media.now?.(now)
+  }, [now?.title, now?.artist, now?.cover, playing])
   function remember(player: HTMLAudioElement, force = false) {
     const item = active.current
     if (!item || !Number.isFinite(player.duration)) return
@@ -599,7 +634,7 @@ function Player({
       })
       .catch(() => {
         if (request.current === token)
-          setError('无法加载' + label + '首页，请检查网络或重新登录')
+          setError(tr('无法加载') + label + tr('首页，请检查网络或重新登录'))
       })
       .finally(() => setLoadingHome(false))
     return () => {
@@ -627,10 +662,10 @@ function Player({
     const player = audio.current!
     if (volume) previousVolume.current = volume
     fade(player, volume)
-    if (!playing) return
+    if (!playing || !fades) return
     const timer = setInterval(() => fade(player, volume), 40)
     return () => clearInterval(timer)
-  }, [volume, playing])
+  }, [volume, playing, fades])
   useEffect(() => {
     if (
       !track.song ||
@@ -653,7 +688,7 @@ function Player({
     setError('')
     fade(audio.current!, volume)
     audio.current!.play().catch((e) => {
-      if (e.name !== 'AbortError') setError('播放失败，请检查音频格式或链接')
+      if (e.name !== 'AbortError') setError(tr('播放失败，请检查音频格式或链接'))
     })
   }
   function toggle() {
@@ -665,12 +700,21 @@ function Player({
     if (audio.current!.paused) play()
     else audio.current!.pause()
   }
+  /** Next (1) or previous (−1). Songs that the platform does not let us play
+      are passed over, but not for ever: a guest may be refused every one. */
+  function step(way: 1 | -1) {
+    void select(index + way, tracks, quality, false, 0, {
+      way,
+      left: Math.min(12, tracks.length - 1),
+    })
+  }
   async function select(
     i: number,
     list = tracks,
     level = quality,
     changing = false,
     start = 0,
+    pass?: { way: 1 | -1; left: number },
   ) {
     setLoadingHome(false)
     const token = ++request.current
@@ -689,7 +733,7 @@ function Player({
         player.load()
         setPlaying(false)
       }
-      setError('正在获取' + label + '音源…')
+      setError(tr('正在获取') + label + tr('音源…'))
       try {
         const result = await api('stream', item.cloudId, level, {
           mid: item.song?.mid,
@@ -697,7 +741,12 @@ function Player({
         })
         if (token !== request.current) return
         if (!result.url) {
-          setError(result.error || '歌曲不可用')
+          if (pass?.left)
+            return select(next + pass.way, list, level, false, 0, {
+              ...pass,
+              left: pass.left - 1,
+            })
+          setError(tr(result.error || '歌曲不可用'))
           return
         }
         const resume = changing && player.hasAttribute('src')
@@ -717,7 +766,7 @@ function Player({
         if (paused) return
       } catch {
         if (token === request.current)
-          setError('获取' + label + '音源失败，请重试')
+          setError(tr('获取') + label + tr('音源失败，请重试'))
         return
       }
     } else {
@@ -759,7 +808,7 @@ function Player({
     } else setIndex(remaining.indexOf(track))
     if (qq)
       void loadHome([], false).catch(() =>
-        setError('暂时无法加载 QQ 音乐热歌榜'),
+        setError(tr('暂时无法加载 QQ 音乐热歌榜')),
       )
   }
   function cloudTracks(songs: Song[]): Track[] {
@@ -808,6 +857,18 @@ function Player({
     browse(undefined)
     setTracks(list)
     void select(start, list)
+  }
+  /** A single song out of the search: it plays now, and what was in the queue
+      goes on after it. */
+  function playOne(song: Song) {
+    if (!audio.current) return
+    const at = tracks.findIndex((t) => t.cloudId === song.id)
+    if (at < 0 && !tracks.some((t) => t.cloudId)) return playCloud([song])
+    const list = tracks.slice()
+    if (at < 0) list.splice(index + 1, 0, ...cloudTracks([song]))
+    browse(undefined)
+    setTracks(list)
+    void select(at < 0 ? index + 1 : at, list)
   }
   function enqueue(song: Song, next: boolean) {
     if (loadingHome) ++request.current
@@ -917,20 +978,20 @@ function Player({
   const loop = (
     <button className="mode" onClick={() => setRepeat(!repeat)}>
       {repeat ? <Repeat1 /> : <Repeat />}
-      {repeat ? '单曲循环' : '列表循环'}
+      {repeat ? tr('单曲循环') : tr('列表循环')}
     </button>
   )
   const loud = (
     <div className="volume">
       <button
-        aria-label="静音切换"
+        aria-label={tr('静音切换')}
         onClick={() => setVolume(volume ? 0 : previousVolume.current)}
       >
         {volume ? <Volume2 /> : <VolumeX />}
       </button>
       <Meter level={volume}>
         <input
-          aria-label="音量"
+          aria-label={tr('音量')}
           type="range"
           value={volume}
           max="1"
@@ -968,7 +1029,7 @@ function Player({
           fade(e.currentTarget, volume)
           remember(e.currentTarget, true)
         }}
-        onError={() => setError('无法加载音频，请检查格式或链接')}
+        onError={() => setError(tr('无法加载音频，请检查格式或链接'))}
         onTimeUpdate={(e) => {
           if (!e.currentTarget.readyState) return
           setPosition(e.currentTarget.currentTime)
@@ -981,14 +1042,15 @@ function Player({
               old.map((t, i) => (i === index ? { ...t, duration } : t)),
             )
         }}
-        onEnded={() => select(index + 1)}
+        onEnded={() => step(1)}
       />
       <header className={'topbar' + (playing ? ' live' : '')}>
+        <Settings />
         <Finder
           value={keyword}
           change={setKeyword}
-          hint="歌曲、歌手、专辑、歌单"
-          action={qq ? '搜索QQ音乐' : '搜索网易云'}
+          hint={tr('歌曲、歌手、专辑、歌单')}
+          action={qq ? tr('搜索QQ音乐') : tr('搜索网易云')}
           submit={() => {
             nextSearch((n) => n + 1)
             browse({
@@ -1004,14 +1066,15 @@ function Player({
       </header>
       <aside className="rail">
         <div className="rail-head" aria-hidden="true">
-          中继<small>RELAY</small>
+          {tr('中继')}<small>RELAY</small>
         </div>
         <button
           className={!library ? 'active' : ''}
+          data-back={library ? '' : undefined}
           onClick={() => (library ? browse(undefined) : setSheet(''))}
         >
           <Item n="01" icon={<Radio />}>
-            播放台
+            {tr('播放台')}
           </Item>
         </button>
         <button
@@ -1020,17 +1083,17 @@ function Player({
           onClick={() => browse({})}
         >
           <Item n="02" icon={<Library />}>
-            音乐库
+            {tr('音乐库')}
           </Item>
         </button>
         <button onClick={() => open('音源通道')}>
           <Item n="03" icon={<Waypoints />}>
-            音源通道
+            {tr('音源通道')}
           </Item>
         </button>
         <button className="add" onClick={() => open('添加音频')}>
           <Item n="04" icon={<FileAudio />} tab={<Plus />}>
-            添加音频
+            {tr('添加音频')}
           </Item>
         </button>
         <Swap>
@@ -1050,6 +1113,7 @@ function Player({
           initial={library.page}
           save={library.save}
           play={playCloud}
+          playOne={playOne}
           logout={logout}
           close={() => browse(undefined)}
         />
@@ -1057,7 +1121,7 @@ function Player({
         <div className="waiting">
           <span className="linking">
             <Link />
-            正在连接{label}…
+            {tr('正在连接')}{label}…
           </span>
         </div>
       ) : (
@@ -1067,7 +1131,7 @@ function Player({
               {track.song && (
                 <span className="quality">
                   <select
-                    aria-label="音质"
+                    aria-label={tr('音质')}
                     value={quality}
                     onChange={(e) => {
                       const value = e.target.value
@@ -1081,11 +1145,11 @@ function Player({
                       .filter(([v]) => !qq || !['hires', 'higher'].includes(v))
                       .map(([v, label]) => (
                         <option key={v} value={v}>
-                          {label}
+                          {tr(label)}
                         </option>
                       ))}
                   </select>
-                  <small>{actual && '实际 ' + actual}</small>
+                  <small>{actual && tr('实际') + ' ' + actual.split(' · ').map(tr).join(' · ')}</small>
                 </span>
               )}
             </Title>
@@ -1107,8 +1171,8 @@ function Player({
                   />
                   <button
                     className="keep"
-                    aria-label="加入歌单"
-                    title="加入歌单"
+                    aria-label={tr('加入歌单')}
+                    title={tr('加入歌单')}
                     onClick={() => browse({ save: track.song })}
                   >
                     <Plus />
@@ -1168,10 +1232,10 @@ function Player({
               ) : (
                 <>
                   <div className="caption">
-                    <span>播放队列</span>
-                    <small>{tracks.length} 首</small>
+                    <span>{tr('播放队列')}</span>
+                    <small>{tracks.length} {tr('首')}</small>
                     <button disabled={tracks.length < 3} onClick={shuffle}>
-                      <Shuffle size={13} /> 打乱队列
+                      <Shuffle size={13} /> {tr('打乱队列')}
                     </button>
                   </div>
                   <div className="list">
@@ -1226,17 +1290,17 @@ function Player({
         }
         dial={{
           can: { prev: ready, toggle: ready, next: ready },
-          prev: () => select(index - 1),
+          prev: () => step(-1),
           toggle,
-          next: () => select(index + 1),
+          next: () => step(1),
           seek: still ? undefined : jump,
         }}
         mark={
           video && (
             <button
               className="mv"
-              aria-label="看 MV"
-              title="这首歌有 MV，点开观看"
+              aria-label={tr('看 MV')}
+              title={tr('这首歌有 MV，点开观看')}
               disabled={loadingHome}
               onClick={() => {
                 localStorage.setItem('arc-mv', 'on')
@@ -1274,10 +1338,10 @@ function Player({
         </section>
       </Plate>
       <footer className={'deck' + (playing ? ' live' : '')}>
-        {error && <output>{error}</output>}
+        {error && <output>{tr(error)}</output>}
         <Seek ratio={position / track.duration}>
           <input
-            aria-label="进度"
+            aria-label={tr('进度')}
             type="range"
             min="0"
             step=".01"
@@ -1296,15 +1360,15 @@ function Player({
         <div className="controls">
           <button
             disabled={loadingHome}
-            aria-label="上一首"
-            onClick={() => select(index - 1)}
+            aria-label={tr('上一首')}
+            onClick={() => step(-1)}
           >
             <SkipBack />
           </button>
           <button
             disabled={loadingHome}
             className="acid play"
-            aria-label={playing ? '暂停' : '播放'}
+            aria-label={playing ? tr('暂停') : tr('播放')}
             onClick={toggle}
           >
             {playing ? <Pause /> : <Play />}
@@ -1315,8 +1379,8 @@ function Player({
           </button>
           <button
             disabled={loadingHome}
-            aria-label="下一首"
-            onClick={() => select(index + 1)}
+            aria-label={tr('下一首')}
+            onClick={() => step(1)}
           >
             <SkipForward />
           </button>
@@ -1328,31 +1392,30 @@ function Player({
         <div className="cmd">
           <span className="cmd-keys" aria-hidden="true">
             <Key>SPACE</Key>
-            播放 / 暂停
+            {tr('播放 / 暂停')}
             <Key>/</Key>
-            搜索
+            {tr('搜索')}
             <Key>O</Key>
-            环盘
+            {tr('环盘')}
           </span>
           <span className="cmd-end">
             <SleepTimer
               pause={() => {
                 ++request.current
                 audio.current?.pause()
-                setError('已定时暂停')
+                setError(tr('已定时暂停'))
               }}
             />
             <DeskSwitch desk={desk} />
             <button
               className="arc-switch"
-              aria-label="沉浸模式"
+              aria-label={tr('沉浸模式')}
               disabled={loadingHome}
               onClick={() => setArc(true)}
             >
               <Key>F</Key>
-              <span aria-hidden="true">沉浸</span>
+              <span aria-hidden="true">{tr('沉浸')}</span>
             </button>
-            <FxSwitch />
           </span>
         </div>
       </footer>
@@ -1405,9 +1468,9 @@ function Player({
               : position
           }
           seek={still ? undefined : jump}
-          prev={() => select(index - 1)}
+          prev={() => step(-1)}
           toggle={toggle}
-          next={() => select(index + 1)}
+          next={() => step(1)}
           exit={() => setArc(false)}
         />
       )}
@@ -1417,8 +1480,8 @@ function Player({
         onClose={() => setPanel('')}
       >
         <h2>
-          {panel}
-          <button aria-label="关闭" onClick={() => dialog.current!.close()}>
+          {tr(panel)}
+          <button aria-label={tr('关闭')} onClick={() => dialog.current!.close()}>
             <Key>ESC</Key>
             <X />
           </button>
@@ -1459,7 +1522,7 @@ function Player({
           >
             <label>
               <FileAudio />
-              选择本地音乐
+              {tr('选择本地音乐')}
               <input
                 type="file"
                 accept="audio/*"
@@ -1468,7 +1531,7 @@ function Player({
                   add(
                     Array.from(e.target.files || [], (f) => ({
                       title: f.name.replace(/\.[^.]+$/, ''),
-                      artist: '本地文件',
+                      artist: tr('本地文件'),
                       src: URL.createObjectURL(f),
                       cover: 1,
                       source: '本地音乐',
@@ -1481,15 +1544,15 @@ function Player({
             </label>
             <h3>
               <Link2 />
-              HTTPS 音频直链
+              {tr('HTTPS 音频直链')}
             </h3>
             <input name="url" required placeholder="https://…/audio.mp3" />
             <p>
               {invalid
-                ? '请输入不含账号密码的 HTTPS 地址'
-                : '支持浏览器可解码的音频直链，分享页或歌单链接无法直接播放。'}
+                ? tr('请输入不含账号密码的 HTTPS 地址')
+                : tr('支持浏览器可解码的音频直链，分享页或歌单链接无法直接播放。')}
             </p>
-            <button className="acid">加入并播放</button>
+            <button className="acid">{tr('加入并播放')}</button>
           </form>
         )}
       </dialog>
@@ -1498,10 +1561,11 @@ function Player({
 }
 const lyricsPage = location.hash === '#lyrics'
 if (lyricsPage) {
-  document.title = 'MARATONE · 桌面歌词'
   document.documentElement.classList.add('desk-page')
   document.body.style.background = 'transparent'
 }
-createRoot(document.getElementById('root')!).render(
-  lyricsPage ? <DeskLyrics /> : <App />,
-)
+const root = createRoot(document.getElementById('root')!)
+watchLanguage(() => {
+  if (lyricsPage) document.title = tr('MARATONE · 桌面歌词')
+  root.render(lyricsPage ? <DeskLyrics /> : <App />)
+})

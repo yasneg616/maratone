@@ -1,4 +1,12 @@
-function readPlayer(command, amount, muted, query, panels, armed = true) {
+function readPlayer(
+  command,
+  amount,
+  muted,
+  query,
+  panels,
+  armed = true,
+  fading = true,
+) {
   const spotify = location.origin === 'https://open.spotify.com'
   if (!spotify && location.origin !== 'https://music.apple.com') return null
   const find = (s) => document.querySelector(s)
@@ -92,6 +100,7 @@ function readPlayer(command, amount, muted, query, panels, armed = true) {
     state.fade.stop()
     state.fade = null
   }
+  state.fading = fading
   if (audio && !state.fade) {
     let applied = audio.volume
     const fade = { audio, base: applied }
@@ -99,9 +108,10 @@ function readPlayer(command, amount, muted, query, panels, armed = true) {
       if (audio.volume !== applied) fade.base = audio.volume
       const length = audio.duration || Infinity
       const edge = Math.min(audio.currentTime, length - audio.currentTime)
-      const gain = audio.paused
-        ? 1
-        : Math.min(1, Math.max(0, edge) / Math.min(3, length / 2))
+      const gain =
+        audio.paused || !state.fading
+          ? 1
+          : Math.min(1, Math.max(0, edge) / Math.min(3, length / 2))
       applied = fade.base * gain
       if (audio.volume !== applied) audio.volume = applied
     }

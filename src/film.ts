@@ -6,9 +6,24 @@ import type { Cut } from './align'
    them onto the wall (arc.tsx). As in the game only the colour changes: the
    picture keeps all of its detail, one screen pixel to one. */
 
-/** The arch: where it starts and ends in the middle, how much taller it gets
-    towards the sides, and the half angle it bends through. */
-export const ARCH = { top: 0.16, foot: 0.9, rise: 0.25, drop: 0.13, half: 1 }
+/** The half angle the arch bends through. */
+export const HALF = 1
+/** The arch on a screen of this shape, in parts of its height: where it starts
+    and ends in the middle, and how much taller it gets towards the sides. That
+    follows the width: an upright screen has the same curve as a wide one, only
+    less of it, and a wall that fills more of the height. */
+export function arch(width: number, height: number) {
+  const shape = width / height
+  const bend = Math.min(1, shape / 1.5)
+  const upright = Math.min(1, Math.max(0, (1.1 - shape) / 0.4))
+  return {
+    top: 0.16 - 0.06 * upright,
+    foot: 0.9 + 0.01 * upright,
+    rise: 0.25 * bend,
+    drop: 0.13 * bend,
+    bend,
+  }
+}
 
 /** The tint, from black to white: the violets of the ring's cover without its
     steps, and cyan in what is nearly white only. */
@@ -36,6 +51,7 @@ uniform vec2 fit;
 uniform vec3 tone;
 uniform vec2 texel;
 uniform float gap;
+uniform vec4 arch;
 float luma(vec2 p) { return dot(texture2D(film, p).rgb, vec3(.299, .587, .114)); }
 void main() {
   vec2 f = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y);
@@ -44,22 +60,25 @@ void main() {
   gl_FragColor = vec4(${vec(VOID)}, 1.);
   if (flat_ < .5) {
     float u = q.x * 2. - 1.;
-    float head = ${f1(ARCH.top)} - ${f1(ARCH.rise)} * u * u;
-    float foot = ${f1(ARCH.foot)} + ${f1(ARCH.drop)} * u * u;
+    float head = arch.x - arch.z * u * u;
+    float foot = arch.y + arch.w * u * u;
     // the rim runs smoothly from one pixel row to the next
     edge = clamp(min(q.y - head, foot - q.y) * size.y + .5, 0., 1.);
     if (edge <= 0.) return;
     q.y = clamp((q.y - head) / (foot - head), 0., 1.);
-    q.x = (asin(u * ${f1(Math.sin(ARCH.half))}) / ${f1(ARCH.half)} + 1.) * .5;
+    q.x = (asin(u * ${f1(Math.sin(HALF))}) / ${f1(HALF)} + 1.) * .5;
   }
-  // the whole picture in the middle of the wall; what is left at the sides
-  // carries it on, mirrored and darker, behind a thin gap
-  float x = (q.x - .5) / fit.x + .5;
-  float n = floor(x);
-  float side = x - n;
-  float odd = step(.5, mod(n, 2.));
-  if (n != 0. && min(side, 1. - side) * fit.x * size.x < gap) return;
-  vec2 uv = crop.xy + (crop.zw - crop.xy) * vec2(mix(side, 1. - side, odd), (q.y - .5) * fit.y + .5);
+  // the whole picture in the middle of the wall; what is left at the sides, or
+  // above and below on an upright screen, carries it on, mirrored and darker,
+  // behind a thin gap
+  vec2 p = vec2((q.x - .5) / fit.x + .5, (q.y - .5) * fit.y + .5);
+  // a picture that fills the height has no edge there to round over
+  if (fit.y <= 1.) p.y = clamp(p.y, 0., .99999);
+  vec2 n = floor(p);
+  vec2 side = p - n;
+  vec2 near = min(side, 1. - side) * vec2(fit.x * size.x, (arch.y - arch.x) * size.y / fit.y);
+  if ((n.x != 0. && near.x < gap) || (n.y != 0. && near.y < gap)) return;
+  vec2 uv = crop.xy + (crop.zw - crop.xy) * mix(side, 1. - side, step(.5, mod(n, 2.)));
   // in a small window a pixel covers several of the film
   float l = 0.;
   for (int i = 0; i < 4; i++) {
@@ -67,7 +86,7 @@ void main() {
     l += luma(uv + o * texel * .5) * .25;
   }
   float k = pow(clamp((l - tone.x) / tone.y, 0., 1.), tone.z);
-  if (n != 0.) k *= .5;
+  if (n.x != 0. || n.y != 0.) k *= .5;
   vec3 c = ${vec(rgb(TINT[0][1]))};
 ${TINT.slice(1)
   .map(
@@ -91,6 +110,7 @@ export function createFilm() {
     tone: sheet.at('tone'),
     texel: sheet.at('texel'),
     gap: sheet.at('gap'),
+    arch: sheet.at('arch'),
   }
   sheet?.texture(0, sheet.gl.LINEAR)
   const probe = document.createElement('canvas')
@@ -284,15 +304,18 @@ export function createFilm() {
       const h = video.videoHeight * (1 - 2 * by)
       // the middle of the arch is wider and lower than the flat wall; the
       // sides are narrower and taller, so the picture starts a little wide
-      const high = ARCH.foot - ARCH.top
-      const broad = ARCH.half / Math.sin(ARCH.half)
+      const wall = arch(canvas.width, canvas.height)
+      const high = wall.foot - wall.top
+      const broad = HALF / Math.sin(HALF)
       const full = (canvas.width * broad) / (canvas.height * high)
-      const ratio = (w / h) * 1.14
+      const ratio = (w / h) * (1 + 0.14 * wall.bend)
       let tall = 0.84
       let wide = ratio / (full * tall)
       // nearly all the way across: fill it
       if (wide > 0.9) {
-        tall = Math.min(1, ratio / full)
+        tall = ratio / full
+        // a sliver above and below is not worth it: it gives way at the sides
+        if (tall > 1 && tall < 1.12) tall = 1
         wide = ratio / (full * tall)
       }
       gl.uniform2f(u.size, canvas.width, canvas.height)
@@ -306,6 +329,7 @@ export function createFilm() {
         ((1 - 2 * by) * tall) / (high * canvas.height),
       )
       gl.uniform1f(u.gap, Math.max(2, canvas.width / 900))
+      gl.uniform4f(u.arch, wall.top, wall.foot, wall.rise, wall.drop)
       sheet.paint()
     },
     stop() {

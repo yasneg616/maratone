@@ -1,6 +1,8 @@
 """MARATONE icon files from the logo's outline (LOGO in src/marks.tsx).
 
-Writes public/logo.svg (page icon) and desktop/icon.ico (window, taskbar).
+Writes public/logo.svg (page icon), desktop/icon.ico (window, taskbar),
+desktop/icon.png (Linux, macOS), desktop/trayTemplate*.png (macOS menu bar) and
+mark.png, note.png in android/app/src/main/res/drawable-nodpi.
 Run from the project folder: python design/logo/icon.py  (needs Pillow)
 """
 import math
@@ -30,6 +32,33 @@ def tile(size):
 
 sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256]
 tile(256).save('desktop/icon.ico', sizes=[(s, s) for s in sizes], append_images=[tile(s) for s in sizes])
+tile(1024).save('desktop/icon.png', optimize=True)
+
+def outline(size, pad=1):
+    """The mark alone, black on nothing: macOS paints it to suit its menu bar."""
+    n = size * 8
+    img = Image.new('L', (n, n), 0)
+    u = n / (16 + 2 * pad)
+    for part in MARK:
+        ImageDraw.Draw(img).polygon([((x + pad) * u, (y + pad) * u) for x, y in part], fill=255)
+    alpha = img.resize((size, size), Image.LANCZOS)
+    black = Image.new('RGBA', (size, size), (0, 0, 0, 0))
+    black.putalpha(alpha)
+    return black
+outline(18).save('desktop/trayTemplate.png')
+outline(36).save('desktop/trayTemplate@2x.png')
+
+# Android: the launcher cuts its own shape out of a 108-unit square, of which the
+# middle 66 always stay; the notification's icon counts only by its alpha.
+res = 'android/app/src/main/res/drawable-nodpi/'
+def launcher(size=432, mark=0.46):
+    img = Image.new('RGBA', (size, size), (0, 0, 0, 0))
+    n = round(size * mark)
+    img.paste(outline(n, 0), ((size - n) // 2, (size - n) // 2))
+    return img
+launcher().save(res + 'mark.png', optimize=True)
+outline(96, 1.5).save(res + 'note.png', optimize=True)
+
 side = 16 + 2 * PAD
 d = LOGO
 with open('public/logo.svg', 'w', encoding='utf-8') as f:

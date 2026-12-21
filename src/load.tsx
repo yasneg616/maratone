@@ -1,3 +1,4 @@
+import { tr } from './language'
 import { useEffect, useRef } from 'react'
 import { channels, hex, rng, type Channel } from './frame'
 import { f1, surface } from './gl'
@@ -235,7 +236,7 @@ function sheet(
   face('--grid', 0.05)
   c.fillText('MARATONE', X(LX), Y(0.005))
   face('--ui', 0.018, 700)
-  c.fillText('中 继 终 端', X(LX), Y(0.045))
+  c.fillText(tr('中 继 终 端'), X(LX), Y(0.045))
   c.fillStyle = '#00f'
   face('--mono', 0.0145)
   const log = [
@@ -259,7 +260,7 @@ function sheet(
   c.fillText(`TX-${hex(seed)} · ${n.node} · ${n.mhz.toFixed(1)} MHZ`, 0, 0)
   c.restore()
   face('--ui', 0.062, 900)
-  ;[...'信号载入中'].forEach((ch, i) =>
+  ;[...tr('信号载入中')].forEach((ch, i) =>
     c.fillText(ch, X(0.625), Y(0.07 + i * 0.07)),
   )
   return { canvas, log: log.flat() }

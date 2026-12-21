@@ -3,6 +3,10 @@ dist/
 release/
 test-output/
 native/out/
+android/.gradle/
+android/build/
+android/app/build/
+android/app/src/main/assets/
 backup/
 .claude/
 .codex/

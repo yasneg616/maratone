@@ -1,3 +1,5 @@
+import { tr } from './language'
+import { Settings, useSetting } from './settings'
 import { useEffect, useMemo, useState, useRef } from 'react'
 import {
   Check,
@@ -27,7 +29,6 @@ import { DeskSwitch, useDesk, useDeskFeed } from './desk'
 import {
   Decode,
   Finder,
-  FxSwitch,
   Item,
   Key,
   Meter,
@@ -51,6 +52,13 @@ export type Platform = keyof typeof platforms
 export type Connection = { active: Platform; opened: boolean }
 type Switch = (key: Platform, library?: boolean) => void
 
+/** What can be played here: the official web players need Windows. */
+export const offered = () =>
+  (Object.keys(platforms) as Platform[]).filter(
+    (id) =>
+      id === 'cloud' || id === 'qq' || (window.media.os ?? 'win32') === 'win32',
+  )
+
 export function PlatformSelect({
   value,
   change,
@@ -60,14 +68,14 @@ export function PlatformSelect({
 }) {
   return (
     <select
-      aria-label="音乐平台"
-      title="切换前会停止当前平台播放"
+      aria-label={tr('音乐平台')}
+      title={tr('切换前会停止当前平台播放')}
       value={value}
       onChange={(e) => change(e.target.value as Platform)}
     >
-      {Object.entries(platforms).map(([id, name]) => (
+      {offered().map((id) => (
         <option key={id} value={id}>
-          {id === 'cloud' ? '网易云' : name}
+          {id === 'cloud' ? tr('网易云') : tr(platforms[id])}
         </option>
       ))}
     </select>
@@ -141,21 +149,21 @@ function WebLyrics({
   return (
     <>
       <div className="caption">
-        平台歌词
+        {tr('平台歌词')}
         {media?.translation ? (
           <button className="active" onClick={() => command('translate')}>
-            切换译文
+            {tr('切换译文')}
           </button>
         ) : (
-          <small>暂无平台译文</small>
+          <small>{tr('暂无平台译文')}</small>
         )}
       </div>
       <div className="lyrics web-lyrics" ref={box}>
         {!lines.length ? (
           <p>
             {media?.guest
-              ? '请登录后查看平台提供的歌词。'
-              : '平台暂未提供可读取的歌词。'}
+              ? tr('请登录后查看平台提供的歌词。')
+              : tr('平台暂未提供可读取的歌词。')}
           </p>
         ) : (
           lines.map((line, i) => (
@@ -198,18 +206,18 @@ function WebEditor({
   return (
     <>
       <div className="caption">
-        账号歌单 · {target}
-        {local && <button onClick={local}>另存到本机</button>}
-        <button onClick={close}>返回并同步</button>
+        {tr('账号歌单 ·')} {target}
+        {local && <button onClick={local}>{tr('另存到本机')}</button>}
+        <button onClick={close}>{tr('返回并同步')}</button>
       </div>
       <div className="web-options">
         {confirm ? (
           <>
             <p>
-              确认在当前账号执行「{confirm.text}」？
+              {tr('确认在当前账号执行「')}{confirm.text}」？
               {editor?.field && <strong>{editor.field}</strong>}
             </p>
-            <button onClick={() => setConfirm(undefined)}>取消</button>
+            <button onClick={() => setConfirm(undefined)}>{tr('取消')}</button>
             <button
               className="acid"
               onClick={() => {
@@ -224,7 +232,7 @@ function WebEditor({
                 setConfirm(undefined)
               }}
             >
-              确认执行
+              {tr('确认执行')}
             </button>
           </>
         ) : (
@@ -241,13 +249,13 @@ function WebEditor({
                 }}
               >
                 <input
-                  aria-label="歌单名称"
-                  placeholder={editor.field || '歌单名称'}
+                  aria-label={tr('歌单名称')}
+                  placeholder={editor.field || tr('歌单名称')}
                   value={name}
                   maxLength={100}
                   onChange={(e) => setName(e.target.value)}
                 />
-                <button disabled={!name.trim()}>填入名称</button>
+                <button disabled={!name.trim()}>{tr('填入名称')}</button>
               </form>
             )}
             {editor?.choices.map((c) => (
@@ -262,8 +270,8 @@ function WebEditor({
             {!editor?.choices.length && (
               <p>
                 {editor?.sent
-                  ? '已选择平台操作，请返回同步核对结果。'
-                  : '等待平台菜单。如果没有选项，请检查登录状态和歌单编辑权限。'}
+                  ? tr('已选择平台操作，请返回同步核对结果。')
+                  : tr('等待平台菜单。如果没有选项，请检查登录状态和歌单编辑权限。')}
               </p>
             )}
           </>
@@ -397,6 +405,7 @@ export function WebPlayer({
     toggle: () => media?.toggle && command('toggle'),
     next: () => media?.next && command('next'),
   })
+  const fades = useSetting('fade')
   function send(action: string, value: number | string = 0) {
     if (action === 'pick' || (action === 'toggle' && !live?.playing))
       history.started()
@@ -474,7 +483,7 @@ export function WebPlayer({
     if (!resume) return
     const timer = setTimeout(() => {
       setResume(undefined)
-      setMessage('未能恢复进度，请在平台结果中选择歌曲。')
+      setMessage(tr('未能恢复进度，请在平台结果中选择歌曲。'))
     }, 15000)
     return () => clearTimeout(timer)
   }, [resume])
@@ -498,7 +507,7 @@ export function WebPlayer({
           matches = matches.filter((e) => e.image?.startsWith(album))
         }
         if (matches.length !== 1) {
-          setMessage('无法唯一匹配，请手动选择歌曲。')
+          setMessage(tr('无法唯一匹配，请手动选择歌曲。'))
           setResume(undefined)
           return
         }
@@ -582,6 +591,11 @@ export function WebPlayer({
       }),
     [source],
   )
+  // a new page of the platform forgets it, so the native side keeps the switch
+  useEffect(() => {
+    if (status === 'ready' || status === 'loaded')
+      window.media.webControl(source, 'fade', fades ? 1 : 0)
+  }, [source, status, fades])
   // the ring moves to what is playing, and the music video stays with it
   const hearing = useMemo(
     () => ears((on) => window.media.webControl(source, 'listen', on ? 1 : 0)),
@@ -646,7 +660,7 @@ export function WebPlayer({
     if (!recommending || media?.home) return
     const timer = setTimeout(() => {
       setRecommending(false)
-      setMessage('未能返回平台首页，请重试。')
+      setMessage(tr('未能返回平台首页，请重试。'))
     }, 15000)
     return () => clearTimeout(timer)
   }, [recommending, media?.home])
@@ -661,7 +675,7 @@ export function WebPlayer({
         : undefined
     const id = setTimeout(() => {
       setRequested('')
-      setMessage('没有加载到搜索结果，请重试。')
+      setMessage(tr('没有加载到搜索结果，请重试。'))
     }, 15000)
     return () => {
       clearTimeout(id)
@@ -686,14 +700,14 @@ export function WebPlayer({
   const queueOpen = !recommending && !lyrics && !editing && (panel || queue)
   const heading = recommending
     ? platforms[source] +
-      (media?.editorial || media?.guest ? ' · 公开推荐' : ' · 首页推荐')
+      (media?.editorial || media?.guest ? ' ' + tr('· 公开推荐') : ' ' + tr('· 首页推荐'))
     : library
-      ? '我的歌单'
+      ? tr('我的歌单')
       : media?.playlist
-        ? media.playlistName || '歌单曲目'
+        ? media.playlistName || tr('歌单曲目')
         : media?.result
-          ? '搜索结果 · ' + media.result
-          : '歌曲与推荐'
+          ? tr('搜索结果 ·') + ' ' + media.result
+          : tr('歌曲与推荐')
   function showQueue(open: boolean) {
     setWanted(open)
     setSheet(open ? 'queue' : '')
@@ -704,13 +718,13 @@ export function WebPlayer({
   const station = channels[source]
   const immersive = !login && !failed && ready
   // these stand in the deck, and in the ring's strip while that is open
-  const turns = { off: '不循环', all: '列表循环', one: '单曲循环' }
+  const turns = { off: tr('不循环'), all: tr('列表循环'), one: tr('单曲循环') }
   const loop = media?.repeat && (
     <button
       className="mode"
       disabled={!media.canRepeat || !!standby}
       title={
-        media.canRepeat ? '切换循环方式' : '平台现在不允许切换，登录后再试'
+        media.canRepeat ? tr('切换循环方式') : tr('平台现在不允许切换，登录后再试')
       }
       onClick={() => command('repeat')}
     >
@@ -721,7 +735,7 @@ export function WebPlayer({
   const loud = (
     <div className="volume">
       <button
-        aria-label="静音切换"
+        aria-label={tr('静音切换')}
         disabled={!media}
         onClick={() => command('mute')}
       >
@@ -729,7 +743,7 @@ export function WebPlayer({
       </button>
       <Meter level={volume}>
         <input
-          aria-label="音量"
+          aria-label={tr('音量')}
           type="range"
           disabled={media?.volume == null}
           max={1}
@@ -815,6 +829,7 @@ export function WebPlayer({
   return (
     <>
       <header className={'topbar web-header' + (media?.playing ? ' live' : '')}>
+        <Settings />
         {login ? (
           <small className="host">{auth || host}</small>
         ) : (
@@ -822,7 +837,7 @@ export function WebPlayer({
             value={keyword}
             change={setKeyword}
             hint={platforms[source]}
-            action={'搜索' + platforms[source]}
+            action={tr('搜索') + platforms[source]}
             disabled={!ready}
             submit={() => {
               const term = keyword.trim()
@@ -834,7 +849,7 @@ export function WebPlayer({
       </header>
       <aside className="rail">
         <div className="rail-head" aria-hidden="true">
-          中继<small>RELAY</small>
+          {tr('中继')}<small>RELAY</small>
         </div>
         {login ? (
           <button
@@ -846,14 +861,14 @@ export function WebPlayer({
             }}
           >
             <Item n="00" icon={<Radio />} tab={<ChevronLeft />}>
-              返回播放台
+              {tr('返回播放台')}
             </Item>
           </button>
         ) : (
           <>
             <button
               className="back"
-              aria-label="返回"
+              aria-label={tr('返回')}
               disabled={!ready}
               onClick={() => {
                 leavePanel()
@@ -864,7 +879,7 @@ export function WebPlayer({
               }}
             >
               <Item n="‹‹" icon={<ChevronLeft />}>
-                上一页
+                {tr('上一页')}
               </Item>
             </button>
             <button
@@ -877,7 +892,7 @@ export function WebPlayer({
               }}
             >
               <Item n="01" icon={<Radio />}>
-                播放台
+                {tr('播放台')}
               </Item>
             </button>
             <button
@@ -889,19 +904,19 @@ export function WebPlayer({
               }}
             >
               <Item n="02" icon={<Library />}>
-                音乐库
+                {tr('音乐库')}
               </Item>
             </button>
             {media?.signedIn ? (
               <span className="linked">
                 <Item n="03" icon={<Check />}>
-                  已连接
+                  {tr('已连接')}
                 </Item>
               </span>
             ) : (
               <button className="add" disabled={!ready} onClick={authorize}>
                 <Item n="03" icon={<LogIn />} tab={<ChevronRight />}>
-                  登录
+                  {tr('登录')}
                 </Item>
               </button>
             )}
@@ -921,8 +936,8 @@ export function WebPlayer({
           <div className="waiting">
             <p>
               {status === 'failed'
-                ? '连接失败，请检查网络。'
-                : '播放器未启动，请检查 WebView2 运行时。'}
+                ? tr('连接失败，请检查网络。')
+                : tr('播放器未启动，请检查 WebView2 运行时。')}
             </p>
             <button
               className="acid"
@@ -931,11 +946,11 @@ export function WebPlayer({
                 status === 'failed' ? command('home') : retry()
               }}
             >
-              重新连接
+              {tr('重新连接')}
             </button>
           </div>
         ) : login ? (
-          <p className="waiting">正在打开登录页…</p>
+          <p className="waiting">{tr('正在打开登录页…')}</p>
         ) : (
           <main className={'bay' + (panel || queue ? ' open' : '')}>
             <section className="stage">
@@ -945,9 +960,9 @@ export function WebPlayer({
                   {media?.artist ||
                     (media?.guest
                       ? source === 'spotify'
-                        ? '登录后播放完整歌曲'
-                        : '未登录 · 可试听部分歌曲'
-                      : '选择歌曲开始播放')}
+                        ? tr('登录后播放完整歌曲')
+                        : tr('未登录 · 可试听部分歌曲')
+                      : tr('选择歌曲开始播放'))}
                 </div>
                 {!standby && media?.title && (
                   <>
@@ -963,9 +978,9 @@ export function WebPlayer({
                     />
                     <button
                       className="keep"
-                      aria-label="加入歌单"
+                      aria-label={tr('加入歌单')}
                       title={
-                        media.canAddCurrent ? '加入账号歌单' : '加入本机歌单'
+                        media.canAddCurrent ? tr('加入账号歌单') : tr('加入本机歌单')
                       }
                       onClick={() => {
                         if (!media.canAddCurrent) return openSave(current)
@@ -1048,8 +1063,8 @@ export function WebPlayer({
                       <small>
                         {list.length + (library ? local.length : 0)} /{' '}
                         {recommending || library || media?.playlist
-                          ? '已读取'
-                          : '结果'}
+                          ? tr('已读取')
+                          : tr('结果')}
                       </small>
                       {!recommending && (library || media?.playlist) && (
                         <button
@@ -1058,7 +1073,7 @@ export function WebPlayer({
                           }
                           onClick={() => sync(library)}
                         >
-                          {media?.scanning ? '同步中…' : '重新同步'}
+                          {media?.scanning ? tr('同步中…') : tr('重新同步')}
                         </button>
                       )}
                       {!library && <TwinSwitch />}
@@ -1066,12 +1081,12 @@ export function WebPlayer({
                         <button
                           onClick={() => {
                             if (
-                              window.confirm('确认在当前平台账号中新建歌单？')
+                              window.confirm(tr('确认在当前平台账号中新建歌单？'))
                             )
-                              edit('create', '新建歌单')
+                              edit('create', tr('新建歌单'))
                           }}
                         >
-                          新建歌单
+                          {tr('新建歌单')}
                         </button>
                       )}
                       {!recommending &&
@@ -1080,10 +1095,10 @@ export function WebPlayer({
                         !media.guest && (
                           <button
                             onClick={() =>
-                              edit('manage', media.playlistName || '当前歌单')
+                              edit('manage', media.playlistName || tr('当前歌单'))
                             }
                           >
-                            管理歌单
+                            {tr('管理歌单')}
                           </button>
                         )}
                     </div>
@@ -1092,7 +1107,7 @@ export function WebPlayer({
                         local.map((list) => (
                           <details className="saved-list" key={list.name}>
                             <summary>
-                              本机 · {list.name}　/　{list.songs.length} 首
+                              {tr('本机 ·')} {list.name === favorites ? tr(favorites) : list.name}　/　{list.songs.length} {tr('首')}
                             </summary>
                             {list.songs.map((s, i) => (
                               <div className="web-row" key={i}>
@@ -1110,11 +1125,11 @@ export function WebPlayer({
                                     <b>{s.title}</b>
                                     <small>{s.artist}</small>
                                   </span>
-                                  <small>搜索播放</small>
+                                  <small>{tr('搜索播放')}</small>
                                 </button>
                                 <button
                                   className="web-more"
-                                  aria-label={'从本机移除 ' + s.title}
+                                  aria-label={tr('从本机移除') + ' ' + s.title}
                                   onClick={() => storeSong(list.name, s, true)}
                                 >
                                   −
@@ -1123,20 +1138,20 @@ export function WebPlayer({
                             ))}
                           </details>
                         ))}
-                      {message && <p role="status">{message}</p>}
+                      {message && <p role="status">{tr(message)}</p>}
                       {!message && (!ready || waiting) ? (
-                        <p>正在加载…</p>
+                        <p>{tr('正在加载…')}</p>
                       ) : !list.length &&
                         !message &&
                         !(library && local.length) ? (
                         <p>
                           {recommending
-                            ? '暂未读取到首页推荐，请稍后重试。'
+                            ? tr('暂未读取到首页推荐，请稍后重试。')
                             : library
                               ? media?.guest
-                                ? '登录后查看个人歌单'
-                                : '未读取到歌单，当前只显示平台已加载的歌单。'
-                              : '暂无可用结果，请换个关键词。'}
+                                ? tr('登录后查看个人歌单')
+                                : tr('未读取到歌单，当前只显示平台已加载的歌单。')
+                              : tr('暂无可用结果，请换个关键词。')}
                         </p>
                       ) : null}
                       {list.map((row, i) => (
@@ -1207,13 +1222,13 @@ export function WebPlayer({
                               <small>{row.artist}</small>
                             </span>
                             <small>
-                              {row.disabled ? '暂不可播' : kinds[row.kind]}
+                              {row.disabled ? tr('暂不可播') : tr(kinds[row.kind])}
                             </small>
                           </button>
                           {row.canEdit && !media?.guest && (
                             <button
                               className="web-more"
-                              aria-label={'管理 ' + row.title}
+                              aria-label={tr('管理') + ' ' + row.title}
                               onClick={() => {
                                 if (row.kind === 'song')
                                   setMenuTrack({
@@ -1266,8 +1281,8 @@ export function WebPlayer({
               twin && (
                 <button
                   className="mv"
-                  aria-label="看 MV"
-                  title="这首歌有 MV，点开观看"
+                  aria-label={tr('看 MV')}
+                  title={tr('这首歌有 MV，点开观看')}
                   onClick={() => {
                     localStorage.setItem('arc-mv', 'on')
                     setArc(true)
@@ -1308,7 +1323,7 @@ export function WebPlayer({
       <footer className={'deck' + (media?.playing ? ' live' : '')}>
         <Seek ratio={duration ? at / duration : 0}>
           <input
-            aria-label="进度"
+            aria-label={tr('进度')}
             type="range"
             min={0}
             step={0.001}
@@ -1324,7 +1339,7 @@ export function WebPlayer({
         </div>
         <div className="controls">
           <button
-            aria-label="上一首"
+            aria-label={tr('上一首')}
             disabled={!media?.previous}
             onClick={() => command('previous')}
           >
@@ -1333,7 +1348,7 @@ export function WebPlayer({
           <button
             className="acid play"
             disabled={!media?.toggle}
-            aria-label={media?.playing ? '暂停' : '播放'}
+            aria-label={media?.playing ? tr('暂停') : tr('播放')}
             onClick={() => command('toggle')}
           >
             {media?.playing ? <Pause /> : <Play />}
@@ -1343,7 +1358,7 @@ export function WebPlayer({
             <Key>SPACE</Key>
           </button>
           <button
-            aria-label="下一首"
+            aria-label={tr('下一首')}
             disabled={!media?.next}
             onClick={() => command('next')}
           >
@@ -1360,7 +1375,7 @@ export function WebPlayer({
             }}
           >
             <b>{title}</b>
-            <small>{media?.artist || '选择歌曲开始播放'}</small>
+            <small>{media?.artist || tr('选择歌曲开始播放')}</small>
           </button>
           {loop}
           {loud}
@@ -1368,25 +1383,24 @@ export function WebPlayer({
         <div className="cmd">
           <span className="cmd-keys" aria-hidden="true">
             <Key>SPACE</Key>
-            播放 / 暂停
+            {tr('播放 / 暂停')}
             <Key>/</Key>
-            搜索
+            {tr('搜索')}
             <Key>O</Key>
-            环盘
+            {tr('环盘')}
           </span>
           <span className="cmd-end">
             <SleepTimer pause={() => send('pause')} />
             <DeskSwitch desk={desk} opening={showLyrics} />
             <button
               className="arc-switch"
-              aria-label="沉浸模式"
+              aria-label={tr('沉浸模式')}
               disabled={!immersive}
               onClick={() => setArc(true)}
             >
               <Key>F</Key>
-              <span aria-hidden="true">沉浸</span>
+              <span aria-hidden="true">{tr('沉浸')}</span>
             </button>
-            <FxSwitch />
           </span>
         </div>
       </footer>
@@ -1406,32 +1420,32 @@ export function WebPlayer({
                 setSaveTrack(undefined)
                 leavePanel()
                 setLibrary(true)
-                setMessage('已加入本机歌单「' + name + '」')
+                setMessage(tr('已加入本机歌单「') + name + '」')
               }
             }}
           >
-            <h2>加入本机歌单</h2>
-            <p>{saveTrack.title} · 仅保存在此设备，可从音乐库搜索播放。</p>
+            <h2>{tr('加入本机歌单')}</h2>
+            <p>{saveTrack.title} {tr('· 仅保存在此设备，可从音乐库搜索播放。')}</p>
             <select
               name="target"
-              aria-label="目标歌单"
+              aria-label={tr('目标歌单')}
               onChange={(e) => setNewList(!e.target.value)}
             >
               {local.map((l) => (
                 <option key={l.name} value={l.name}>
-                  {l.name}
+                  {l.name === favorites ? tr(favorites) : l.name}
                 </option>
               ))}
-              <option value="">＋ 新建本机歌单并加入</option>
+              <option value="">{tr('＋ 新建本机歌单并加入')}</option>
             </select>
             {newList && (
-              <input name="name" required placeholder="歌单名" maxLength={40} />
+              <input name="name" required placeholder={tr('歌单名')} maxLength={40} />
             )}
             <div className="tools">
               <button type="button" onClick={() => setSaveTrack(undefined)}>
-                取消
+                {tr('取消')}
               </button>
-              <button className="acid">确认加入歌单</button>
+              <button className="acid">{tr('确认加入歌单')}</button>
             </div>
           </form>
         </dialog>

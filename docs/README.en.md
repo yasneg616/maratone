@@ -26,7 +26,7 @@ Double-click `MARATONE.exe`. The unsigned portable app unpacks to a temporary fo
 
 Version **v0.2.0** adds beat-responsive rings, `MV` badges and music videos at their original resolution. Spotify and Apple Music now support videos, beat visualization and repeat. See [how these features work and their limits](#how-spotify-and-apple-music-integration-works).
 
-The player interface is in Simplified Chinese. This guide includes the labels for key controls. MARATONE is independent of all four services. Account permissions, region and website changes can affect playback and sync. The heart and playlist controls can modify your signed-in account. Check the service and look for the local label (本机) before confirming.
+The interface starts in Simplified Chinese and can be switched to English under [Settings](#settings). This guide gives the Chinese labels of key controls. MARATONE is independent of all four services. Account permissions, region and website changes can affect playback and sync. The heart and playlist controls can modify your signed-in account. Check the service and look for the local label (本机) before confirming.
 
 To run from source, install Node.js and npm. We tested with Node 24. Double-click `MARATONE.cmd` to open the last frontend build. After editing the source, run `npm start` to rebuild and launch. Close the unpacked player before running `npm run dist`. It produces a portable `release\MARATONE.exe` and an unpacked `release\win-unpacked\MARATONE.exe` that needs the rest of its folder.
 
@@ -44,7 +44,7 @@ To run from source, install Node.js and npm. We tested with Node 24. Double-clic
 - Open Recently played (最近播放) next to Recommendations (推荐) to pick up where you left off. Each service keeps its last 50 tracks locally. Switching accounts on the same service leaves that history visible. 清空此平台记录 clears only the current service’s history and resume data.
 - When you reopen the app or return to a service, it restores the track and position. Press Play or Space to start listening. NetEase and QQ Music request a fresh stream and retain up to 100 tracks around the current one. Built-in tracks also support resume.
 - Spotify and Apple Music find the track again in the official web player. Choose a result if several versions match. Sign-in status, preview limits and available controls determine whether you can play and seek.
-- Tracks fade in and out for three seconds each. For tracks shorter than six seconds, each fade takes half the duration. On the web players, fades affect only controllable local audio. Other devices keep their volume.
+- Tracks start at full volume. Turn on Fade in and out in Settings for a three-second fade at each end. For tracks shorter than six seconds, each fade takes half the duration. On the web players, fades affect only controllable local audio. Other devices keep their volume.
 
 ## Likes, playlists and the queue
 
@@ -52,6 +52,29 @@ To run from source, install Node.js and npm. We tested with Node 24. Double-clic
 - Click **＋** to see editable account playlists first, choose a local playlist or create one (新建本机歌单并加入). Spotify and Apple Music use their website menus for confirmation. If unavailable, you can save locally. Local playlists stay in the library by service after sign-out. For web players they store only title and artist. Click an entry to search and choose a version.
 - NetEase and QQ Music offer Play next (下一首播放) and Add to end (加入队尾) in library and search rows. Play next turns off single-track repeat. Shuffle queue (打乱队列) keeps the current track and position, shuffles the rest and leaves the original playlist intact.
 - The clock in the bottom bar pauses playback after 15, 30, 45, 60 or 90 minutes. Switching services or quitting cancels it. The web player must have a working pause control.
+- Clicking a song in a playlist, album or artist page queues the whole list and plays on from there. A song picked from search results goes in after the current one and plays at once, and the rest of your queue stays. When moving on by itself, the player skips songs without a source, up to 12 in a row. A song you click yourself tells you why it cannot play.
+
+## Settings
+
+Click the slider icon in the top bar or press `,`.
+
+- **Language**: 简体中文, 繁體中文, English, 日本語, 한국어. Playback continues while you switch.
+- **Fade in and out**: off by default.
+- **Music videos in immersive mode** and **Interface effects**: on by default.
+- **Close to tray**: off by default. When on, the close button only hides the window and the music goes on. Use the tray icon to change tracks, pause, reopen or quit.
+
+The window can be as narrow as 420 pixels. On upright monitors and in narrow windows the cover sits above the controls. The curved screen in immersive mode follows the width, with the whole video in the middle.
+
+## Linux, macOS and Android (in testing, not stable)
+
+**The versions for these three platforms are still being tested and are not stable.** They may fail to start, crash or lack features. Use the Windows version for everyday listening. GitHub Actions builds them from the same source, and they have not been released.
+
+- NetEase Cloud Music and QQ Music only. Spotify and Apple Music need WebView2, and Audio source needs the Windows media session.
+- The macOS app has no developer signature. Allow it under System Settings › Privacy & Security the first time you open it.
+- Ubuntu 24.04 and later restrict the Chromium sandbox by default, so the AppImage may not start as it is.
+- The Android app (8.0 or later) shows the same interface in the system WebView. While it plays in the background, the track controls are in the notifications and on the lock screen. It has no desktop lyrics or tray. Packages carry a debug signature that differs with every build, so uninstall the old one before updating.
+
+Build with `npm run dist:linux` or `npm run dist:mac` on the system in question. For Android, run `npm run build:android`, then `gradle -p android :app:assembleDebug` with JDK 17 and the Android SDK.
 
 ## Recommendations
 

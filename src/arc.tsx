@@ -1,3 +1,4 @@
+import { tr } from './language'
 import {
   useEffect,
   useRef,
@@ -24,7 +25,7 @@ import {
 } from './frame'
 import { align, type Cut } from './align'
 import { useAim } from './dial'
-import { ARCH, createFilm } from './film'
+import { arch, createFilm, HALF } from './film'
 import { Load } from './load'
 import { Logo } from './marks'
 
@@ -189,6 +190,8 @@ function createWall(
   const tiny = document.createElement('canvas')
   let W = 0
   let H = 0
+  /** how wide one cover is on the flat wall */
+  let span = 0
   let img: HTMLImageElement | undefined
   let seed = ''
   let cover = ''
@@ -255,25 +258,29 @@ function createWall(
     ids.forEach((id, rank) => (order[id] = rank))
   }
   function layers() {
-    big.width = 2 * W
+    const scale =
+      img && img.naturalWidth
+        ? Math.max(W / img.naturalWidth, H / img.naturalHeight)
+        : 0
+    span = Math.max(W, Math.floor((img?.naturalWidth || 0) * scale))
+    big.width = 2 * span
     big.height = H
     block.width = W
     block.height = H
     const b = big.getContext('2d')!
     const k = block.getContext('2d')!
     b.fillStyle = k.fillStyle = PAL[1]
-    b.fillRect(0, 0, 2 * W, H)
+    b.fillRect(0, 0, 2 * span, H)
     k.fillRect(0, 0, W, H)
     if (!img || !img.naturalWidth) return
-    const scale = Math.max(W / img.naturalWidth, H / img.naturalHeight)
     const dw = img.naturalWidth * scale
     const dh = img.naturalHeight * scale
     b.filter = 'url(#arc-duo)'
-    b.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh)
+    b.drawImage(img, (span - dw) / 2, (H - dh) / 2, dw, dh)
     b.save()
-    b.translate(2 * W, 0)
+    b.translate(2 * span, 0)
     b.scale(-1, 1)
-    b.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh)
+    b.drawImage(img, (span - dw) / 2, (H - dh) / 2, dw, dh)
     b.restore()
     tiny.width = Math.ceil(W / 8)
     tiny.height = Math.ceil(H / 8)
@@ -315,9 +322,10 @@ function createWall(
 
   /* ── scenes: flat, W×H, palette colours only ── */
   function sky() {
-    const o = Math.floor(t * 9) % (2 * W)
+    // from the middle of the cover on
+    const o = (Math.floor(t * 9) + ((span - W) >> 1)) % (2 * span)
     s.drawImage(big, -o, 0)
-    s.drawImage(big, 2 * W - o, 0)
+    s.drawImage(big, 2 * span - o, 0)
     // A murmuration: one swirling body that stretches and folds, each bird
     // on its own small orbit, wings beating every other frame.
     const cx = W * (0.5 + 0.26 * Math.sin(t * 0.09 + (num % 7)))
@@ -375,7 +383,7 @@ function createWall(
     const fy = 0.35 + ((num >>> 9) % 100) / 330
     const sw = W / z
     const sh = H / z
-    const sx = Math.min(W - sw, Math.max(0, fx * W - sw / 2))
+    const sx = Math.min(span - sw, Math.max(0, fx * span - sw / 2))
     const sy = Math.min(H - sh, Math.max(0, fy * H - sh / 2))
     s.drawImage(big, sx, sy, sw, sh, 0, 0, W, H)
     const bw = Math.round(W * 0.15)
@@ -534,10 +542,11 @@ function createWall(
   /* Bend the flat frame onto the arch: columns grow taller and denser toward the sides. */
   function bend(v: Ctx) {
     const cw = 2
-    const theta = ARCH.half
+    const theta = HALF
+    const wall = arch(W, H)
     const sinT = Math.sin(theta)
-    const y0 = ARCH.top * H
-    const y1 = ARCH.foot * H
+    const y0 = wall.top * H
+    const y1 = wall.foot * H
     const at = (u: number) =>
       ((Math.asin(Math.max(-1, Math.min(1, u)) * sinT) / theta + 1) / 2) * W
     for (let x = 0; x < W; x += cw) {
@@ -545,8 +554,8 @@ function createWall(
       const u1 = ((x + cw) / W) * 2 - 1
       const um = (u0 + u1) / 2
       const sx = at(u0)
-      const top = Math.round(y0 - ARCH.rise * H * um * um)
-      const bot = Math.round(y1 + ARCH.drop * H * um * um)
+      const top = Math.round(y0 - wall.rise * H * um * um)
+      const bot = Math.round(y1 + wall.drop * H * um * um)
       v.drawImage(
         S,
         sx,
@@ -689,7 +698,7 @@ function Wire({
       className="arc-wire"
       role="slider"
       tabIndex={seek ? 0 : -1}
-      aria-label="进度"
+      aria-label={tr('进度')}
       aria-disabled={!seek}
       aria-valuemin={0}
       aria-valuemax={Math.round(duration) || 0}
@@ -928,7 +937,7 @@ export function Arc({
         }
         data-phase={phase}
         tabIndex={-1}
-        aria-label="沉浸模式"
+        aria-label={tr('沉浸模式')}
         onCancel={(e) => {
           e.preventDefault()
           leave()
@@ -1046,7 +1055,7 @@ export function Arc({
                 <Sprite name="tower" />
               </span>
               <b className="arc-state">
-                {track.playing ? '正在播放…' : '已暂停'}
+                {track.playing ? tr('正在播放…') : tr('已暂停')}
               </b>
               <strong className="arc-title" key={'t' + track.seed}>
                 <span>
@@ -1055,7 +1064,7 @@ export function Arc({
               </strong>
               <span className="arc-sub">
                 <span>
-                  {track.artist} · {n.name}
+                  {track.artist} · {tr(n.name)}
                 </span>
               </span>
               {track.line && (
@@ -1072,7 +1081,7 @@ export function Arc({
                 onClick={prev}
               >
                 <SkipBack />
-                上一首
+                {tr('上一首')}
               </button>
               <button
                 disabled={!track.can.toggle}
@@ -1080,7 +1089,7 @@ export function Arc({
                 onClick={toggle}
               >
                 {track.playing ? <Pause /> : <Play />}
-                {track.playing ? '暂停' : '播放'}
+                {track.playing ? tr('暂停') : tr('播放')}
               </button>
               <button
                 disabled={!track.can.next}
@@ -1088,29 +1097,28 @@ export function Arc({
                 onClick={next}
               >
                 <SkipForward />
-                下一首
+                {tr('下一首')}
               </button>
               <button onMouseDown={hold} onClick={leave}>
                 <Minimize2 />
-                退出沉浸
+                {tr('退出沉浸')}
               </button>
             </div>
             <div className="arc-bar" aria-hidden="true">
               <span className="arc-keys">
-                <Key>ESC</Key>退出沉浸<Key>H</Key>隐藏界面<Key>SPACE</Key>播放 /
-                暂停
-                <Key>← →</Key>切歌
+                <Key>ESC</Key>{tr('退出沉浸')}<Key>H</Key>{tr('隐藏界面')}<Key>SPACE</Key>{tr('播放 / 暂停')}
+                <Key>← →</Key>{tr('切歌')}
                 {track.film && (
                   <>
                     <Key>V</Key>
-                    {wanted ? '关闭 MV' : '播放 MV'}
+                    {wanted ? tr('关闭 MV') : tr('播放 MV')}
                   </>
                 )}
               </span>
               <span className="arc-pill">
                 <b>{n.node}</b>
                 <i />
-                {n.name}
+                {tr(n.name)}
               </span>
               <span
                 className={
@@ -1124,7 +1132,7 @@ export function Arc({
         )}
         {!hud && phase === 'on' && (
           <span className="arc-ghost" aria-hidden="true">
-            <Key>H</Key>显示界面
+            <Key>H</Key>{tr('显示界面')}
           </span>
         )}
       </dialog>
