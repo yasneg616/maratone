@@ -1,5 +1,6 @@
 const { _electron } = require('playwright-core')
 const assert = require('node:assert/strict')
+const failed = require('./test-failed.cjs')
 const path = require('node:path')
 
 async function test() {
@@ -228,6 +229,8 @@ async function test() {
     console.log(
       'PASS: verified cloud likes, explicit local fallback, playlist persistence, queue, songs passed over, sleep',
     )
+  } catch (error) {
+    await failed(app, 'listening', error)
   } finally {
     await app.close()
   }

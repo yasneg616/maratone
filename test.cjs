@@ -1,5 +1,6 @@
 const { _electron } = require('playwright-core')
 const assert = require('node:assert/strict')
+const failed = require('./test-failed.cjs')
 const fs = require('node:fs')
 
 async function test() {
@@ -215,6 +216,10 @@ async function test() {
       const a = document.querySelector('audio')
       return Math.abs(a.currentTime / a.duration - 0.5) < 0.05
     })
+    // a slow machine must not reach the end of the song during the slide
+    await page.evaluate(() => {
+      document.querySelector('audio').currentTime = 0.1
+    })
     await slide(0.5)
     await page.waitForFunction(
       (was) => document.querySelector('h1').textContent === was,
@@ -267,6 +272,8 @@ async function test() {
     console.log(
       'PASS: playback, queue, auto advance, local file, URL validation, intercepted HTTPS audio, ring view, session read',
     )
+  } catch (error) {
+    await failed(app, 'player', error)
   } finally {
     await app.close()
   }

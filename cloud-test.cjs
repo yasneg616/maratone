@@ -1,5 +1,6 @@
 const { _electron } = require('playwright-core')
 const assert = require('node:assert/strict')
+const failed = require('./test-failed.cjs')
 const path = require('node:path')
 
 /** Half a minute of hits at random places, after `lead` seconds of silence. */
@@ -554,11 +555,7 @@ async function test() {
       'PASS: simulated login, playlist pagination, track details, entitlement, logout',
     )
   } catch (error) {
-    const p = await app.firstWindow()
-    await p
-      .screenshot({ path: 'test-output/cloud-failed.png', timeout: 20000 })
-      .catch(() => {})
-    throw error
+    await failed(app, 'cloud', error)
   } finally {
     await app.close()
   }

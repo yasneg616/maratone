@@ -111,6 +111,8 @@ jobs:
         run: |
           adb=$ANDROID_HOME/platform-tools/adb
           $adb install MARATONE-android.apk
+          # the system explains its full screen once, over the app's own buttons
+          $adb shell settings put secure immersive_mode_confirmations confirmed
           $adb shell am start -W -n local.maratone.player/.MainActivity
           sleep 10
           node android/test.cjs device player
@@ -120,7 +122,8 @@ jobs:
         timeout-minutes: 6
         continue-on-error: true
         run: |
-          $ANDROID_HOME/platform-tools/adb shell am start -W -n local.maratone.player/.MainActivity
+          $ANDROID_HOME/platform-tools/adb shell am start -S -W -n local.maratone.player/.MainActivity
+          sleep 10
           node android/test.cjs device cloud qq
       - name: The page at a phone's size
         if: ${{ !cancelled() }}
