@@ -216,29 +216,29 @@ async function test() {
       const a = document.querySelector('audio')
       return Math.abs(a.currentTime / a.duration - 0.5) < 0.05
     })
-    // the ring is a record: an eighth of a turn takes the song along by as much,
-    // it stands still under the hand, and then plays on
-    const record = () =>
-      page.evaluate(() => {
-        const a = document.querySelector('audio')
-        return { at: a.currentTime / a.duration, rate: a.playbackRate }
-      })
+    // the ring is a record: the cover turns along with the hand, the song stands
+    // still under it, and then plays on (how far it gets: android/test.cjs)
     const round = (turn) => [
       x + Math.cos(turn * 2 * Math.PI) * cover.width * 0.72,
       y + Math.sin(turn * 2 * Math.PI) * cover.width * 0.72,
     ]
-    const taken = await record()
+    const rate = (n) =>
+      page.waitForFunction(
+        (n) => document.querySelector('audio').playbackRate === n,
+        n,
+      )
     await page.mouse.move(...round(0.55))
     await page.mouse.down()
     for (let i = 1; i <= 10; i++) await page.mouse.move(...round(0.55 + i / 80))
     await page.locator('.orbit-time').waitFor()
-    assert.equal((await record()).rate, 0)
+    await page.waitForFunction(() => {
+      const { rotate } = document.querySelector('.orbit-turn').style
+      return Math.abs(parseFloat(rotate) - 0.125) < 0.01
+    })
+    await rate(0)
+    assert.equal((await audio()).paused, false)
     await page.mouse.up()
-    await page.waitForFunction(
-      () => document.querySelector('audio').playbackRate === 1,
-    )
-    const gone = (await record()).at - taken.at
-    assert.ok(gone > 0.1 && gone < 0.3, 'turned by ' + gone)
+    await rate(1)
     assert.equal((await audio()).paused, false)
     // a slow machine must not reach the end of the song during the slide
     // nor of the one it brings before anybody has looked: every title is noted

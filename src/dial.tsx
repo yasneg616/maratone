@@ -309,7 +309,17 @@ export function Track({
   }
   const leave = useRef(letGo)
   leave.current = letGo
-  useEffect(() => () => leave.current(), [])
+  useEffect(() => {
+    // To a phone a quick turn or slide is a page set rolling, and the next press
+    // only what stops it. Nothing rolls here, so every press is a press.
+    const box = ref.current!.parentElement!
+    const still = (e: TouchEvent) => e.preventDefault()
+    box.addEventListener('touchmove', still, { passive: false })
+    return () => {
+      box.removeEventListener('touchmove', still)
+      leave.current()
+    }
+  }, [])
 
   return (
     <svg ref={ref} className="orbit-track" viewBox="-100 -100 200 200">

@@ -185,50 +185,52 @@ async function test(part) {
       }
     })
   async function ring() {
+    // Paused, the song is where the page says it is, however slow the machine:
+    // a part of a turn is that part of the song.
+    async function by(turns) {
+      await page.evaluate(() => {
+        const a = document.querySelector('audio')
+        a.currentTime = 12
+        a.onseeking = () => (window.sought = a.currentTime / a.duration)
+      })
+      const line = page.locator('.orbit-track circle')
+      const from = (await state()).at
+      const shows = (at) =>
+        page.waitForFunction((at) => {
+          const now = document
+            .querySelector('.orbit-track circle')
+            .getAttribute('aria-valuenow')
+          const { duration } = document.querySelector('audio')
+          return Math.abs(now / duration - at) < 0.035
+        }, at)
+      await shows(from)
+      await twist(turns, () => shows(from + turns))
+      await page.waitForFunction(
+        (at) => Math.abs(window.sought - at) < 0.035,
+        from + turns,
+      )
+      assert.equal((await state()).paused, true)
+      await page.locator('.orbit-time').waitFor({ state: 'detached' })
+      return line.getAttribute('aria-valuetext')
+    }
+    const name = await title()
+    const turned = [await by(0.25), await by(-0.2)]
+    // playing, it stands still under the hand, and nobody is told of a pause
     await press('播放')
     await moving()
-    // round and round, or a slow machine comes to the next song meanwhile
     await page.evaluate(() => {
-      const a = document.querySelector('audio')
-      a.loop = true
-      a.addEventListener('seeking', () => {
-        window.sought = a.currentTime / a.duration
-      })
+      document.querySelector('audio').loop = true
     })
-    const name = await title()
-    /** Turns, and says how far the song has come along under the hand. */
-    async function by(turns, picture) {
-      let gone
-      let goal
-      await page.evaluate(() => {
-        document.querySelector('audio').currentTime = 12
-      })
-      await twist(turns, async () => {
-        const a = await state()
-        gone =
-          (await page.evaluate(() => {
-            const now = document
-              .querySelector('.orbit-track circle')
-              .getAttribute('aria-valuenow')
-            return now / document.querySelector('audio').duration
-          })) - a.at
-        goal = a.at + gone
-        assert.equal(await page.locator('.orbit-time').count(), 1)
-        if (picture) await shot(picture)
-        // it stands still, and nobody is told of a pause
-        assert.deepEqual(await state(), { at: a.at, rate: 0, paused: false })
-      })
-      await page.waitForFunction(
-        () => document.querySelector('audio').playbackRate === 1,
-      )
-      assert.ok(Math.abs(gone - turns) < 0.06, turns + ' came to ' + gone)
-      const sought = await page.evaluate(() => sought)
-      assert.ok(Math.abs(sought - goal) < 0.04, goal + ' became ' + sought)
-      assert.equal((await state()).paused, false)
-      return gone.toFixed(2)
-    }
-    // a quarter of a turn is a quarter of the song
-    const turned = [await by(0.25, 'ring-held'), await by(-0.2)]
+    await twist(0.2, async () => {
+      const a = await state()
+      await shot('ring-held')
+      assert.deepEqual(await state(), { at: a.at, rate: 0, paused: false })
+      assert.equal(await page.locator('.orbit-time').count(), 1)
+    })
+    await page.waitForFunction(
+      () => document.querySelector('audio').playbackRate === 1,
+    )
+    assert.equal((await state()).paused, false)
     // nothing on the ring but the cover pauses
     const print = await page.locator('.credit').boundingBox()
     await poke(print.x + print.width / 3, print.y + print.height * 0.8)
@@ -241,7 +243,7 @@ async function test(part) {
     await page.evaluate(() => {
       document.querySelector('audio').loop = false
     })
-    console.log('Turned by', turned.join(' and '))
+    console.log('Turned from 0:12 to', turned.join(' and to '))
   }
   async function player() {
     assert.equal(

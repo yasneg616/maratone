@@ -28,9 +28,6 @@ async function test() {
       })
       store.fetch = async (url, opts) => {
         const body = new URLSearchParams(opts.body)
-        ;(store.asked ||= []).push(
-          url.split('/').slice(-2).join('/') + ' ' + (body.get('op') || ''),
-        )
         if (url.endsWith('account/get'))
           return Response.json({
             code: 200,
@@ -105,31 +102,12 @@ async function test() {
       })
     })
     await p.reload()
-    // every press of the heart and all it shows, for when it gets stuck
-    await p.evaluate(() => {
-      window.trail = []
-      const note = (...what) =>
-        trail.push([Math.round(performance.now()), ...what].join(' '))
-      for (const type of ['mousedown', 'mouseup', 'click'])
-        window.addEventListener(
-          type,
-          (e) => note(type, e.target.tagName, e.clientX, e.clientY),
-          true,
-        )
-      new MutationObserver(() => {
-        const heart = document.querySelector('.heart')
-        const b = heart?.querySelector('button')
-        const at = b?.getBoundingClientRect()
-        const now = b
-          ? [b.ariaPressed, b.disabled, at.x, at.y, heart.textContent].join(' ')
-          : 'none'
-        if (now !== window.shown) note('heart', (window.shown = now))
-      }).observe(document.body, {
-        subtree: true,
-        childList: true,
-        attributes: true,
-      })
-    })
+    // the title still grows, in steps, and moves the heart along
+    await p.locator('.heart').waitFor()
+    await p.waitForTimeout(600)
+    await p.waitForFunction(
+      () => !document.querySelector('.title').getAnimations().length,
+    )
     await click('取消喜欢 · 网易云音乐')
     await click('喜欢 · 网易云音乐')
     await p.locator('.heart button[aria-pressed=true]:enabled').waitFor()
@@ -258,12 +236,6 @@ async function test() {
       'PASS: verified cloud likes, explicit local fallback, playlist persistence, queue, songs passed over, sleep',
     )
   } catch (error) {
-    console.log(
-      await app.evaluate(({ session }) =>
-        session.fromPartition('persist:netease-web').asked?.slice(-30),
-      ),
-    )
-    console.log(await (await app.firstWindow()).evaluate(() => window.trail))
     await failed(app, 'listening', error)
   } finally {
     await app.close()
