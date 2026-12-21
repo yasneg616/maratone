@@ -4,9 +4,9 @@
 
 **換個頻道，接著聽。**
 
-MARATONE 是一款面向 Windows x64 的獨立桌面音樂播放器。你可以手動切換網易雲音樂、QQ 音樂、Spotify 和 Apple Music，每個平台單獨保留推薦入口、最近播放和續播位置。
+MARATONE 是一款獨立音樂播放器。Windows x64 支援網易雲音樂、QQ 音樂、Spotify 和 Apple Music。macOS、Linux 和 Android 測試版支援網易雲音樂與 QQ 音樂。各音樂服務分別保留推薦、最近播放和續播位置。
 
-[下載 Windows 免安裝版](https://github.com/yasneg616/maratone/releases/latest/download/MARATONE.exe) · [版本說明與雜湊值](https://github.com/yasneg616/maratone/releases/latest)
+[下載 Windows 免安裝版](https://github.com/yasneg616/maratone/releases/latest/download/MARATONE.exe) · [版本說明與雜湊值](https://github.com/yasneg616/maratone/releases/latest) · [其他系統下載與安裝](#platforms)
 
 ## MARATONE — STAY · 四個平台，一個播放台
 
@@ -19,6 +19,26 @@ MARATONE 是一款面向 Windows x64 的獨立桌面音樂播放器。你可以�
 | 環盤視圖 · 按 `O` | 沉浸模式 · 按 `F` |
 | --- | --- |
 | ![環盤視圖](../design/ring.jpg) | ![沉浸模式](../design/immersive.jpg) |
+
+## 從選歌到播放
+
+點底部導覽列最右側的雙箭頭，選擇網易雲或 QQ 音樂。開啟「音樂庫」→「瀏覽公開歌單 · 熱歌榜」，點選可播放的歌曲，後續曲目會依序加入佇列。要聽自己的歌單，請在音樂庫透過平台官網登入，再點「同步歌單」。
+
+若 QQ 音樂提示曲目或音質未授權，請先切換至標準音質，再確認登入狀態與會員權限。
+
+| macOS · 設定 → 聲音 → 等化器 | Linux · 播放佇列（範例曲目） |
+| --- | --- |
+| ![macOS · 設定 → 聲音 → 等化器](../design/macos-eq.png) | ![Linux · 播放佇列（範例曲目）](../design/linux-queue.png) |
+
+### Android
+
+| QQ Music · 熱歌榜 | 網易雲 · 歌手頁 | 環盤視圖 | 沉浸模式 |
+| --- | --- | --- | --- |
+| ![QQ Music · 熱歌榜](../design/android-qq.png) | ![網易雲 · 歌手頁](../design/android-cloud-artist.png) | ![環盤視圖](../design/android-ring.png) | ![沉浸模式](../design/android-immersive.png) |
+
+在手機上點封面下緣的方塊開啟環盤。輕點中心播放或暫停，左右滑動封面切歌，轉動外圈調整進度。按系統返回鍵回到播放台，點右下角「沉浸」進入全螢幕。
+
+截圖來自 v0.4.0 的 [自動化測試](https://github.com/yasneg616/maratone/actions/runs/50802202663)。Android 使用模擬器。
 
 ## 開始使用
 
@@ -76,14 +96,25 @@ MARATONE 是一款面向 Windows x64 的獨立桌面音樂播放器。你可以�
 
 預設每天向 GitHub 查詢一次有沒有新版本，有就在設定圖示上顯示一個小方塊，不會自己下載。查詢不附帶帳號或播放內容，可以在設定裡關閉。Linux 和 macOS 版只提示有新版本，Android 版不查詢，安裝檔仍按下面的方法取得。
 
+<a id="platforms"></a>
+
 ## Linux、macOS 和 Android（測試中，不穩定）
 
 **這三個平台的版本都還在測試，不是穩定版。** 可能無法啟動、閃退或缺少功能，日常使用請選 Windows 版。它們由 GitHub Actions 從同一份原始碼建置，還沒有正式發布。
 
+登入 GitHub，開啟 [建置清單](https://github.com/yasneg616/maratone/actions/workflows/build.yml)。選擇一次成功的建置，在頁面下方的 **Artifacts** 下載對應的壓縮檔並解壓縮。
+
+| 系統 | Artifact | 解壓縮後的操作 |
+| --- | --- | --- |
+| macOS · Apple Silicon | `MARATONE-macos-arm64-unstable` | 開啟 `.dmg`，將 MARATONE 拖入「應用程式」並啟動。 |
+| macOS · Intel | `MARATONE-macos-x64-unstable` | 開啟 `.dmg`，將 MARATONE 拖入「應用程式」並啟動。 |
+| Linux · x64 | `MARATONE-linux-x64-unstable` | 在檔案所在目錄執行 `chmod +x maratone-linux-x64.AppImage`，再按兩下啟動。 |
+| Android 8.0+ | `MARATONE-android-unstable` | 在手機上開啟 `.apk`，依提示安裝。簽章變更時須先解除安裝舊版，這會清除本機資料。 |
+
 - 只有網易雲音樂和 QQ 音樂。Spotify 和 Apple Music 依賴 Windows 的 WebView2，「音源通道」依賴 Windows 的媒體工作階段。
 - macOS 版沒有開發者簽章，第一次開啟需要在「系統設定 › 隱私權與安全性」裡允許。
 - Ubuntu 24.04 起系統預設限制 Chromium 沙盒，AppImage 可能無法直接啟動。
-- Android 版（8.0 以上）是同一個介面裝在系統 WebView 裡，背景播放時在通知列和鎖定畫面顯示切歌鍵。沒有桌面歌詞和系統匣。用行動數據進入沉浸模式時，會先問要不要播放 MV。網易雲和 QQ 音樂的歌曲在這裡取不到聲音，搓碟聲是合成的。安裝檔使用除錯簽章，每次建置的簽章不同，更新前要先解除安裝。
+- Android 版（8.0 以上）是同一個介面裝在系統 WebView 裡，背景播放時在通知列和鎖定畫面顯示切歌鍵。沒有桌面歌詞和系統匣。用行動數據進入沉浸模式時，會先問要不要播放 MV。播放網易雲和 QQ 音樂時，轉動環盤會使用合成的搓碟聲。安裝檔使用除錯簽章，每次建置的簽章不同，更新前要先解除安裝。
 
 建置指令：`npm run dist:linux`、`npm run dist:mac`，各自要在對應的系統上執行。Android 版先執行 `npm run build:android`，再用 Gradle 執行 `gradle -p android :app:assembleDebug`，需要 JDK 17 和 Android SDK。
 

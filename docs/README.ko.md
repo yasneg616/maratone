@@ -4,9 +4,9 @@
 
 **채널을 바꿔도 음악은 듣던 곳부터.**
 
-MARATONE은 Windows x64용 독립 데스크톱 음악 플레이어입니다. NetEase Cloud Music(网易云音乐), QQ Music(QQ 音乐), Spotify, Apple Music 중에서 원하는 서비스를 직접 선택하세요. 추천 목록과 최근 재생 기록, 이어 들을 위치는 서비스별로 관리합니다.
+MARATONE은 독립 음악 플레이어입니다. Windows x64에서는 NetEase Cloud Music(网易云音乐), QQ Music, Spotify, Apple Music을 지원합니다. macOS, Linux, Android 테스트 버전에서는 NetEase와 QQ Music을 사용할 수 있습니다. 추천, 재생 기록, 이어 듣기 위치는 서비스별로 관리합니다.
 
-[Windows 포터블 버전 다운로드](https://github.com/yasneg616/maratone/releases/latest/download/MARATONE.exe) · [릴리스 노트와 체크섬](https://github.com/yasneg616/maratone/releases/latest)
+[Windows 포터블 버전 다운로드](https://github.com/yasneg616/maratone/releases/latest/download/MARATONE.exe) · [릴리스 노트와 체크섬](https://github.com/yasneg616/maratone/releases/latest) · [다른 운영체제에 설치하기](#platforms)
 
 ## MARATONE — STAY · 네 가지 음악 서비스를 하나의 플레이어로
 
@@ -19,6 +19,26 @@ MARATONE은 Windows x64용 독립 데스크톱 음악 플레이어입니다. Net
 | 링 보기 · `O` 키 | 몰입 모드 · `F` 키 |
 | --- | --- |
 | ![앨범 커버 주위를 감싸는 링](../design/ring.jpg) | ![몰입 모드의 곡면 스크린](../design/immersive.jpg) |
+
+## 첫 곡 재생하기
+
+하단 바 오른쪽 끝의 양방향 화살표에서 NetEase나 QQ Music을 선택하세요. **보관함 → 인기 차트 보기**에서 재생 가능한 곡을 누르면 다음 곡들도 대기열에 들어갑니다. 내 재생 목록을 들으려면 보관함에서 해당 서비스의 공식 페이지에 로그인한 뒤 재생 목록을 동기화하세요.
+
+QQ Music에서 곡이나 음질에 대한 권한 오류가 뜨면 표준 음질로 바꾸고 로그인 상태와 이용권을 확인하세요.
+
+| macOS · 설정 → 소리 → 이퀄라이저 | Linux · 대기열(예시 곡) |
+| --- | --- |
+| ![macOS · 설정 → 소리 → 이퀄라이저](../design/macos-eq.png) | ![Linux · 대기열(예시 곡)](../design/linux-queue.png) |
+
+### Android
+
+| QQ Music · 인기 차트 | NetEase · 아티스트 | 링 보기 | 몰입 모드 |
+| --- | --- | --- | --- |
+| ![QQ Music · 인기 차트](../design/android-qq.png) | ![NetEase · 아티스트](../design/android-cloud-artist.png) | ![링 보기](../design/android-ring.png) | ![몰입 모드](../design/android-immersive.png) |
+
+휴대폰에서 커버 아래쪽의 사각형을 누르면 링이 열립니다. 가운데를 눌러 재생하거나 일시 정지하고, 커버를 좌우로 밀어 곡을 바꾸거나 바깥 링을 돌려 재생 위치를 조절하세요. 뒤로 가기로 돌아와 오른쪽 아래의 몰입 모드를 누르면 전체 화면이 열립니다.
+
+스크린샷은 v0.4.0 [자동 테스트](https://github.com/yasneg616/maratone/actions/runs/50802202663)에서 촬영했습니다. Android는 에뮬레이터에서 실행했습니다.
 
 ## 시작하기
 
@@ -75,14 +95,25 @@ v0.4.0부터 Windows 포터블 버전은 ‘설정 › 정보와 업데이트’
 
 기본적으로 하루에 한 번 GitHub에 새 버전이 있는지 확인하고, 있으면 설정 아이콘에 작은 사각형을 표시합니다. 스스로 내려받지는 않습니다. 계정이나 재생 내용은 보내지 않으며 설정에서 끌 수 있습니다. Linux와 macOS 버전은 알리기만 하고 Android 버전은 확인하지 않습니다. 이 패키지들은 아래 방법으로 받으세요.
 
+<a id="platforms"></a>
+
 ## Linux, macOS, Android (테스트 중, 불안정)
 
 **이 세 플랫폼 버전은 아직 테스트 중이며 안정 버전이 아닙니다.** 실행되지 않거나 갑자기 종료되거나 기능이 빠져 있을 수 있습니다. 평소에는 Windows 버전을 사용하세요. 같은 소스에서 GitHub Actions로 빌드하며 아직 정식 배포하지 않았습니다.
 
+GitHub에 로그인하고 [빌드 목록](https://github.com/yasneg616/maratone/actions/workflows/build.yml)을 여세요. 성공한 빌드 페이지 하단의 **Artifacts**에서 운영체제에 맞는 ZIP 파일을 내려받아 압축을 푸세요.
+
+| 운영체제 | Artifact | 압축을 푼 뒤 |
+| --- | --- | --- |
+| macOS · Apple Silicon | `MARATONE-macos-arm64-unstable` | `.dmg`를 열고 MARATONE을 응용 프로그램 폴더로 끌어다 놓은 뒤 실행하세요. |
+| macOS · Intel | `MARATONE-macos-x64-unstable` | `.dmg`를 열고 MARATONE을 응용 프로그램 폴더로 끌어다 놓은 뒤 실행하세요. |
+| Linux · x64 | `MARATONE-linux-x64-unstable` | 파일이 있는 폴더에서 `chmod +x maratone-linux-x64.AppImage` 명령을 실행한 뒤 AppImage를 두 번 클릭하세요. |
+| Android 8.0+ | `MARATONE-android-unstable` | 휴대폰에서 `.apk`를 열고 안내에 따라 설치하세요. 서명이 바뀌면 먼저 이전 버전을 삭제해야 합니다. 이때 기기에 저장된 앱 데이터도 삭제됩니다. |
+
 - NetEase Cloud Music과 QQ Music만 지원합니다. Spotify와 Apple Music은 Windows의 WebView2가, 音源通道는 Windows 미디어 세션이 필요합니다.
 - macOS 버전에는 개발자 서명이 없습니다. 처음 열 때 시스템 설정 › 개인정보 보호 및 보안에서 허용하세요.
 - Ubuntu 24.04부터는 Chromium 샌드박스가 기본으로 제한되어 AppImage가 바로 실행되지 않을 수 있습니다.
-- Android 버전(8.0 이상)은 같은 화면을 시스템 WebView로 보여 줍니다. 백그라운드 재생 중에는 알림과 잠금 화면에 조작 버튼이 나옵니다. 데스크톱 가사와 트레이는 없습니다. 모바일 데이터에서는 몰입 모드가 MV를 재생하기 전에 묻습니다. NetEase와 QQ 곡은 소리를 읽을 수 없어 스크래치 소리를 합성합니다. 디버그 서명이 빌드마다 달라지므로 업데이트 전에 이전 버전을 삭제하세요.
+- Android 버전(8.0 이상)은 같은 화면을 시스템 WebView로 보여 줍니다. 백그라운드 재생 중에는 알림과 잠금 화면에 조작 버튼이 나옵니다. 데스크톱 가사와 트레이는 없습니다. 모바일 데이터에서는 몰입 모드가 MV를 재생하기 전에 묻습니다. NetEase와 QQ Music 재생 중 링을 돌리면 합성된 스크래치 소리가 납니다. 디버그 서명이 빌드마다 달라지므로 업데이트 전에 이전 버전을 삭제하세요.
 
 빌드는 해당 운영체제에서 `npm run dist:linux` 또는 `npm run dist:mac`을 실행합니다. Android는 `npm run build:android`를 실행한 뒤 JDK 17과 Android SDK로 `gradle -p android :app:assembleDebug`를 실행합니다.
 

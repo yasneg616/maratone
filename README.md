@@ -4,9 +4,9 @@
 
 **换个频道，接着听。**
 
-MARATONE 是一款面向 Windows x64 的独立桌面音乐播放器。手动切换网易云音乐、QQ 音乐、Spotify 和 Apple Music，每个平台单独保留推荐入口、最近播放和续播位置。
+MARATONE 是一款独立音乐播放器。Windows x64 支持网易云音乐、QQ 音乐、Spotify 和 Apple Music。macOS、Linux 和 Android 测试版支持网易云音乐和 QQ 音乐。每个音乐服务单独保留推荐、最近播放和续播位置。
 
-[下载 Windows 便携版](https://github.com/yasneg616/maratone/releases/latest/download/MARATONE.exe) · [版本说明与校验值](https://github.com/yasneg616/maratone/releases/latest)
+[下载 Windows 便携版](https://github.com/yasneg616/maratone/releases/latest/download/MARATONE.exe) · [版本说明与校验值](https://github.com/yasneg616/maratone/releases/latest) · [其他系统下载与安装](#platforms)
 
 ## MARATONE — STAY · 四个平台，一个播放台
 
@@ -19,6 +19,26 @@ MARATONE 是一款面向 Windows x64 的独立桌面音乐播放器。手动切�
 | 环盘视图 · 按 `O` | 沉浸模式 · 按 `F` |
 | --- | --- |
 | ![环盘视图](design/ring.jpg) | ![沉浸模式](design/immersive.jpg) |
+
+## 从选歌到播放
+
+点击底栏最右侧的双箭头，选择网易云或 QQ 音乐。打开「音乐库」→「浏览公开歌单 · 热歌榜」，点一首可播放的歌，后面的曲目会依次加入队列。想听自己的歌单，在音乐库点对应平台的官网登录按钮，登录后点「同步歌单」。
+
+如果 QQ 音乐提示曲目或音质未授权，先切换到标准音质，再检查登录状态和会员权限。
+
+| macOS · 设置 → 声音 → 均衡器 | Linux · 播放队列（示例曲目） |
+| --- | --- |
+| ![macOS · 设置 → 声音 → 均衡器](design/macos-eq.png) | ![Linux · 播放队列（示例曲目）](design/linux-queue.png) |
+
+### Android
+
+| QQ Music · 热歌榜 | 网易云 · 歌手页 | 环盘视图 | 沉浸模式 |
+| --- | --- | --- | --- |
+| ![QQ Music · 热歌榜](design/android-qq.png) | ![网易云 · 歌手页](design/android-cloud-artist.png) | ![环盘视图](design/android-ring.png) | ![沉浸模式](design/android-immersive.png) |
+
+手机上点封面下沿的方块打开环盘。轻点圆心播放或暂停，左右滑封面切歌，沿外圈转动定位。按系统返回键回到播放台，点右下角「沉浸」进入全屏。
+
+截图来自 v0.4.0 的 [自动化测试](https://github.com/yasneg616/maratone/actions/runs/50802202663)。Android 使用模拟器。
 
 ## 开始使用
 
@@ -74,14 +94,25 @@ MARATONE 是一款面向 Windows x64 的独立桌面音乐播放器。手动切�
 
 默认每天向 GitHub 查询一次有没有新版本，有就在设置图标上显示一个小方块，不会自己下载。查询不附带账号或播放内容，可以在设置里关闭。Linux 和 macOS 版只提示有新版本，Android 版不查询，安装包仍按下面的方法取得。
 
+<a id="platforms"></a>
+
 ## Linux、macOS 和 Android（测试中，不稳定）
 
 **这三个平台的版本都还在测试，不是稳定版。** 可能无法启动、闪退或缺少功能，日常使用请选 Windows 版。它们由 GitHub Actions 从同一份源码构建，还没有正式发布。
 
+登录 GitHub，打开 [构建列表](https://github.com/yasneg616/maratone/actions/workflows/build.yml)。选择一次成功的构建，在页面底部的 **Artifacts** 下载对应压缩包并解压。
+
+| 系统 | Artifact | 解压后怎么用 |
+| --- | --- | --- |
+| macOS · Apple Silicon | `MARATONE-macos-arm64-unstable` | 打开 `.dmg`，将 MARATONE 拖入「应用程序」并启动。 |
+| macOS · Intel | `MARATONE-macos-x64-unstable` | 打开 `.dmg`，将 MARATONE 拖入「应用程序」并启动。 |
+| Linux · x64 | `MARATONE-linux-x64-unstable` | 在文件所在目录执行 `chmod +x maratone-linux-x64.AppImage`，再双击运行。 |
+| Android 8.0+ | `MARATONE-android-unstable` | 在手机上打开 `.apk`，按提示安装。更换签名时需先卸载旧版，卸载会清除本机数据。 |
+
 - 只有网易云音乐和 QQ 音乐。Spotify 和 Apple Music 依赖 Windows 的 WebView2，「音源通道」依赖 Windows 的媒体会话。
 - macOS 版没有开发者签名，第一次打开需要在「系统设置 › 隐私与安全性」里允许。
 - Ubuntu 24.04 起系统默认限制 Chromium 沙盒，AppImage 可能无法直接启动。
-- Android 版（8.0 以上）是同一个界面装在系统 WebView 里，后台播放时在通知栏和锁屏显示切歌键。没有桌面歌词和托盘。用流量进入沉浸模式时，会先问要不要播放 MV。网易云和 QQ 音乐的歌曲在这里取不到声音，搓碟声是合成的。安装包使用调试签名，每次构建的签名不同，更新前要先卸载。
+- Android 版（8.0 以上）是同一个界面装在系统 WebView 里，后台播放时在通知栏和锁屏显示切歌键。没有桌面歌词和托盘。用流量进入沉浸模式时，会先问要不要播放 MV。播放网易云和 QQ 音乐时，转动环盘会使用合成的搓碟声。安装包使用调试签名，每次构建的签名不同，更新前要先卸载。
 
 构建命令：`npm run dist:linux`、`npm run dist:mac`，各自要在对应的系统上运行。Android 版先执行 `npm run build:android`，再用 Gradle 执行 `gradle -p android :app:assembleDebug`，需要 JDK 17 和 Android SDK。
 

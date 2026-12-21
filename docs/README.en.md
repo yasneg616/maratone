@@ -4,9 +4,9 @@
 
 **Switch stations. Keep listening.**
 
-MARATONE is an independent desktop music player for Windows x64. Choose between NetEase Cloud Music, QQ Music, Spotify and Apple Music with the switch on the bottom bar. Each service keeps its own recommendations, listening history and playback position.
+MARATONE is an independent music player. Windows x64 supports NetEase Cloud Music, QQ Music, Spotify and Apple Music. The macOS, Linux and Android test builds support NetEase and QQ Music. Each service keeps its own recommendations, history and playback position.
 
-[Download the portable Windows app](https://github.com/yasneg616/maratone/releases/latest/download/MARATONE.exe) · [Release notes and checksums](https://github.com/yasneg616/maratone/releases/latest)
+[Download the portable Windows app](https://github.com/yasneg616/maratone/releases/latest/download/MARATONE.exe) · [Release notes and checksums](https://github.com/yasneg616/maratone/releases/latest) · [Install on other systems](#platforms)
 
 ## MARATONE — STAY · Four Platforms, One Deck
 
@@ -19,6 +19,26 @@ MARATONE is an independent desktop music player for Windows x64. Choose between 
 | Orbit view · `O` | Immersive mode · `F` |
 | --- | --- |
 | ![Album art surrounded by the orbit visualizer](../design/ring.jpg) | ![Curved screen in immersive mode](../design/immersive.jpg) |
+
+## Play your first track
+
+Use the double arrows at the right end of the bottom bar to select NetEase or QQ Music. Open **Library → Browse top tracks** and pick a playable song. The rest of the list follows in the queue. For your own playlists, sign in through the service’s official login in Library, then sync your playlists.
+
+If QQ Music reports that a track or quality level is unavailable, try standard quality and check your sign-in and membership.
+
+| macOS · Settings → Sound → Equalizer | Linux · Queue (sample tracks) |
+| --- | --- |
+| ![macOS · Settings → Sound → Equalizer](../design/macos-eq.png) | ![Linux · Queue (sample tracks)](../design/linux-queue.png) |
+
+### Android
+
+| QQ Music · Top tracks | NetEase · Artist | Orbit view | Immersive mode |
+| --- | --- | --- | --- |
+| ![QQ Music · Top tracks](../design/android-qq.png) | ![NetEase · Artist](../design/android-cloud-artist.png) | ![Orbit view](../design/android-ring.png) | ![Immersive mode](../design/android-immersive.png) |
+
+On Android, tap the square at the bottom of the artwork to open Orbit view. Tap the center to play or pause, swipe the cover to change tracks and turn the ring to seek. Use Back to return to the deck, then tap the bottom-right immersive control for full screen.
+
+Screenshots from the v0.4.0 [test run](https://github.com/yasneg616/maratone/actions/runs/50802202663). Android ran on an emulator.
 
 ## Getting started
 
@@ -75,14 +95,25 @@ From v0.4.0 on, the Windows portable build updates itself under **Settings › A
 
 By default the player asks GitHub once a day whether there is a new version, and marks the settings icon if there is. It never downloads by itself. The request carries no account or listening data, and you can turn it off. The Linux and macOS builds only tell you about a new version, and the Android build does not check. Get those packages as described below.
 
+<a id="platforms"></a>
+
 ## Linux, macOS and Android (in testing, not stable)
 
 **The versions for these three platforms are still being tested and are not stable.** They may fail to start, crash or lack features. Use the Windows version for everyday listening. GitHub Actions builds them from the same source, and they have not been released.
 
+Sign in to GitHub and open the [build history](https://github.com/yasneg616/maratone/actions/workflows/build.yml). Choose a successful run, scroll to **Artifacts**, then download and unzip the package for your system.
+
+| System | Artifact | After extraction |
+| --- | --- | --- |
+| macOS · Apple Silicon | `MARATONE-macos-arm64-unstable` | Open the `.dmg`, drag MARATONE to Applications and launch it. |
+| macOS · Intel | `MARATONE-macos-x64-unstable` | Open the `.dmg`, drag MARATONE to Applications and launch it. |
+| Linux · x64 | `MARATONE-linux-x64-unstable` | In the download folder, run `chmod +x maratone-linux-x64.AppImage`, then double-click the AppImage. |
+| Android 8.0+ | `MARATONE-android-unstable` | Open the `.apk` on your phone and follow the prompts. If the signature changes, uninstall the old build first. This clears local app data. |
+
 - NetEase Cloud Music and QQ Music only. Spotify and Apple Music need WebView2, and Audio source needs the Windows media session.
 - The macOS app has no developer signature. Allow it under System Settings › Privacy & Security the first time you open it.
 - Ubuntu 24.04 and later restrict the Chromium sandbox by default, so the AppImage may not start as it is.
-- The Android app (8.0 or later) shows the same interface in the system WebView. While it plays in the background, the track controls are in the notifications and on the lock screen. It has no desktop lyrics or tray. On mobile data, immersive mode asks before it plays a video. The sound of NetEase and QQ songs cannot be read here, so their scratching is synthesized. Packages carry a debug signature that differs with every build, so uninstall the old one before updating.
+- The Android app (8.0 or later) shows the same interface in the system WebView. While it plays in the background, the track controls are in the notifications and on the lock screen. It has no desktop lyrics or tray. On mobile data, immersive mode asks before it plays a video. Turning the ring during NetEase or QQ Music playback produces a synthesized scratch sound. Packages carry a debug signature that differs with every build, so uninstall the old one before updating.
 
 Build with `npm run dist:linux` or `npm run dist:mac` on the system in question. For Android, run `npm run build:android`, then `gradle -p android :app:assembleDebug` with JDK 17 and the Android SDK.
 
