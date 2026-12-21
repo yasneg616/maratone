@@ -41,14 +41,21 @@ jobs:
             release/*.AppImage
             release/*.tar.gz
           if-no-files-found: error
-      # Ubuntu 24.04 keeps Chromium's sandbox from starting without this
+      # Ubuntu 24.04 keeps Chromium's sandbox from starting without the first line
       - if: runner.os == 'Linux'
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          xvfb-run -a npm run test:offline
-      - if: runner.os == 'macOS'
-        run: npm run test:offline
-      - if: always()
+          sudo apt-get install -y openbox fonts-noto-cjk > /dev/null
+          Xvfb :9 -screen 0 1600x1000x24 > /dev/null 2>&1 &
+          echo DISPLAY=:9 >> "$GITHUB_ENV"
+          sleep 2
+          DISPLAY=:9 nohup openbox > /dev/null 2>&1 &
+      - run: node test.cjs
+      - if: ${{ !cancelled() }}
+        run: node cloud-test.cjs
+      - if: ${{ !cancelled() }}
+        run: node listening-test.cjs
+      - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: screens-${{ matrix.name }}
@@ -80,30 +87,44 @@ jobs:
           name: MARATONE-android-unstable
           path: MARATONE-android.apk
       - name: The page at a phone's size
-        run: node android/test.cjs --offline
+        run: node android/test.cjs player
       - name: Start an emulator
+        env:
+          # the tools and the emulator look for it in different places otherwise
+          ANDROID_AVD_HOME: /home/runner/avd
         run: |
+          mkdir -p "$ANDROID_AVD_HOME" test-output
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           tools=$ANDROID_HOME/cmdline-tools/latest/bin
           image='system-images;android-35;google_apis;x86_64'
           yes | $tools/sdkmanager --install "$image" emulator platform-tools > /dev/null
           echo no | $tools/avdmanager create avd -n phone -k "$image" -d pixel_7
-          $ANDROID_HOME/emulator/emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
-          timeout 300 $ANDROID_HOME/platform-tools/adb wait-for-device shell 'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 2; done'
+          nohup $ANDROID_HOME/emulator/emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > test-output/emulator.log 2>&1 &
+          for i in $(seq 100); do
+            [ "$(timeout 5 $ANDROID_HOME/platform-tools/adb shell getprop sys.boot_completed 2>/dev/null)" = 1 ] && exit 0
+            sleep 3
+          done
+          tail -40 test-output/emulator.log
+          exit 1
       - name: The app itself
+        timeout-minutes: 6
         run: |
           adb=$ANDROID_HOME/platform-tools/adb
           $adb install MARATONE-android.apk
           $adb shell am start -W -n local.maratone.player/.MainActivity
-          sleep 8
-          node android/test.cjs device --offline
-      - if: always()
+          sleep 10
+          node android/test.cjs device player
+      # NetEase and QQ may turn a machine outside of China away
+      - name: The app with the real platforms
+        timeout-minutes: 4
+        continue-on-error: true
+        run: node android/test.cjs device cloud qq
+      - if: ${{ !cancelled() }}
         run: |
-          mkdir -p test-output
-          $ANDROID_HOME/platform-tools/adb exec-out screencap -p > test-output/android-screen.png || true
-          $ANDROID_HOME/platform-tools/adb logcat -d > test-output/logcat.txt || true
-      - if: always()
+          timeout 20 $ANDROID_HOME/platform-tools/adb exec-out screencap -p > test-output/android-screen.png || true
+          timeout 20 $ANDROID_HOME/platform-tools/adb logcat -d > test-output/logcat.txt || true
+      - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: screens-android

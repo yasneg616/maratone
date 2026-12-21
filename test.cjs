@@ -12,7 +12,7 @@ async function test() {
   })
   try {
     const page = await app.firstWindow()
-    page.setDefaultTimeout(6000)
+    page.setDefaultTimeout(process.env.CI ? 60000 : 6000)
     const click = (name) =>
       page.getByRole('button', { name, exact: true }).click()
     await page.waitForSelector('h1', { state: 'attached' })

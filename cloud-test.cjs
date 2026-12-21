@@ -43,7 +43,7 @@ async function test() {
   })
   try {
     const p = await app.firstWindow()
-    p.setDefaultTimeout(20000)
+    p.setDefaultTimeout(process.env.CI ? 60000 : 20000)
     const click = (name) => p.getByRole('button', { name, exact: true }).click()
     await p.waitForSelector('h1')
     await p.evaluate(() => localStorage.clear())

@@ -3,7 +3,8 @@
 //                                  stand-in for MainActivity.java
 //   node android/test.cjs device   in the app itself, on the phone or emulator
 //                                  that adb sees (a debug build, already started)
-// Both ask the real NetEase and QQ servers; `--offline` leaves that part out.
+// `player`, `cloud` and `qq` behind that run only those parts; the last two ask
+// the real NetEase and QQ servers.
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -12,7 +13,6 @@ const { chromium, _android } = require('playwright-core')
 const APP = 'local.maratone.player'
 const ORIGIN = 'https://appassets.androidplatform.net'
 const device = process.argv.includes('device')
-const offline = process.argv.includes('--offline')
 const shots = path.resolve('test-output')
 const types = {
   '.html': 'text/html',
@@ -105,19 +105,25 @@ async function phone() {
   return {
     page,
     shell: async (line) => (await it.shell(line)).toString(),
+    screen: () => it.screenshot(),
     close: () => it.close(),
   }
 }
 
 async function test(part) {
-  const { page, shell, close } = await (device ? phone() : browser())
+  const { page, shell, screen, close } = await (device ? phone() : browser())
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.setDefaultTimeout(device ? 30000 : 8000)
-  const shot = (name) =>
-    page.screenshot({ path: path.join(shots, 'android-' + name + '.png') })
+  const shot = async (name) => {
+    const file = path.join(shots, 'android-' + name + '.png')
+    if (screen) fs.writeFileSync(file, await screen())
+    else await page.screenshot({ path: file })
+  }
+  // a page reached through adb is not known to have a touch screen
+  const tap = (what) => (device ? what.click() : what.tap())
   const press = (name) =>
-    page.getByRole('button', { name, exact: true }).first().tap()
+    tap(page.getByRole('button', { name, exact: true }).first())
   const title = () => page.textContent('h1')
   const sound = () =>
     page.evaluate(() => {
@@ -166,7 +172,10 @@ async function test(part) {
     )
     await moving()
     const bar = await page.locator('input[aria-label=进度]').boundingBox()
-    await page.touchscreen.tap(bar.x + bar.width / 2, bar.y + bar.height / 2)
+    await page[device ? 'mouse' : 'touchscreen'][device ? 'click' : 'tap'](
+      bar.x + bar.width / 2,
+      bar.y + bar.height / 2,
+    )
     await page.waitForFunction(() => {
       const a = document.querySelector('audio')
       return Math.abs(a.currentTime / a.duration - 0.5) < 0.15
@@ -181,7 +190,16 @@ async function test(part) {
     console.log('Played', first, 'then', await title(), await sound())
 
     // the back key closes what lies on top, and then leaves the app
-    const back = () => page.evaluate(() => shell.back())
+    async function back() {
+      if (!device) return page.evaluate(() => shell.back())
+      await shell('input keyevent KEYCODE_BACK')
+      await page.waitForTimeout(700)
+      return page.evaluate(() => document.visibilityState === 'visible')
+    }
+    const reopen = () =>
+      shell(`am start -W -n ${APP}/.MainActivity`).then(() =>
+        page.waitForTimeout(1500),
+      )
     await press('设置')
     await page.waitForSelector('dialog[open]')
     assert.equal(await page.getByRole('switch').count(), 3)
@@ -195,7 +213,29 @@ async function test(part) {
     await shot('ring')
     assert.equal(await back(), true)
     await page.waitForSelector('html:not(.ring-view)', { state: 'attached' })
+    if (device) {
+      // it goes on playing out of sight, and into the next song
+      await press('播放')
+      await moving()
+    }
     assert.equal(await back(), false)
+    if (device) {
+      const from = await sound()
+      await page.waitForTimeout(4000)
+      const to = await sound()
+      assert.ok(!to.paused && to.currentTime > from.currentTime + 2, 'stopped')
+      const name = await title()
+      await page.evaluate(() => {
+        const a = document.querySelector('audio')
+        a.currentTime = a.duration - 1
+      })
+      await page.waitForTimeout(6000)
+      assert.notEqual(await title(), name)
+      assert.equal((await sound()).paused, false)
+      console.log('Out of sight:', name, 'went on to', await title())
+      await reopen()
+      await press('暂停')
+    }
 
     // the whole screen
     await page.waitForTimeout(700)
@@ -215,8 +255,8 @@ async function test(part) {
   async function platform(name) {
     await page.selectOption('select[aria-label=音乐平台]', name)
     await page.waitForTimeout(600)
-    await page.locator('.rail button').nth(1).tap()
-    await page.getByRole('button', { name: /^浏览公开歌单/ }).tap()
+    await tap(page.locator('.rail button').nth(1))
+    await tap(page.getByRole('button', { name: /^浏览公开歌单/ }))
     await page.locator('.songrow').nth(3).waitFor({ timeout: 30000 })
     await fits()
     await page.waitForTimeout(1200)
@@ -224,7 +264,7 @@ async function test(part) {
     if (!device) await signIn(name)
     // a song of the chart plays, and the rest of the chart comes after it
     const row = page.locator('.songrow').filter({ hasNotText: 'VIP' }).first()
-    await row.locator('button').first().tap()
+    await tap(row.locator('button').first())
     await moving()
     const queue = await page.locator('.tally, .bay').first().textContent()
     const src = await page.evaluate(
@@ -266,7 +306,9 @@ async function test(part) {
 }
 async function all() {
   fs.mkdirSync(shots, { recursive: true })
-  const parts = offline ? ['player'] : ['player', 'cloud', 'qq']
+  const every = ['player', 'cloud', 'qq']
+  const named = every.filter((part) => process.argv.includes(part))
+  const parts = named.length ? named : every
   if (device) for (const part of parts) await test(part)
   else {
     const done = await Promise.allSettled(parts.map(test))
