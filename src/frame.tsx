@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from 'react'
 import { Dial, Track, useAim, type Transport } from './dial'
-import { Rings } from './rings'
+import { Rings, type Hand } from './rings'
 import type { Line } from './words'
 import { FindIcon, Logo, PlatformMark, SwapIcon } from './marks'
 
@@ -582,6 +582,8 @@ export function useRingView() {
   )
   return { open, toggle: () => ringMove(!ringOpen) }
 }
+/** Back to the split, for whoever opens something that stands in it. */
+export const ringShut = () => ringOpen && ringMove(false)
 
 /**
  * The block on the seam: our logo, or the mark of the platform whose account is
@@ -758,26 +760,51 @@ function Marks({ x, y, k }: { x: number; y: number; k: number }) {
   )
 }
 
+/** Whoever has a page of their own can be pressed. */
+export type Singer = { name: string; visit?: () => void }
+
 /**
  * The song in the ring view: the title with the artist under it, printed on the
  * funnel's wall at three o'clock in the slot that the shader cuts for them
  * (rings.tsx). A title that would come out small on one line takes two.
  */
-function Credit({ title, artist }: { title: string; artist: string }) {
+function Credit({
+  title,
+  artist,
+  artists,
+}: {
+  title: string
+  artist: string
+  artists?: Singer[]
+}) {
   const { all, longest } = tallWidth(title)
   const two = all > 7.4 && longest < all * 0.8
   const em = Math.max(two ? Math.max(longest, all * 0.58) : all, 1)
   return (
-    <span className="orbit-tag" aria-hidden="true">
+    <span className="orbit-tag">
       <span
         key={title + artist}
         className={two ? 'credit two' : 'credit'}
         style={{ '--em': em.toFixed(2) } as CSSProperties}
       >
-        <b>
+        <b aria-hidden="true">
           <Tall text={title} ghost />
         </b>
-        <small data-t={artist} />
+        {artists?.some((a) => a.visit) ? (
+          <small>
+            {artists.map((a, i) => (
+              <button
+                key={i}
+                aria-label={a.name}
+                data-t={(i ? '/ ' : '') + a.name}
+                disabled={!a.visit}
+                onClick={a.visit}
+              />
+            ))}
+          </small>
+        ) : (
+          <small data-t={artist} aria-hidden="true" />
+        )}
       </span>
     </span>
   )
@@ -803,6 +830,7 @@ export function Plate({
   duration,
   title,
   artist,
+  artists,
   line,
   dial,
   children,
@@ -817,6 +845,7 @@ export function Plate({
   duration: number
   title: string
   artist: string
+  artists?: Singer[]
   line?: Line
   dial: Transport
   children: ReactNode
@@ -825,6 +854,7 @@ export function Plate({
   const length = Number.isFinite(duration) && duration > 0 ? duration : 0
   const ratio = length ? Math.min(1, Math.max(0, position / length)) : 0
   const { aim, held, setAim } = useAim(ratio)
+  const hand = useRef<Hand>({ turn: 0, held: false }).current
   return (
     <div className={'plate' + (playing ? ' live' : '')}>
       <Rings
@@ -834,11 +864,12 @@ export function Plate({
         duration={length}
         aim={aim}
         line={line}
+        hand={hand}
       />
       <div className="orbit">
         {children}
         {/* these stand in the ring's space; rings.tsx moves the eye */}
-        <Credit title={title} artist={artist} />
+        <Credit title={title} artist={artist} artists={artists} />
         <div
           className="orbit-plane"
           style={{ '--z': 0.1 } as CSSProperties}
@@ -854,13 +885,22 @@ export function Plate({
           <Marks x={94} y={28} k={1.25} />
         </div>
         <Track
-          ratio={ratio}
+          ratio={aim ?? ratio}
           duration={length}
           aim={held}
           setAim={setAim}
           seek={length ? dial.seek : undefined}
+          hand={hand}
+          platter={dial.platter}
         />
         <Dial seed={hash(seed)} playing={playing} {...dial} />
+        {held != null && (
+          <b
+            className="orbit-time"
+            aria-hidden="true"
+            data-t={clock(held * length)}
+          />
+        )}
       </div>
       <i className="plate-x" aria-hidden="true" />
       <i className="plate-grain" aria-hidden="true" />

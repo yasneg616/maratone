@@ -31,6 +31,8 @@
   box-sizing: border-box;
 }
 :root {
+  /* the player shows itself what is pressed; no phone needs to draw a box on it */
+  -webkit-tap-highlight-color: transparent;
   --void: #0e0e10;
   --ink: #151517;
   --panel: #1c1d21;
@@ -593,6 +595,9 @@ dialog,
   translate: -50% -50%;
   /* the eye in front of the ring's funnel; rings.tsx steps it aside */
   perspective: var(--m);
+  /* on the box, not on the circle in it: there a phone takes no notice of it and
+     scrolls the hand away */
+  touch-action: none;
 }
 :is(.ring-view, .ring-drag, .ring-snap) .plate {
   background: #050409;
@@ -678,6 +683,30 @@ dialog,
   background: #07051a;
   will-change: translate;
 }
+/* the hand on the ring turns the print too (dial.tsx) */
+.orbit-turn {
+  position: absolute;
+  inset: 0;
+}
+/* and while it does, the cover says how far it has come */
+.orbit-time {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 4;
+  translate: -50% -50%;
+  padding: 0.2em 0.45em 0.16em;
+  background: var(--acid);
+  color: #151517;
+  font: 400 clamp(22px, calc(var(--m) * 0.052), 44px) / 1 var(--grid);
+  pointer-events: none;
+}
+.orbit-time::after {
+  content: attr(data-t);
+}
+.orbit:has(.orbit-time) .press-cue {
+  visibility: hidden !important;
+}
 /* what a slide uncovers: which way it goes, in acid once letting go would do it */
 .press-way {
   position: absolute;
@@ -736,7 +765,7 @@ dialog,
 .orbit-press:is([data-way], [data-held]) .press-cue {
   visibility: hidden !important;
 }
-/* the gap round the cover: the shader draws the line, this takes the pointer */
+/* everything round the cover, out to the box's corners: this takes the hand */
 .orbit-track {
   position: absolute;
   inset: 0;
@@ -748,17 +777,19 @@ dialog,
 .orbit-track circle {
   fill: none;
   stroke: transparent;
-  stroke-width: 5.2;
+  stroke-width: 63.2;
   pointer-events: stroke;
-  cursor: pointer;
-  touch-action: none;
+  cursor: grab;
   outline: none;
+}
+.orbit-track circle:active {
+  cursor: grabbing;
 }
 .orbit-track circle[aria-disabled="true"] {
   pointer-events: none;
 }
 .orbit-track circle:focus-visible {
-  stroke: rgba(228, 229, 232, 0.28);
+  stroke: rgba(228, 229, 232, 0.12);
 }
 /* the title and the artist, printed on the funnel's wall at three o'clock: they
    start at the far end and run towards the eye, in the slot the shader cuts for
@@ -771,7 +802,9 @@ dialog,
   position: absolute;
   left: 50%;
   top: 50%;
-  z-index: 2;
+  /* over the ring's own grip: an artist can be pressed */
+  z-index: 4;
+  pointer-events: none;
   translate: 0 -50%;
   transform-origin: 0 50%;
   /* out to the wall (RHO), then along it: it leans out by atan(1 / FLARE). Set at
@@ -817,8 +850,33 @@ dialog,
   text-overflow: ellipsis;
 }
 .credit b i::after,
-.credit small::after {
+.credit small::after,
+.credit button::after {
   content: attr(data-t);
+}
+/* small print, but a finger's height to press: from the title's foot to past
+   the slot's edge */
+.credit small:has(> button) {
+  margin: calc(var(--u) * -0.022) 0 calc(var(--u) * -0.034);
+  padding: calc(var(--u) * 0.022) 0 calc(var(--u) * 0.034);
+}
+.credit button {
+  margin: calc(var(--u) * -0.022) 0.6em calc(var(--u) * -0.034) 0;
+  padding: calc(var(--u) * 0.022) 0 calc(var(--u) * 0.034);
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.credit button:is(:hover, :active, :focus-visible):not(:disabled) {
+  background: none;
+  color: var(--acid);
+}
+.credit button:focus-visible {
+  outline: 0;
+  text-decoration: underline;
 }
 /* black strip over the ring: the codes, then the MV mark and the time, then the
    loop mode and the volume, then the window's caption buttons. In the split the
@@ -3316,6 +3374,46 @@ dialog.arc.idle {
 }
 .arc-pads button:disabled {
   color: var(--chalk-dim);
+}
+/* the one question the wall asks: a video over a line that costs money */
+.arc-ask {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 5;
+  width: min(420px, 100vw - 40px);
+  translate: -50% -50%;
+  padding: 20px 20px 18px;
+  border-left: 6px solid var(--acid);
+  background: var(--ink);
+  color: var(--text);
+}
+.arc-ask b {
+  font-size: 19px;
+}
+.arc-ask p {
+  margin: 10px 0 18px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--chalk);
+}
+.arc-ask span {
+  display: flex;
+  gap: 6px;
+}
+.arc-ask button {
+  flex: 1;
+  height: 46px;
+  border-radius: 2px;
+  background: var(--slab-hi);
+  color: var(--text);
+  font-size: 14px;
+  text-align: center;
+  justify-content: center;
+}
+.arc-ask button.acid {
+  background: var(--acid);
+  color: var(--ink);
 }
 .arc-bar {
   position: absolute;

@@ -8,6 +8,7 @@ import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.net.ConnectivityManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -300,6 +301,12 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void immersive(boolean on) {
             main.post(() -> MainActivity.this.immersive(on));
+        }
+
+        /** Mobile data, or a Wi-Fi that somebody's phone gives out. */
+        @JavascriptInterface
+        public boolean metered() {
+            return getSystemService(ConnectivityManager.class).isActiveNetworkMetered();
         }
 
         @JavascriptInterface

@@ -1,6 +1,7 @@
 import { tr } from './language'
 import {
   useEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -28,6 +29,8 @@ import { useAim } from './dial'
 import { arch, createFilm, HALF } from './film'
 import { Load } from './load'
 import { Logo } from './marks'
+
+const metered = () => !!window.media.metered?.()
 
 /* 沉浸模式 (immersive mode). The track plays on a curved wall: the cover is
    posterised into six bands and cut into scenes (sky with a flock, block
@@ -867,7 +870,14 @@ export function Arc({
   }, [intro])
   // The video comes in by itself while the scenes are up. Its place in the song
   // is worked out once and remembered.
-  const reel = wanted && motionOn() ? track.film?.key : undefined
+  const own = wanted && motionOn() ? track.film?.key : undefined
+  // a video over the phone's own line costs money: nothing of it is fetched
+  // until that was agreed to. The answer holds until the wall is left; the
+  // network is looked at again for every song.
+  const [spend, setSpend] = useState<boolean>()
+  const costly = useMemo(() => !!own && metered(), [own])
+  const asking = costly && spend === undefined
+  const reel = costly && !spend ? undefined : own
   useEffect(() => {
     if (!reel || !track.film) return
     const { load, sound, follow } = track.film
@@ -1128,6 +1138,28 @@ export function Arc({
                 {Number.isFinite(remain) ? '−' + clock(remain) : 'LIVE'}
               </span>
             </div>
+          </div>
+        )}
+        {asking && phase === 'on' && (
+          <div
+            className="arc-ask"
+            role="alertdialog"
+            aria-label={tr('正在使用流量')}
+          >
+            <b>{tr('正在使用流量')}</b>
+            <p>{tr('播放 MV 一首约用 80–330 MB。不播放时，沉浸模式照常显示。')}</p>
+            <span>
+              <button onMouseDown={hold} onClick={() => setSpend(false)}>
+                {tr('不播放 MV')}
+              </button>
+              <button
+                className="acid"
+                onMouseDown={hold}
+                onClick={() => setSpend(true)}
+              >
+                {tr('播放 MV')}
+              </button>
+            </span>
           </div>
         )}
         {!hud && phase === 'on' && (

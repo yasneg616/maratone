@@ -476,6 +476,9 @@ async function test() {
     await click('沉浸模式')
     await mv('MV 1080P · SYNC')
     await p.waitForFunction(() => !document.querySelector('.arc.intro'))
+    // on a slow machine the controls have gone by now: the mouse brings them back
+    await p.mouse.move(600, 300)
+    await p.mouse.move(620, 310)
     const wire = p.locator('.arc').getByRole('slider', { name: '进度' })
     const line = await wire.boundingBox()
     const y = line.y + line.height / 2

@@ -73,6 +73,7 @@ async function browser() {
       shut: () => shell.closed(),
       immersive: (on) => (told.immersive = on),
       now: (song) => (told.now = JSON.parse(song)),
+      metered: () => !!told.metered,
     }
   })
   await phone.route(ORIGIN + '/**', (route) => {
@@ -116,7 +117,10 @@ async function test(part) {
   page.on('pageerror', (e) => errors.push(e.message))
   page.setDefaultTimeout(process.env.CI ? 60000 : device ? 30000 : 8000)
   const shot = async (name) => {
-    const file = path.join(shots, 'android-' + name + '.png')
+    const file = path.join(
+      shots,
+      (device ? 'android-' : 'page-') + name + '.png',
+    )
     if (screen) fs.writeFileSync(file, await screen())
     else await page.screenshot({ path: file })
   }
@@ -144,6 +148,77 @@ async function test(part) {
       null,
       { timeout: 30000 },
     )
+  // a finger, with the size of one: what it misses, the page looks for near it
+  const touch = await page.context().newCDPSession(page)
+  const put = (type, x, y) =>
+    touch.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: x == null ? [] : [{ x, y, radiusX: 12, radiusY: 12 }],
+    })
+  const poke = async (x, y) => {
+    await put('touchStart', x, y)
+    await page.waitForTimeout(40)
+    await put('touchEnd')
+  }
+  /** Takes the ring at three o'clock and turns it; `held` runs before it lets go. */
+  async function twist(turns, held) {
+    const b = await page.locator('.orbit-press').boundingBox()
+    const at = (turn) => [
+      b.x + b.width / 2 + Math.cos(turn * 2 * Math.PI) * b.width * 0.82,
+      b.y + b.height / 2 + Math.sin(turn * 2 * Math.PI) * b.width * 0.82,
+    ]
+    await put('touchStart', ...at(0))
+    for (let i = 1; i <= 24; i++) {
+      await put('touchMove', ...at((turns * i) / 24))
+      await page.waitForTimeout(12)
+    }
+    await held?.()
+    await put('touchEnd')
+  }
+  const state = () =>
+    page.evaluate(() => {
+      const a = document.querySelector('audio')
+      return {
+        at: a.currentTime / a.duration,
+        rate: a.playbackRate,
+        paused: a.paused,
+      }
+    })
+  async function ring() {
+    await press('播放')
+    await moving()
+    const name = await title()
+    const before = await state()
+    // a quarter of a turn is a quarter of the song, and it stands still meanwhile
+    await twist(0.25, async () => {
+      const a = await state()
+      await shot('ring-held')
+      const b = await state()
+      assert.deepEqual([a.rate, a.paused, b.at], [0, false, a.at])
+      assert.equal(await page.locator('.orbit-time').count(), 1)
+    })
+    await page.waitForFunction(
+      () => document.querySelector('audio').playbackRate === 1,
+    )
+    const after = await state()
+    const gone = after.at - before.at
+    assert.ok(gone > 0.2 && gone < 0.36, 'turned by ' + gone)
+    assert.equal(after.paused, false)
+    await twist(-0.2)
+    await page.waitForTimeout(500)
+    const back = (await state()).at - after.at
+    assert.ok(back < -0.12 && back > -0.24, 'turned back by ' + back)
+    // nothing on the ring but the cover pauses
+    const print = await page.locator('.credit').boundingBox()
+    await poke(print.x + print.width / 3, print.y + print.height * 0.8)
+    await page.waitForTimeout(400)
+    assert.equal((await state()).paused, false)
+    const cover = await page.locator('.orbit-press').boundingBox()
+    await poke(cover.x + cover.width / 2, cover.y + cover.height / 2)
+    await page.waitForFunction(() => document.querySelector('audio').paused)
+    assert.equal(await title(), name)
+    console.log('Turned by', gone.toFixed(2), 'and', back.toFixed(2))
+  }
   async function player() {
     assert.equal(
       await page.evaluate(() => document.documentElement.dataset.os),
@@ -213,6 +288,7 @@ async function test(part) {
     await page.waitForTimeout(900)
     await fits()
     await shot('ring')
+    await ring()
     assert.equal(await back(), true)
     await page.waitForSelector('html:not(.ring-view)', { state: 'attached' })
     if (device) {
@@ -265,7 +341,10 @@ async function test(part) {
     await shot(name)
     if (!device) await signIn(name)
     // a song of the chart plays, and the rest of the chart comes after it
-    const row = page.locator('.songrow').filter({ hasNotText: 'VIP' }).first()
+    const free = page.locator('.songrow').filter({ hasNotText: 'VIP' })
+    const filmed = free.filter({ has: page.locator('.mv') })
+    const video = name === 'cloud' && (await filmed.count()) > 0
+    const row = (video ? filmed : free).first()
     await tap(row.locator('button').first())
     await moving()
     const queue = await page.locator('.tally, .bay').first().textContent()
@@ -281,7 +360,64 @@ async function test(part) {
       queue.match(/\d+\s*\/\s*\d+/)?.[0],
     )
     assert.match(queue, /\/\s*(100|200)/)
+    // without its sound the scratching makes up its own (src/scratch.ts)
+    console.log(
+      name,
+      'can be overheard:',
+      await page.evaluate(() => {
+        try {
+          return document.querySelector('audio').captureStream().active
+        } catch (error) {
+          return error.name
+        }
+      }),
+    )
+    // the artist in the ring leads to their page, and the song plays on
+    await press('环盘视图')
+    await page.waitForTimeout(1200)
+    const artist = page.locator('.credit button').first()
+    const line = await artist.boundingBox()
+    await shot(name + '-ring')
+    await poke(line.x + Math.min(30, line.width / 2), line.y + line.height / 2)
+    await page.waitForSelector('.cloud')
+    await page.waitForSelector('html:not(.ring-view)', { state: 'attached' })
+    await page.locator('.songrow').first().waitFor({ timeout: 30000 })
+    assert.equal((await state()).paused, false)
+    await shot(name + '-artist')
     await page.evaluate(() => shell.command('toggle'))
+    if (video) await data()
+  }
+  /** Over mobile data no video is fetched before that was agreed to. */
+  async function data() {
+    await tap(page.locator('.rail button').first())
+    await page.waitForTimeout(400)
+    const asked = page.locator('.arc-ask')
+    if (device) {
+      // the emulator's Wi-Fi off: what is left is its mobile network
+      await shell('svc wifi disable')
+      await page.waitForFunction(() => Native.metered(), null, {
+        timeout: 20000,
+      })
+    } else await page.evaluate(() => (told.metered = true))
+    await press('沉浸模式')
+    await asked.waitFor()
+    await page.waitForTimeout(700)
+    await shot('data')
+    await tap(asked.getByRole('button', { name: '不播放 MV' }))
+    await asked.waitFor({ state: 'detached' })
+    await page.waitForTimeout(1500)
+    assert.match(await page.locator('.arc-top').textContent(), /MV ---/)
+    await page.evaluate(() => shell.back())
+    await page.waitForSelector('.arc', { state: 'detached' })
+    await press('沉浸模式')
+    await tap(asked.getByRole('button', { name: '播放 MV', exact: true }))
+    await page.waitForFunction(() =>
+      /MV (LOAD|\d+P)/.test(document.querySelector('.arc-top').textContent),
+    )
+    await page.evaluate(() => shell.back())
+    await page.waitForSelector('.arc', { state: 'detached' })
+    if (device) await shell('svc wifi enable')
+    console.log('Asked before a video over mobile data')
   }
   async function signIn(name) {
     await page

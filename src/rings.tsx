@@ -1121,6 +1121,14 @@ class Camera {
   }
 }
 
+/** The hand on the ring: how many turns it has made in all, clockwise above 0. */
+export type Hand = {
+  turn: number
+  held: boolean
+  /** the ring may be asleep when it is taken */
+  wake?: () => void
+}
+
 /**
  * The ring canvas, filling the plate behind the cover disc. It only runs
  * while it is on screen (the split hides it), holds its last picture when
@@ -1135,6 +1143,7 @@ export function Rings(props: {
   /** where the position is being dragged to */
   aim?: number
   line?: Line
+  hand: Hand
 }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const now = useRef(props)
@@ -1148,6 +1157,8 @@ export function Rings(props: {
     const top = parseFloat(getComputedStyle(canvas).getPropertyValue('--top'))
     const orbit = canvas.parentElement!.querySelector<HTMLElement>('.orbit')!
     const camera = new Camera()
+    const { hand } = now.current
+    let turned = hand.turn
     let gl = painter(canvas)
     let scene: Scene | null = null
     let cut = -1
@@ -1247,6 +1258,11 @@ export function Rings(props: {
       }
       if (over.done < 0) over.done = 0
       const goal = aim ?? ratio
+      if (hand.held) {
+        const off = goal !== over.done
+        over.done = goal
+        return off
+      }
       if (!moving) {
         const off = Math.abs(goal - over.done) > 0.0005
         if (off) over.done = goal
@@ -1328,9 +1344,14 @@ export function Rings(props: {
         fresh = tick()
         idle = !fresh
       }
-      const drift = moving && now.current.playing
+      const drift = moving && now.current.playing && !hand.held
       const dt = Math.min(100, t - last) / 1000
       if (drift) rot = (rot + dt * DRIFT) % A
+      if (hand.turn !== turned) {
+        rot = (((rot + (hand.turn - turned) * A) % A) + A) % A
+        turned = hand.turn
+        fresh = true
+      }
       const going =
         moving && (camera.step(dt, drift, now.current.ratio) || drift)
       last = t
@@ -1346,13 +1367,18 @@ export function Rings(props: {
         show()
         drawn = t
       }
-      return idle && !going && !fresh && !wear.busy
+      return idle && !going && !fresh && !wear.busy && !hand.held
     }
     const run = () => {
       if (turn(performance.now())) nap = window.setTimeout(run, 100)
       else frame = requestAnimationFrame(run)
     }
     run()
+    hand.wake = () => {
+      clearTimeout(nap)
+      cancelAnimationFrame(frame)
+      run()
+    }
     const size = new ResizeObserver(() => {
       const { clientWidth: w, clientHeight: h } = canvas
       const shown = canvas.width > 0
@@ -1385,7 +1411,9 @@ export function Rings(props: {
       lanes.forEach((c, i) => c.width === LANE.w && gl?.words(i, c))
       show()
     }
-    window.addEventListener('pointermove', camera.aim, { passive: true })
+    // held, the ring moves with the hand and with nothing else
+    const lean = (e: PointerEvent) => hand.held || camera.aim(e)
+    window.addEventListener('pointermove', lean, { passive: true })
     canvas.addEventListener('webglcontextlost', lost)
     canvas.addEventListener('webglcontextrestored', back)
     return () => {
@@ -1393,7 +1421,8 @@ export function Rings(props: {
       clearTimeout(nap)
       rest()
       size.disconnect()
-      window.removeEventListener('pointermove', camera.aim)
+      window.removeEventListener('pointermove', lean)
+      hand.wake = undefined
       canvas.removeEventListener('webglcontextlost', lost)
       canvas.removeEventListener('webglcontextrestored', back)
     }

@@ -8,7 +8,8 @@ import {
 } from 'react'
 import { Pause, Play, SkipBack, SkipForward } from 'lucide-react'
 import { clock, motionOn } from './frame'
-import { Disc } from './rings'
+import { Disc, type Hand } from './rings'
+import type { Platter } from './scratch'
 
 /** What the ring can do with the track that is on. */
 export type Transport = {
@@ -18,6 +19,8 @@ export type Transport = {
   next: () => void
   /** absent while the track has no known length */
   seek?: (ratio: number) => void
+  /** what the hand on the ring does to the sound, where that is ours */
+  platter?: Platter
 }
 
 /** how far the cover must be pulled, as a part of its width */
@@ -214,11 +217,13 @@ export function Dial({
       <span className="press-way next" aria-hidden="true">
         <SkipForward />
       </span>
-      <Disc
-        seed={seed}
-        hold={() => (gone.current ? ended.current - performance.now() : 0)}
-        onPrint={enter}
-      />
+      <span className="orbit-turn" aria-hidden="true">
+        <Disc
+          seed={seed}
+          hold={() => (gone.current ? ended.current - performance.now() : 0)}
+          onPrint={enter}
+        />
+      </span>
       <span className="press-cue" aria-hidden="true">
         {playing ? <Pause /> : <Play />}
       </span>
@@ -226,36 +231,90 @@ export function Dial({
   )
 }
 
-/** The gap between cover and ring, where the green line runs (rings.tsx draws
-    it): press or drag round it to move in the track. */
+/** how far out the green line is, in hundredths of the box, and how far off it a
+    press still counts: a finger is wider than a pointer */
+const LINE = 39.34
+const NEAR = { mouse: 3.2, touch: 7 }
+/** how far the hand moves before it turns the ring, in pixels */
+const SLACK = { mouse: 3, touch: 7 }
+
+/**
+ * Everything round the cover is the record: take it anywhere and turn it, and
+ * the song goes along, once round for the whole of it. While it is held the
+ * music is scratched (scratch.ts). A press on the green line in the gap
+ * (rings.tsx draws it) goes straight to that place.
+ */
 export function Track({
   ratio,
   duration,
   aim,
   setAim,
   seek,
+  hand,
+  platter,
 }: {
   ratio: number
   duration: number
   aim?: number
   setAim: (ratio?: number) => void
   seek?: (ratio: number) => void
+  hand: Hand
+  platter?: Platter
 }) {
   const ref = useRef<SVGSVGElement>(null)
   const shown = aim ?? ratio
-  const held = useRef(0)
-  const turn = (e: { clientX: number; clientY: number }) => {
+  const now = useRef(ratio)
+  now.current = ratio
+  const grip = useRef<{
+    x: number
+    y: number
+    /** when and at what angle the hand was seen last */
+    t: number
+    last: number
+    /** where it has taken the song */
+    at: number
+    line: boolean
+    moved: boolean
+  }>(undefined)
+  const disc = () =>
+    ref.current?.parentElement?.querySelector<HTMLElement>('.orbit-turn')
+  const from = useRef(0)
+
+  /** Where the pointer is: how far round from twelve o'clock, and how far out. */
+  const spot = (e: { clientX: number; clientY: number }) => {
     const b = ref.current!.getBoundingClientRect()
-    const a = Math.atan2(
-      e.clientY - b.top - b.height / 2,
-      e.clientX - b.left - b.width / 2,
-    )
-    return (a / (2 * Math.PI) + 1.25) % 1
+    const x = e.clientX - b.left - b.width / 2
+    const y = e.clientY - b.top - b.height / 2
+    return {
+      at: (Math.atan2(y, x) / (2 * Math.PI) + 1.25) % 1,
+      far: (Math.hypot(x, y) / b.width) * 200,
+    }
   }
+  function letGo() {
+    const g = grip.current
+    grip.current = undefined
+    if (!g?.moved) return
+    hand.held = false
+    platter?.drop()
+    // the cover turns upright again, the shorter way
+    const el = disc()
+    if (!el) return
+    const off = (hand.turn - from.current) % 1
+    const back = off - Math.round(off)
+    el.style.rotate = back + 'turn'
+    void el.offsetWidth
+    if (motionOn())
+      el.style.transition = 'rotate 420ms cubic-bezier(.2,.8,.2,1)'
+    el.style.rotate = '0turn'
+  }
+  const leave = useRef(letGo)
+  leave.current = letGo
+  useEffect(() => () => leave.current(), [])
+
   return (
     <svg ref={ref} className="orbit-track" viewBox="-100 -100 200 200">
       <circle
-        r="39.34"
+        r="68.4"
         role="slider"
         tabIndex={seek ? 0 : -1}
         aria-label={tr('进度')}
@@ -265,25 +324,65 @@ export function Track({
         aria-valuenow={Math.round(shown * duration) || 0}
         aria-valuetext={clock(shown * duration)}
         onPointerDown={(e) => {
-          if (!seek || e.button !== 0) return
+          if (!seek || e.button !== 0 || grip.current) return
           e.currentTarget.setPointerCapture(e.pointerId)
-          held.current = turn(e)
-          setAim(held.current)
+          const { at, far } = spot(e)
+          const mouse = e.pointerType === 'mouse'
+          const line = Math.abs(far - LINE) < NEAR[mouse ? 'mouse' : 'touch']
+          grip.current = {
+            x: e.clientX,
+            y: e.clientY,
+            t: e.timeStamp,
+            last: at,
+            at: line && mouse ? at : -1,
+            line,
+            moved: false,
+          }
+          // a pointer means the place it presses; a finger only covers it
+          if (line && mouse) setAim(at)
         }}
         onPointerMove={(e) => {
-          if (aim == null) return
-          const at = turn(e)
+          const g = grip.current
+          if (!g) return
+          const { at, far } = spot(e)
+          if (!g.moved) {
+            const slack = SLACK[e.pointerType === 'mouse' ? 'mouse' : 'touch']
+            if (Math.hypot(e.clientX - g.x, e.clientY - g.y) < slack) return
+            g.moved = true
+            if (g.at < 0) g.at = now.current
+            hand.held = true
+            hand.wake?.()
+            platter?.hold()
+            from.current = hand.turn
+            const el = disc()
+            if (el) el.style.transition = ''
+          }
+          const way = at - g.last
+          const by = way - Math.round(way)
+          const ms = e.timeStamp - g.t
+          g.last = at
+          g.t = e.timeStamp
+          // over the middle of the cover there is no telling which way round
+          if (far < 14) return
+          hand.turn += by
+          disc()!.style.rotate = hand.turn - from.current + 'turn'
+          platter?.turn(by, ms)
           // twelve o'clock is a wall: the end does not run over into the start
-          if (Math.abs(at - held.current) < 0.5) held.current = at
-          else held.current = held.current > 0.5 ? 1 : 0
-          setAim(held.current)
+          g.at = Math.min(0.999, Math.max(0, g.at + by))
+          setAim(g.at)
         }}
-        onPointerUp={() => {
-          if (aim == null) return
-          seek?.(Math.min(held.current, 0.999))
+        onPointerUp={(e) => {
+          const g = grip.current
+          if (!g) return
+          if (g.moved) seek?.(g.at)
+          else if (g.line) seek?.(Math.min(0.999, spot(e).at))
+          letGo()
           setAim()
         }}
-        onPointerCancel={() => setAim()}
+        onPointerCancel={() => {
+          letGo()
+          setAim()
+        }}
         onKeyDown={(e) => {
           const step =
             e.code === 'ArrowRight' || e.code === 'ArrowUp'

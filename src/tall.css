@@ -313,6 +313,11 @@
     min-width: 40px;
   }
 
+  /* the artist in the ring: at a phone's size the print would be too fine */
+  .credit small {
+    font-size: calc(var(--u) * 0.023);
+  }
+
   .arc-pads {
     left: 14px;
     right: 14px;

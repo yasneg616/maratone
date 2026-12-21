@@ -23,6 +23,7 @@ import {
   pad,
   paintChannel,
   Seam,
+  ringShut,
   useRingView,
   Swap,
   useSheet,
@@ -64,6 +65,7 @@ import {
 import { Lyrics, useLyricLine } from './Lyrics'
 import { Arc, type ArcTrack } from './arc'
 import { ear, overhear } from './pulse'
+import { platter, type Platter } from './scratch'
 import { DeskLyrics, DeskSwitch, useDesk, useDeskFeed } from './desk'
 import {
   Cloud,
@@ -127,6 +129,8 @@ declare global {
         cover: string
         playing: boolean
       }) => void
+      /** Android: whether the network costs by what goes over it */
+      metered?: () => boolean
     }
   }
 }
@@ -647,7 +651,12 @@ function Player({
     }
   }, [])
   // the ring moves to what is playing
-  useEffect(() => overhear(ear(audio.current!)), [])
+  const [record, setRecord] = useState<Platter>()
+  useEffect(() => {
+    const near = ear(audio.current!)
+    setRecord(platter(audio.current!, near.last))
+    return overhear(near)
+  }, [])
   // whose account is connected: its mark stands on the seam
   useEffect(() => {
     let here = true
@@ -1281,6 +1290,15 @@ function Player({
         duration={track.duration}
         title={track.title}
         artist={track.artist}
+        artists={track.song?.artists.map(({ id, name }) => ({
+          name,
+          visit: id
+            ? () => {
+                ringShut()
+                browse({ page: { type: 'artist', id } })
+              }
+            : undefined,
+        }))}
         line={
           sung && {
             key: trackKey + '|' + sung.at,
@@ -1294,6 +1312,7 @@ function Player({
           toggle,
           next: () => step(1),
           seek: still ? undefined : jump,
+          platter: record,
         }}
         mark={
           video && (

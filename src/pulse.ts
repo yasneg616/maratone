@@ -2,6 +2,8 @@
    plays. The sound is only overheard, so playing never depends on any of this;
    where nothing can be heard, the ring keeps its own time. */
 
+import type { Groove } from './scratch'
+
 export type Beat = {
   /** strength of a hit since the last look, 0 to 1: the bass drum */
   low: number
@@ -144,16 +146,22 @@ export class Listener {
   }
 }
 
-/** Overhears an <audio>: a copy of its sound, taken before the volume. */
-export function ear(audio: HTMLAudioElement): Source {
+/** Overhears an <audio>: a copy of its sound, taken before the volume. `last`
+    is the most recent of it, for the scratching (scratch.ts). */
+export function ear(
+  audio: HTMLAudioElement,
+): Source & { last(): Groove | undefined } {
   const player = audio as HTMLAudioElement & { captureStream(): MediaStream }
   let context: AudioContext | undefined
   let analyser: AnalyserNode
+  let memory: AnalyserNode
   let listener: Listener
   let track: MediaStreamTrack | undefined
   let node: AudioNode | undefined
   let tried = -1e9
   let looked = 0
+  /** the song that `memory` holds */
+  let whose = ''
   const levels = new Float32Array(SIZE / 2)
   function leave() {
     node?.disconnect()
@@ -171,8 +179,10 @@ export function ear(audio: HTMLAudioElement): Source {
       if (!heard) return
       node = context!.createMediaStreamSource(new MediaStream([heard]))
       node.connect(analyser)
+      node.connect(memory)
       listener = new Listener(context!.sampleRate)
       track = heard
+      whose = audio.currentSrc
     } catch {
       /* Not for us to hear: the ring keeps its own time. */
     }
@@ -187,6 +197,8 @@ export function ear(audio: HTMLAudioElement): Source {
         analyser = context.createAnalyser()
         analyser.fftSize = SIZE
         analyser.smoothingTimeConstant = 0
+        memory = context.createAnalyser()
+        memory.fftSize = 32768
       }
       context.resume().catch(() => {})
     },
@@ -202,6 +214,17 @@ export function ear(audio: HTMLAudioElement): Source {
       looked = now
       analyser.getFloatFrequencyData(levels)
       return listener.feed(levels, now)
+    },
+    last() {
+      if (!context || whose !== audio.currentSrc) return
+      const pcm = new Float32Array(memory.fftSize)
+      memory.getFloatTimeDomainData(pcm)
+      // without the silence before and after it
+      const from = pcm.findIndex((v) => Math.abs(v) > 0.004)
+      let to = pcm.length
+      while (to > 0 && Math.abs(pcm[to - 1]) <= 0.004) to--
+      if (from < 0 || to - from < context.sampleRate / 4) return
+      return { pcm: pcm.slice(from, to), rate: context.sampleRate }
     },
   }
 }

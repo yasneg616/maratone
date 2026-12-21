@@ -59,6 +59,8 @@ window.media = {
     call('qq-music', action, id, options, info),
   /** for the notification and the keys of a headset */
   now: (song) => Native.now(JSON.stringify(song)),
+  /** whether the network is one that is paid for by what goes over it */
+  metered: () => Native.metered(),
   lyrics: {
     open() {},
     line() {},
