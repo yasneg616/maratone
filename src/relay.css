@@ -1318,6 +1318,9 @@ html:not(.ring-view) .plate-head .codes {
   -webkit-text-stroke: 0.022em currentColor;
   transform: scaleX(0.74);
   transform-origin: 0 50%;
+  /* the system's own characters can reach far below their line (PingFang does),
+     over the heart and the artist: they are not to take the press */
+  pointer-events: none;
 }
 /* ▮▯▮ ✕ ◉ 02/12 ▽ ................ ■ ON AIR */
 .tally {
