@@ -99,16 +99,14 @@ v0.4.0 以降の Windows ポータブル版は「設定 › 情報と更新」�
 
 ## Linux、macOS、Android（テスト中・不安定）
 
-**この 3 つのプラットフォーム版はまだテスト中で、安定版ではありません。** 起動しない、途中で落ちる、機能が足りないことがあります。普段使いには Windows 版をお使いください。同じソースから GitHub Actions でビルドしており、正式には公開していません。
+**この 3 つのプラットフォーム版はまだテスト中で、安定版ではありません。** 起動しない、途中で落ちる、機能が足りないことがあります。普段使いには Windows 版をお使いください。
 
-GitHub にログインして [ビルド一覧](https://github.com/yasneg616/maratone/actions/workflows/build.yml)を開きます。成功したビルドを選び、ページ下部の **Artifacts** から対応する ZIP をダウンロードして展開します。
-
-| OS | Artifact | 展開後の手順 |
+| OS | v0.4.0 | インストール方法 |
 | --- | --- | --- |
-| macOS · Apple Silicon | `MARATONE-macos-arm64-unstable` | `.dmg` を開き、MARATONE を「アプリケーション」にドラッグして起動します。 |
-| macOS · Intel | `MARATONE-macos-x64-unstable` | `.dmg` を開き、MARATONE を「アプリケーション」にドラッグして起動します。 |
-| Linux · x64 | `MARATONE-linux-x64-unstable` | ファイルのある場所で `chmod +x maratone-linux-x64.AppImage` を実行し、AppImage をダブルクリックします。 |
-| Android 8.0+ | `MARATONE-android-unstable` | スマートフォンで `.apk` を開いてインストールします。署名が変わった場合は先に旧版をアンインストールしてください。端末内のアプリデータは削除されます。 |
+| macOS · Apple Silicon | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.4.0/MARATONE-macos-arm64.dmg) | `.dmg` を開き、MARATONE を「アプリケーション」にドラッグして起動します。 |
+| macOS · Intel | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.4.0/MARATONE-macos-x64.dmg) | `.dmg` を開き、MARATONE を「アプリケーション」にドラッグして起動します。 |
+| Linux · x64 | [AppImage](https://github.com/yasneg616/maratone/releases/download/v0.4.0/MARATONE-linux-x86_64.AppImage) · [tar.gz](https://github.com/yasneg616/maratone/releases/download/v0.4.0/MARATONE-linux-x64.tar.gz) | ファイルのある場所で `chmod +x MARATONE-linux-x86_64.AppImage` を実行し、AppImage をダブルクリックします。 |
+| Android 8.0+ | [APK](https://github.com/yasneg616/maratone/releases/download/v0.4.0/MARATONE-android.apk) | スマートフォンで `.apk` を開いてインストールします。署名が変わった場合は先に旧版をアンインストールしてください。端末内のアプリデータは削除されます。 |
 
 - 使えるのは NetEase Cloud Music と QQ Music だけです。Spotify と Apple Music は Windows の WebView2、「音源通道」は Windows のメディアセッションが必要です。
 - macOS 版には開発者署名がありません。初回は「システム設定 › プライバシーとセキュリティ」で許可してください。

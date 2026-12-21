@@ -99,16 +99,14 @@ By default the player asks GitHub once a day whether there is a new version, and
 
 ## Linux, macOS and Android (in testing, not stable)
 
-**The versions for these three platforms are still being tested and are not stable.** They may fail to start, crash or lack features. Use the Windows version for everyday listening. GitHub Actions builds them from the same source, and they have not been released.
+**The versions for these three platforms are still being tested and are not stable.** They may fail to start, crash or lack features. Use the Windows version for everyday listening.
 
-Sign in to GitHub and open the [build history](https://github.com/yasneg616/maratone/actions/workflows/build.yml). Choose a successful run, scroll to **Artifacts**, then download and unzip the package for your system.
-
-| System | Artifact | After extraction |
+| System | v0.4.0 | Installation |
 | --- | --- | --- |
-| macOS · Apple Silicon | `MARATONE-macos-arm64-unstable` | Open the `.dmg`, drag MARATONE to Applications and launch it. |
-| macOS · Intel | `MARATONE-macos-x64-unstable` | Open the `.dmg`, drag MARATONE to Applications and launch it. |
-| Linux · x64 | `MARATONE-linux-x64-unstable` | In the download folder, run `chmod +x maratone-linux-x64.AppImage`, then double-click the AppImage. |
-| Android 8.0+ | `MARATONE-android-unstable` | Open the `.apk` on your phone and follow the prompts. If the signature changes, uninstall the old build first. This clears local app data. |
+| macOS · Apple Silicon | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.4.0/MARATONE-macos-arm64.dmg) | Open the `.dmg`, drag MARATONE to Applications and launch it. |
+| macOS · Intel | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.4.0/MARATONE-macos-x64.dmg) | Open the `.dmg`, drag MARATONE to Applications and launch it. |
+| Linux · x64 | [AppImage](https://github.com/yasneg616/maratone/releases/download/v0.4.0/MARATONE-linux-x86_64.AppImage) · [tar.gz](https://github.com/yasneg616/maratone/releases/download/v0.4.0/MARATONE-linux-x64.tar.gz) | In the download folder, run `chmod +x MARATONE-linux-x86_64.AppImage`, then double-click the AppImage. |
+| Android 8.0+ | [APK](https://github.com/yasneg616/maratone/releases/download/v0.4.0/MARATONE-android.apk) | Open the `.apk` on your phone and follow the prompts. If the signature changes, uninstall the old build first. This clears local app data. |
 
 - NetEase Cloud Music and QQ Music only. Spotify and Apple Music need WebView2, and Audio source needs the Windows media session.
 - The macOS app has no developer signature. Allow it under System Settings › Privacy & Security the first time you open it.

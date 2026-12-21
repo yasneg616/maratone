@@ -99,16 +99,14 @@ v0.4.0부터 Windows 포터블 버전은 ‘설정 › 정보와 업데이트’
 
 ## Linux, macOS, Android (테스트 중, 불안정)
 
-**이 세 플랫폼 버전은 아직 테스트 중이며 안정 버전이 아닙니다.** 실행되지 않거나 갑자기 종료되거나 기능이 빠져 있을 수 있습니다. 평소에는 Windows 버전을 사용하세요. 같은 소스에서 GitHub Actions로 빌드하며 아직 정식 배포하지 않았습니다.
+**이 세 플랫폼 버전은 아직 테스트 중이며 안정 버전이 아닙니다.** 실행되지 않거나 갑자기 종료되거나 기능이 빠져 있을 수 있습니다. 평소에는 Windows 버전을 사용하세요.
 
-GitHub에 로그인하고 [빌드 목록](https://github.com/yasneg616/maratone/actions/workflows/build.yml)을 여세요. 성공한 빌드 페이지 하단의 **Artifacts**에서 운영체제에 맞는 ZIP 파일을 내려받아 압축을 푸세요.
-
-| 운영체제 | Artifact | 압축을 푼 뒤 |
+| 운영체제 | v0.4.0 | 설치 방법 |
 | --- | --- | --- |
-| macOS · Apple Silicon | `MARATONE-macos-arm64-unstable` | `.dmg`를 열고 MARATONE을 응용 프로그램 폴더로 끌어다 놓은 뒤 실행하세요. |
-| macOS · Intel | `MARATONE-macos-x64-unstable` | `.dmg`를 열고 MARATONE을 응용 프로그램 폴더로 끌어다 놓은 뒤 실행하세요. |
-| Linux · x64 | `MARATONE-linux-x64-unstable` | 파일이 있는 폴더에서 `chmod +x maratone-linux-x64.AppImage` 명령을 실행한 뒤 AppImage를 두 번 클릭하세요. |
-| Android 8.0+ | `MARATONE-android-unstable` | 휴대폰에서 `.apk`를 열고 안내에 따라 설치하세요. 서명이 바뀌면 먼저 이전 버전을 삭제해야 합니다. 이때 기기에 저장된 앱 데이터도 삭제됩니다. |
+| macOS · Apple Silicon | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.4.0/MARATONE-macos-arm64.dmg) | `.dmg`를 열고 MARATONE을 응용 프로그램 폴더로 끌어다 놓은 뒤 실행하세요. |
+| macOS · Intel | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.4.0/MARATONE-macos-x64.dmg) | `.dmg`를 열고 MARATONE을 응용 프로그램 폴더로 끌어다 놓은 뒤 실행하세요. |
+| Linux · x64 | [AppImage](https://github.com/yasneg616/maratone/releases/download/v0.4.0/MARATONE-linux-x86_64.AppImage) · [tar.gz](https://github.com/yasneg616/maratone/releases/download/v0.4.0/MARATONE-linux-x64.tar.gz) | 파일이 있는 폴더에서 `chmod +x MARATONE-linux-x86_64.AppImage` 명령을 실행한 뒤 AppImage를 두 번 클릭하세요. |
+| Android 8.0+ | [APK](https://github.com/yasneg616/maratone/releases/download/v0.4.0/MARATONE-android.apk) | 휴대폰에서 `.apk`를 열고 안내에 따라 설치하세요. 서명이 바뀌면 먼저 이전 버전을 삭제해야 합니다. 이때 기기에 저장된 앱 데이터도 삭제됩니다. |
 
 - NetEase Cloud Music과 QQ Music만 지원합니다. Spotify와 Apple Music은 Windows의 WebView2가, 音源通道는 Windows 미디어 세션이 필요합니다.
 - macOS 버전에는 개발자 서명이 없습니다. 처음 열 때 시스템 설정 › 개인정보 보호 및 보안에서 허용하세요.
