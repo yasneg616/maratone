@@ -408,6 +408,17 @@ async function test() {
     await click('打开搜索')
     await p.fill('.global input', '测试')
     await p.press('.global input', 'Enter')
+    // the panel opens in steps, and between two of them it seems to stand still
+    await p.locator('[aria-label="添加 搜索测试"]').waitFor()
+    await p.waitForFunction(() =>
+      document
+        .getAnimations()
+        .every(
+          (a) =>
+            a.playState !== 'running' ||
+            a.effect.getTiming().iterations === Infinity,
+        ),
+    )
     await click('添加 搜索测试')
     await click('确认加入歌单')
     await p.getByText(/已添加至/).waitFor()

@@ -8,6 +8,7 @@ import {
 } from 'react'
 import { Pause, Play, SkipBack, SkipForward } from 'lucide-react'
 import { Key } from './frame'
+import { put, setting, useChoice, useSetting } from './store'
 import './desk.css'
 
 /**
@@ -55,6 +56,8 @@ declare global {
 const main = () =>
   (window.media as unknown as { lyrics?: MainBridge } | undefined)?.lyrics
 
+/** it opens by itself once, and not again with every platform */
+let opened = false
 /** Main window: whether the lyrics window is open, and a way to flip it.
  *  The lyrics window's transport keys arrive here as prev / toggle / next. */
 export function useDesk(actions: Record<DeskCommand, () => void>) {
@@ -71,6 +74,8 @@ export function useDesk(actions: Record<DeskCommand, () => void>) {
       (v) => live && setOpen(v),
       () => {},
     )
+    if (!opened && setting('desk-start')) bridge.open(true)
+    opened = true
     const off = bridge.onState(setOpen)
     const offCommand = bridge.onCommand((c) => act.current[c]?.())
     return () => {
@@ -165,19 +170,23 @@ function demo(set: (line: DeskLine) => void) {
   return () => clearInterval(timer)
 }
 
-/** Lyric size: as large as fits one line of the window, 18–32px. */
-function fit(text: string) {
+/** Lyric size: as large as fits one line of the window, 18–32px times `scale`. */
+function fit(text: string, scale: number) {
   let em = 1.2
   for (const ch of text)
     em += /[⺀-￿]/.test(ch) ? 1.02 : /\s/.test(ch) ? 0.3 : 0.64
-  return Math.max(18, Math.min(32, Math.floor(900 / em)))
+  return Math.max(16, Math.min(32 * scale, Math.floor(900 / em)))
 }
 
+const scale = { s: 0.75, m: 1, l: 1.35 }
 function Run({ line, out }: { line: DeskLine; out: boolean }) {
+  const size = scale[useChoice('desk-size') as keyof typeof scale]
   return (
     <div
       className={'run' + (out ? ' out' : '')}
-      style={{ '--size': fit(line.text) + 'px' } as CSSProperties}
+      style={
+        { '--size': fit(line.text, size) + 'px' } as CSSProperties
+      }
     >
       <div className="run-frame">
         <i className="run-crop" aria-hidden="true" />
@@ -216,9 +225,7 @@ export function DeskLyrics() {
     }, 140)
     return () => clearTimeout(timer)
   }, [line])
-  const [locked, setLocked] = useState(
-    () => localStorage.getItem('desk-lock') === '1',
-  )
+  const locked = useSetting('desk-lock')
   const [hover, setHover] = useState(false)
   useEffect(() => {
     const fx = () =>
@@ -261,10 +268,7 @@ export function DeskLyrics() {
       want(false)
     }
   }, [locked])
-  function lock(on: boolean) {
-    localStorage.setItem('desk-lock', on ? '1' : '0')
-    setLocked(on)
-  }
+  const lock = (on: boolean) => put('desk-lock', on)
   return (
     <div
       className={'desk' + (hover ? ' hover' : '') + (locked ? ' locked' : '')}

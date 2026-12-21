@@ -336,3 +336,47 @@
     letter-spacing: 0.06em;
   }
 }
+
+/* the settings: the chapters lie over the rows, and are pushed along with them */
+@media (max-width: 700px) {
+  .settings {
+    width: calc(100vw - 20px);
+    max-height: calc(100vh - 40px);
+  }
+  .settings .setup {
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    height: calc(100vh - 130px);
+    margin-left: 0;
+  }
+  .setup > nav {
+    flex-direction: row;
+    gap: 2px;
+    padding: 8px 12px;
+    overflow: auto hidden;
+    border-bottom: 1px solid var(--line);
+    scrollbar-width: none;
+  }
+  .setup > nav button {
+    gap: 7px;
+    min-height: 40px;
+    white-space: nowrap;
+  }
+  .setup-body {
+    padding: 0 16px 0 18px;
+  }
+  dialog :is(.language, .pick) {
+    max-width: 44vw;
+  }
+  .setting {
+    gap: 12px;
+  }
+  .act {
+    min-height: 38px;
+    min-width: 40px;
+  }
+  .eq {
+    gap: 4px;
+  }
+}

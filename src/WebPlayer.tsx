@@ -1,5 +1,6 @@
 import { tr } from './language'
-import { Settings, useSetting } from './settings'
+import { Settings } from './settings'
+import { choice, put, useSetting } from './store'
 import { useEffect, useMemo, useState, useRef } from 'react'
 import {
   Check,
@@ -1284,7 +1285,7 @@ export function WebPlayer({
                   aria-label={tr('看 MV')}
                   title={tr('这首歌有 MV，点开观看')}
                   onClick={() => {
-                    localStorage.setItem('arc-mv', 'on')
+                    put('arc-mv', true)
                     setArc(true)
                   }}
                 >
@@ -1473,7 +1474,11 @@ export function WebPlayer({
               // a sample begins somewhere in the song
               key:
                 source + ':' + tune + ':' + twin.mv + (sample ? ':sample' : ''),
-              load: () => window.media.twin('mv', twin),
+              load: () =>
+                window.media.twin('mv', {
+                  ...twin,
+                  height: Number(choice('mv-size')),
+                }),
               follow: (known, fit) =>
                 chase(
                   hearing,

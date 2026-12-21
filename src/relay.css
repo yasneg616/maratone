@@ -1795,6 +1795,19 @@ html:not(.ring-view) .plate-head .codes {
   font-size: 12px;
   opacity: 0.8;
 }
+:root[data-lyric="m"] .lyrics > button {
+  font-size: 20px;
+}
+:root[data-lyric="m"] .lyrics > button small {
+  font-size: 14px;
+}
+:root[data-lyric="l"] .lyrics > button {
+  font-size: 27px;
+  line-height: 1.35;
+}
+:root[data-lyric="l"] .lyrics > button small {
+  font-size: 17px;
+}
 .lyrics > button:hover:not(:disabled) {
   background: var(--slab);
   color: var(--text);
@@ -2765,23 +2778,84 @@ dialog p {
 dialog p[role="status"] {
   color: var(--text);
 }
-/* the settings: one line per switch, split by hairlines */
+/* the settings: the chapters on the left, one line per setting on the right,
+   split by hairlines */
 .settings {
-  width: min(520px, calc(100vw - 32px));
+  width: min(840px, calc(100vw - 32px));
+  overflow: hidden;
+}
+.settings[open] {
+  display: flex;
+  flex-direction: column;
+}
+.settings h2 {
+  flex: none;
+}
+.settings .setup {
+  display: grid;
+  grid-template-columns: 172px minmax(0, 1fr);
+  gap: 22px;
+  height: min(560px, calc(100vh - 210px));
+  margin-right: 0;
+}
+.setup > nav {
+  display: flex;
+  flex-direction: column;
+  padding-top: 14px;
+}
+.setup > nav button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 0 10px;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  color: var(--dim);
+}
+.setup > nav button small {
+  font: 10px/1 var(--mono);
+}
+.setup > nav button:hover {
+  color: var(--text);
+}
+.setup > nav button[aria-current] {
+  background: var(--chalk);
+  color: #151517;
+}
+.setup-body {
+  position: relative;
+  padding-right: 18px;
+  overflow: hidden auto;
+}
+.setup-body section {
+  padding: 14px 0 16px;
+}
+.setup-body h3 {
+  margin: 0 0 6px;
+}
+/* a click on the last chapter brings it to the top as well */
+.setup-body section:last-child {
+  min-height: 100%;
 }
 .setting {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 18px;
-  width: calc(100% - 36px);
-  min-height: 64px;
+  width: 100%;
+  min-height: 60px;
   padding: 10px 0;
 }
-.setting + .setting {
+.setting + .setting,
+.eq + .setting,
+.notes + .setting {
   border-top: 1px solid var(--line);
 }
-.setting span {
+.setting > span {
   display: grid;
   gap: 4px;
   min-width: 0;
@@ -2796,7 +2870,7 @@ dialog p[role="status"] {
   line-height: 1.4;
   color: var(--dim);
 }
-.setting > i {
+.setting > i:not(.load-line) {
   flex: none;
   min-width: 46px;
   padding: 8px 0 7px;
@@ -2815,12 +2889,151 @@ dialog p[role="status"] {
 button.setting:hover b {
   color: var(--acid);
 }
-dialog .language {
+.acts {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  font-style: normal;
+}
+.acts .read {
+  min-width: 74px;
+  font: 11px/1 var(--mono);
+  text-align: center;
+  color: var(--text);
+}
+.act {
+  min-width: 34px;
+  min-height: 32px;
+  padding: 0 12px;
+  box-shadow: inset 0 0 0 1px var(--line);
+  font: 600 12px/1 var(--ui);
+  white-space: nowrap;
+}
+.act:hover:not(:disabled) {
+  background: var(--chalk);
+  color: #151517;
+}
+.act.main {
+  background: var(--acid);
+  box-shadow: none;
+  color: #151517;
+}
+.act:disabled {
+  opacity: 0.4;
+}
+/* how much of the new version is there */
+.load-line {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  background: linear-gradient(var(--acid), var(--acid)) 0 0 /
+    calc(var(--part) * 100%) 100% no-repeat var(--line);
+}
+.notes {
+  max-height: 190px;
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  overflow: auto;
+  background: var(--void);
+  font: 12px/1.7 var(--ui);
+  white-space: pre-wrap;
+  color: var(--dim);
+}
+/* the equaliser: ten columns of thirteen blocks around a middle line */
+.eq {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px 0 16px;
+}
+.eq label {
+  position: relative;
+  display: grid;
+  grid-template-columns: 100%;
+  justify-items: center;
+  gap: 6px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.eq :is(.read, small) {
+  font: 10px/1 var(--mono);
+  color: var(--dim);
+}
+.eq i {
+  --cell: 8px;
+  position: relative;
+  width: 100%;
+  height: calc(var(--cell) * 13);
+  background: repeating-linear-gradient(
+    var(--line) 0 calc(var(--cell) - 2px),
+    transparent 0 var(--cell)
+  );
+}
+/* what is raised or lowered, from the middle block on */
+.eq i::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  left: 0;
+  top: calc(var(--cell) * (6 - 6 * max(var(--v), 0)));
+  height: calc(var(--cell) * (1 + 6 * max(var(--v), 0 - var(--v))));
+  background: repeating-linear-gradient(
+    var(--acid) 0 calc(var(--cell) - 2px),
+    transparent 0 var(--cell)
+  );
+}
+.eq[data-flat] i::after {
+  background: repeating-linear-gradient(
+    var(--dim) 0 calc(var(--cell) - 2px),
+    transparent 0 var(--cell)
+  );
+}
+.eq input {
+  position: absolute;
+  top: 16px;
+  left: 0;
+  width: 100%;
+  height: 104px;
+  margin: 0;
+  cursor: ns-resize;
+  opacity: 0;
+  touch-action: none;
+  writing-mode: vertical-lr;
+  direction: rtl;
+}
+.eq label:is(:hover, :focus-within) .read {
+  color: var(--acid);
+}
+.eq label:focus-within i {
+  outline: 1px solid var(--chalk);
+  outline-offset: 3px;
+}
+/* a new version waits */
+.tune[data-new]::after {
+  content: "";
+  position: absolute;
+  top: 6px;
+  right: 5px;
+  width: 8px;
+  height: 8px;
+  background: var(--pink);
+}
+.tune {
+  position: relative;
+}
+dialog :is(.language, .pick) {
   position: relative;
   display: inline-flex;
   align-items: center;
   gap: 8px;
   flex: none;
+  max-width: 230px;
   min-height: 0;
   margin: 0;
   padding: 8px 10px;
@@ -2828,15 +3041,21 @@ dialog .language {
   background: none;
   font: 600 12px/1 var(--ui);
 }
-.language::after {
+.pick > span {
+  overflow: hidden;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:is(.language, .pick)::after {
   content: "▾";
 }
-dialog .language:is(:hover, :focus-within) {
+dialog :is(.language, .pick):is(:hover, :focus-within) {
   border-color: var(--chalk);
   color: #151517;
   background: var(--chalk);
 }
-dialog .language select {
+dialog :is(.language, .pick) select {
   position: absolute;
   inset: 0;
   width: 100%;

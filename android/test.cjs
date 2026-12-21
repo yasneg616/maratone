@@ -305,7 +305,9 @@ async function test(part) {
       )
     await press('设置')
     await page.waitForSelector('dialog[open]')
-    assert.equal(await page.getByRole('switch').count(), 3)
+    assert.equal(await page.getByRole('switch').count(), 8)
+    // its rows come in one after the other
+    await page.waitForTimeout(800)
     await shot('settings')
     assert.equal(await back(), true)
     assert.equal(await page.locator('dialog[open]').count(), 0)
@@ -449,6 +451,29 @@ async function test(part) {
     )
     await page.evaluate(() => shell.back())
     await page.waitForSelector('.arc', { state: 'detached' })
+    // answered for good in the settings: neither asked nor played
+    await tap(page.locator('.tune'))
+    const pick = page.locator('select[aria-label="使用流量时播放 MV"]')
+    await pick.scrollIntoViewIfNeeded()
+    await shot('settings')
+    // what only a computer has is not offered
+    for (const label of [
+      '均衡器',
+      '全局快捷键',
+      '自动检查更新',
+      '桌面歌词字号',
+    ])
+      assert.equal(await page.getByText(label, { exact: true }).count(), 0)
+    await pick.selectOption('never')
+    await page.evaluate(() => shell.back())
+    await page.waitForSelector('dialog.settings', { state: 'detached' })
+    await press('沉浸模式')
+    await page.waitForTimeout(1500)
+    assert.equal(await asked.count(), 0)
+    assert.match(await page.locator('.arc-top').textContent(), /MV ---/)
+    await page.evaluate(() => shell.back())
+    await page.waitForSelector('.arc', { state: 'detached' })
+    await page.evaluate(() => localStorage.removeItem('mv-data'))
     if (device) await shell('svc wifi enable')
     console.log('Asked before a video over mobile data')
   }

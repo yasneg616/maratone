@@ -29,8 +29,7 @@ import { useAim } from './dial'
 import { arch, createFilm, HALF } from './film'
 import { Load } from './load'
 import { Logo } from './marks'
-
-const metered = () => !!window.media.metered?.()
+import { choice, metered, put, setting } from './store'
 
 /* 沉浸模式 (immersive mode). The track plays on a curved wall: the cover is
    posterised into six bands and cut into scenes (sky with a flock, block
@@ -770,9 +769,7 @@ export function Arc({
   const [idle, setIdle] = useState(false)
   const [film, setFilm] = useState<'none' | 'wait' | 'sync' | 'free'>('none')
   const [lines, setLines] = useState(0)
-  const [wanted, setWanted] = useState(
-    () => localStorage.getItem('arc-mv') !== 'off',
-  )
+  const [wanted, setWanted] = useState(() => setting('arc-mv'))
   const now = useRef(phase)
   now.current = phase
   const still = useRef(0)
@@ -783,7 +780,7 @@ export function Arc({
     still.current = window.setTimeout(() => setIdle(true), 2600)
   }
   function want(on: boolean) {
-    localStorage.setItem('arc-mv', on ? 'on' : 'off')
+    put('arc-mv', on)
     setWanted(on)
   }
   const n = channels[track.source]
@@ -872,9 +869,14 @@ export function Arc({
   // is worked out once and remembered.
   const own = wanted && motionOn() ? track.film?.key : undefined
   // a video over the phone's own line costs money: nothing of it is fetched
-  // until that was agreed to. The answer holds until the wall is left; the
-  // network is looked at again for every song.
-  const [spend, setSpend] = useState<boolean>()
+  // until that was agreed to, here or for good in the settings. An answer here
+  // holds until the wall is left; the network is looked at again for every song.
+  const [spend, setSpend] = useState(
+    () =>
+      ({ always: true, never: false })[choice('mv-data')] as
+        | boolean
+        | undefined,
+  )
   const costly = useMemo(() => !!own && metered(), [own])
   const asking = costly && spend === undefined
   const reel = costly && !spend ? undefined : own

@@ -56,6 +56,8 @@ jobs:
       - if: ${{ !cancelled() }}
         run: node listening-test.cjs
       - if: ${{ !cancelled() }}
+        run: node settings-test.cjs
+      - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: screens-${{ matrix.name }}

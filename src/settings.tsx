@@ -1,49 +1,49 @@
 import { LanguageSelect, tr } from './language'
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type ReactNode,
+} from 'react'
 import { X } from 'lucide-react'
+import { qualities } from './Cloud'
 import { Key } from './frame'
 import { TuneIcon } from './marks'
-
-/* The switches that are set once and then left alone. Each is one word in
-   localStorage, "on" or "off", so that any part of the player can read it. */
-
-/** `true`: on until it is switched off. */
-const usual = {
-  /** three seconds of fade at both ends of a song */
-  fade: false,
-  /** the close button leaves the player in the notification area */
-  tray: false,
-  fx: true,
-  'arc-mv': true,
-}
-export type Setting = keyof typeof usual
-const CHANGED = 'maratone-setting'
-
-export const setting = (name: Setting) => {
-  const saved = localStorage.getItem(name)
-  return saved === 'on' || saved === 'off' ? saved === 'on' : usual[name]
-}
-function put(name: Setting, on: boolean) {
-  localStorage.setItem(name, on ? 'on' : 'off')
-  if (name === 'fx') document.documentElement.dataset.fx = on ? 'on' : 'off'
-  window.dispatchEvent(new Event(CHANGED))
-}
-export function useSetting(name: Setting) {
-  return useSyncExternalStore(
-    (f) => {
-      window.addEventListener(CHANGED, f)
-      return () => window.removeEventListener(CHANGED, f)
-    },
-    () => setting(name),
-  )
-}
+import { bands, canFilter, canRoute, curve, MOST, own, speakers } from './sound'
+import {
+  choices,
+  choose,
+  note,
+  onSetting,
+  put,
+  reset,
+  setting,
+  useChoice,
+  useSetting,
+  useText,
+  type Choice,
+  type Setting,
+} from './store'
+import { allow, useAllowed } from './twin'
+import { useWaiting, Version } from './update'
 
 export type TrayCommand = 'prev' | 'toggle' | 'next'
 export type TrayBridge = (state: {
   on: boolean
   labels: Record<'show' | TrayCommand | 'quit', string>
 }) => void
-const tray = () => (window.media as unknown as { tray?: TrayBridge }).tray
+/** What only the desktop shell can do (desktop/system.cjs). */
+type System = {
+  (action: 'login', on?: boolean): Promise<boolean | null>
+  (action: 'top', on: boolean): Promise<boolean>
+  (action: 'keys', on: boolean): Promise<number>
+  (action: 'cache' | 'clear'): Promise<number>
+  (action: 'page', name: 'home' | 'issues'): Promise<void>
+}
+const shell = () =>
+  window.media as unknown as { tray?: TrayBridge; system?: System }
 
 /** Tells the desktop shell whether closing only hides, and in which language
     its small menu is written. Mounted once. */
@@ -57,33 +57,635 @@ export function useTray() {
     quit: tr('退出'),
   }
   const words = Object.values(labels).join('|')
-  useEffect(() => tray()?.({ on, labels }), [on, words])
+  useEffect(() => shell().tray?.({ on, labels }), [on, words])
 }
+/** how many of the keys that work everywhere another program has */
+let taken = 0
+/** The rest of what the page and the shell have to be told. Mounted once. */
+export function useSettings() {
+  const top = useSetting('top')
+  const keys = useSetting('keys')
+  const fx = useSetting('fx')
+  const size = useChoice('lyric-size')
+  useEffect(() => void shell().system?.('top', top), [top])
+  useEffect(() => {
+    void shell()
+      .system?.('keys', keys)
+      .then((n) => {
+        taken = n
+        tell()
+      })
+  }, [keys])
+  useEffect(() => {
+    const { dataset } = document.documentElement
+    dataset.fx = fx ? 'on' : 'off'
+    dataset.lyric = size
+  }, [fx, size])
+}
+const eyes = new Set<() => void>()
+const tell = () => eyes.forEach((f) => f())
 
-function Switch({
-  name,
+function Row({
+  label,
+  hint,
+  children,
+}: {
+  label: string
+  hint?: string
+  children: ReactNode
+}) {
+  return (
+    <div className="setting">
+      <span>
+        <b>{label}</b>
+        {hint && <small>{hint}</small>}
+      </span>
+      {children}
+    </div>
+  )
+}
+function Toggle({
+  on,
+  turn,
   label,
   hint,
 }: {
-  name: Setting
+  on: boolean
+  turn: (on: boolean) => void
   label: string
-  hint: string
+  hint?: string
 }) {
-  const on = useSetting(name)
   return (
     <button
+      type="button"
       className="setting"
       role="switch"
       aria-checked={on}
       aria-label={label}
-      onClick={() => put(name, !on)}
+      onClick={() => turn(!on)}
     >
       <span>
         <b>{label}</b>
-        <small>{hint}</small>
+        {hint && <small>{hint}</small>}
       </span>
       <i aria-hidden="true">{on ? 'ON' : 'OFF'}</i>
     </button>
+  )
+}
+function Switch({
+  name,
+  ...rest
+}: {
+  name: Setting
+  label: string
+  hint?: string
+}) {
+  return <Toggle on={useSetting(name)} turn={(on) => put(name, on)} {...rest} />
+}
+function Select({
+  value,
+  change,
+  options,
+  ...rest
+}: {
+  value: string
+  change: (value: string) => void
+  options: [string, string][]
+  label: string
+  hint?: string
+}) {
+  return (
+    <Row {...rest}>
+      <label className="pick">
+        <span>{options.find(([v]) => v === value)?.[1]}</span>
+        <select
+          aria-label={rest.label}
+          value={value}
+          onChange={(e) => change(e.target.value)}
+        >
+          {options.map(([v, name]) => (
+            <option key={v} value={v}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </label>
+    </Row>
+  )
+}
+function Pick({
+  name,
+  names,
+  ...rest
+}: {
+  name: Choice
+  names: Record<string, string>
+  label: string
+  hint?: string
+}) {
+  return (
+    <Select
+      value={useChoice(name)}
+      change={(value) => choose(name, value)}
+      options={choices[name].map((v) => [v, tr(names[v])])}
+      {...rest}
+    />
+  )
+}
+
+/** The loudspeakers of this computer. */
+function Output() {
+  const id = useText('output')
+  const name = useText('output-name')
+  const [all, setAll] = useState<MediaDeviceInfo[]>([])
+  useEffect(() => {
+    let here = true
+    const look = () => void speakers().then((d) => here && setAll(d))
+    look()
+    navigator.mediaDevices.addEventListener('devicechange', look)
+    return () => {
+      here = false
+      navigator.mediaDevices.removeEventListener('devicechange', look)
+    }
+  }, [])
+  const options: [string, string][] = [
+    ['', tr('跟随系统')],
+    ...all.map((d): [string, string] => [d.deviceId, d.label]),
+  ]
+  if (id && !all.some((d) => d.deviceId === id))
+    options.push([id, name + ' · ' + tr('未连接')])
+  return (
+    <Select
+      label={tr('输出设备')}
+      hint={tr('网易云、QQ 音乐和本地音乐从这里播放。拔掉后暂时用系统默认的。')}
+      value={id}
+      options={options}
+      change={(next) => {
+        note('output-name', all.find((d) => d.deviceId === next)?.label || '')
+        note('output', next)
+      }}
+    />
+  )
+}
+
+const presets = {
+  flat: '不使用',
+  bass: '低音增强',
+  pop: '流行',
+  rock: '摇滚',
+  electronic: '电子',
+  classical: '古典',
+  vocal: '人声',
+  treble: '高音增强',
+  own: '自定义',
+}
+/** Ten columns of blocks around a middle line. */
+function Equaliser() {
+  const name = useChoice('eq')
+  useText('eq-own')
+  const gains = curve()
+  return (
+    <>
+      <Pick
+        name="eq"
+        names={presets}
+        label={tr('均衡器')}
+        hint={tr(
+          '对网易云、QQ 音乐和本地音乐有效。拖动下面任何一格就是自定义。',
+        )}
+      />
+      <div className="eq" data-flat={gains.every((g) => !g) || undefined}>
+        {bands.map((hz, i) => {
+          const short = hz < 1000 ? String(hz) : hz / 1000 + 'K'
+          return (
+            <label key={hz}>
+              <span className="read">
+                {(gains[i] > 0 ? '+' : '') + gains[i]}
+              </span>
+              <i
+                aria-hidden="true"
+                style={{ '--v': gains[i] / MOST } as CSSProperties}
+              />
+              <input
+                type="range"
+                min={-MOST}
+                max={MOST}
+                step="2"
+                aria-label={short + ' Hz'}
+                aria-valuetext={gains[i] + ' dB'}
+                value={gains[i]}
+                onChange={(e) => {
+                  // from the shape that is there, not from an older one
+                  const next = name === 'own' ? own() : [...gains]
+                  next[i] = +e.target.value
+                  note('eq-own', next.join())
+                  if (name !== 'own') choose('eq', 'own')
+                }}
+              />
+              <small>{short}</small>
+            </label>
+          )
+        })}
+      </div>
+    </>
+  )
+}
+
+/** The words earlier or later, in tenths of a second. */
+function Shift() {
+  const shift = Number(useText('lyric-shift')) || 0
+  const by = (n: number) =>
+    note(
+      'lyric-shift',
+      String(Math.max(-5, Math.min(5, Math.round((shift + n) * 10) / 10))),
+    )
+  return (
+    <Row
+      label={tr('歌词时间')}
+      hint={tr('歌词比声音慢就往“提前”调，每次 0.1 秒。')}
+    >
+      <em className="acts">
+        <button
+          type="button"
+          className="act"
+          aria-label={tr('歌词延后')}
+          onClick={() => by(-0.1)}
+        >
+          −
+        </button>
+        <span className="read">
+          {shift
+            ? (shift > 0 ? tr('提前') : tr('延后')) +
+              ' ' +
+              Math.abs(shift).toFixed(1) +
+              ' s'
+            : '0.0 s'}
+        </span>
+        <button
+          type="button"
+          className="act"
+          aria-label={tr('歌词提前')}
+          onClick={() => by(0.1)}
+        >
+          +
+        </button>
+      </em>
+    </Row>
+  )
+}
+
+function StartWithSystem({ system }: { system: System }) {
+  const [on, setOn] = useState<boolean | null>(null)
+  useEffect(() => void system('login').then(setOn), [])
+  return on === null ? null : (
+    <Toggle
+      on={on}
+      turn={(next) => void system('login', next).then(setOn)}
+      label={tr('开机时启动')}
+      hint={tr('程序换了位置后，请关掉再打开一次。')}
+    />
+  )
+}
+function GlobalKeys() {
+  const lost = useSyncExternalStore(
+    (f) => {
+      eyes.add(f)
+      return () => eyes.delete(f)
+    },
+    () => taken,
+  )
+  const on = useSetting('keys')
+  return (
+    <Switch
+      name="keys"
+      label={tr('全局快捷键')}
+      hint={
+        (window.media.os === 'darwin' ? '⌘ ⌥ ' : 'Ctrl + Alt + ') +
+        'P / ← / → · ' +
+        (on && lost
+          ? tr('有组合键被其他程序占用，那几个不会生效。')
+          : tr('在其他程序里也能播放、暂停和切歌。'))
+      }
+    />
+  )
+}
+function Cache({ system }: { system: System }) {
+  const [size, setSize] = useState<number>()
+  useEffect(() => void system('cache').then(setSize), [])
+  return (
+    <Row
+      label={tr('临时文件')}
+      hint={tr('封面和音频的缓存。清除不影响登录、歌单和设置。')}
+    >
+      <em className="acts">
+        <span className="read">
+          {size === undefined ? '…' : Math.round(size / 1048576) + ' MB'}
+        </span>
+        <button
+          type="button"
+          className="act"
+          disabled={!size}
+          onClick={() => void system('clear').then(setSize)}
+        >
+          {tr('清除')}
+        </button>
+      </em>
+    </Row>
+  )
+}
+/** Names of songs go to two other platforms, so it is not simply a switch: see
+    twin.tsx, which asks the same question where it comes up. */
+function FindVideos() {
+  const said = useAllowed()
+  return (
+    <Toggle
+      on={said === 'on'}
+      turn={allow}
+      label={tr('为 Spotify 和 Apple Music 找 MV')}
+      hint={tr('会把歌名和歌手发送到网易云音乐和 QQ 音乐查找。')}
+    />
+  )
+}
+/** Two presses, so that one slip does not undo everything. */
+function Reset() {
+  const [sure, setSure] = useState(false)
+  useEffect(() => {
+    if (!sure) return
+    const timer = setTimeout(() => setSure(false), 4000)
+    return () => clearTimeout(timer)
+  }, [sure])
+  return (
+    <Row
+      label={tr('恢复默认设置')}
+      hint={tr('语言、登录、歌单和播放记录不变。')}
+    >
+      <em className="acts">
+        <button
+          type="button"
+          className={sure ? 'act main' : 'act'}
+          onClick={() => {
+            if (sure) reset()
+            setSure(!sure)
+          }}
+        >
+          {sure ? tr('再点一次确认') : tr('恢复')}
+        </button>
+      </em>
+    </Row>
+  )
+}
+
+const sizes = { s: '标准', m: '大', l: '特大' }
+const deskSizes = { s: '小', m: '标准', l: '大' }
+const videos = { '1080': '1080P', '720': '720P', '480': '480P' }
+const inData = { ask: '每次询问', never: '不播放', always: '直接播放' }
+
+function Sheet() {
+  const { system, tray } = shell()
+  const phone = window.media.os === 'android'
+  // Spotify and Apple Music are only there on Windows
+  const web = (window.media.os ?? 'win32') === 'win32'
+  const sections: [string, string, ReactNode][] = [
+    [
+      'play',
+      tr('播放'),
+      <>
+        <Pick
+          name="quality"
+          names={qualities}
+          label={tr('网易云音质')}
+          hint={tr('没有权限时，平台会给较低的音质。')}
+        />
+        <Pick name="qq-quality" names={qualities} label={tr('QQ 音乐音质')} />
+        {phone && (
+          <Pick
+            name="data-quality"
+            names={{ standard: '标准', same: '与上面相同' }}
+            label={tr('使用流量时的音质')}
+          />
+        )}
+        <Switch
+          name="fade"
+          label={tr('淡入淡出')}
+          hint={tr('歌曲开头和结尾各 3 秒。关闭后从第一拍就是完整音量。')}
+        />
+        <Switch
+          name="autoplay"
+          label={tr('启动后接着播放')}
+          hint={tr('从上次停下的地方继续。对网易云和 QQ 音乐有效。')}
+        />
+        <Switch
+          name="keep"
+          label={tr('记住音量和循环方式')}
+          hint={tr('关闭后，每次启动都是 65% 和列表循环。')}
+        />
+      </>,
+    ],
+    ...((canRoute() || canFilter()
+      ? [
+          [
+            'sound',
+            tr('声音'),
+            <>
+              {canRoute() && <Output />}
+              {canFilter() && <Equaliser />}
+            </>,
+          ],
+        ]
+      : []) as [string, string, ReactNode][]),
+    [
+      'words',
+      tr('歌词'),
+      <>
+        <Switch name="translate" label={tr('显示翻译')} />
+        <Pick name="lyric-size" names={sizes} label={tr('歌词字号')} />
+        <Shift />
+        {!phone && (
+          <>
+            <Switch
+              name="desk-start"
+              label={tr('启动时打开桌面歌词')}
+              hint={tr('平时按 L 开关。')}
+            />
+            <Pick
+              name="desk-size"
+              names={deskSizes}
+              label={tr('桌面歌词字号')}
+            />
+            <Switch
+              name="desk-lock"
+              label={tr('锁定桌面歌词')}
+              hint={tr('锁定后不能拖动，鼠标点击会穿过去。')}
+            />
+          </>
+        )}
+      </>,
+    ],
+    [
+      'look',
+      tr('外观'),
+      <>
+        <Row label={tr('语言')} hint={tr('切换界面文字，播放不会中断。')}>
+          <LanguageSelect />
+        </Row>
+        <Switch
+          name="beat"
+          label={tr('圆环跟着鼓点跳')}
+          hint={tr('关闭后，圆环按自己的节奏变化。')}
+        />
+        <Switch
+          name="fx"
+          label={tr('界面动效')}
+          hint={tr('故障、马赛克和换行动画。')}
+        />
+      </>,
+    ],
+    [
+      'film',
+      tr('沉浸模式'),
+      <>
+        <Switch
+          name="arc-mv"
+          label={tr('沉浸模式播放 MV')}
+          hint={tr('歌曲有 MV 时投在拱形屏幕上。')}
+        />
+        <Pick
+          name="mv-size"
+          names={videos}
+          label={tr('MV 最高清晰度')}
+          hint={tr('网速慢或想省流量时调低。下次打开 MV 时生效。')}
+        />
+        {phone && (
+          <Pick
+            name="mv-data"
+            names={inData}
+            label={tr('使用流量时播放 MV')}
+            hint={tr('一首约 80–330 MB。')}
+          />
+        )}
+        {web && <FindVideos />}
+      </>,
+    ],
+    ...((system
+      ? [
+          [
+            'system',
+            tr('系统'),
+            <>
+              {tray && (
+                <Switch
+                  name="tray"
+                  label={tr('关闭时留在托盘')}
+                  hint={tr(
+                    '点关闭按钮只隐藏窗口，音乐继续播放。从托盘图标退出。',
+                  )}
+                />
+              )}
+              <StartWithSystem system={system} />
+              <Switch
+                name="top"
+                label={tr('窗口置顶')}
+                hint={tr('始终在其他窗口上面。')}
+              />
+              <GlobalKeys />
+            </>,
+          ],
+        ]
+      : []) as [string, string, ReactNode][]),
+    [
+      'data',
+      tr('隐私与存储'),
+      <>
+        <Switch
+          name="history"
+          label={tr('记录最近播放')}
+          hint={tr('只存在本机。关闭后不再记录，也不会接着上次的歌。')}
+        />
+        {system && <Cache system={system} />}
+        <Reset />
+      </>,
+    ],
+    [
+      'about',
+      tr('关于与更新'),
+      <>
+        <Version />
+        {system && (
+          <>
+            <Switch
+              name="updates"
+              label={tr('自动检查更新')}
+              hint={tr('每天向 GitHub 查询一次。只提醒，不会自己下载。')}
+            />
+            <Row label={tr('开源项目')} hint={tr('与各音乐平台无官方关联。')}>
+              <em className="acts">
+                <button
+                  type="button"
+                  className="act"
+                  onClick={() => void system('page', 'issues')}
+                >
+                  {tr('反馈问题')}
+                </button>
+                <button
+                  type="button"
+                  className="act"
+                  onClick={() => void system('page', 'home')}
+                >
+                  GitHub
+                </button>
+              </em>
+            </Row>
+          </>
+        )}
+      </>,
+    ],
+  ]
+  const body = useRef<HTMLDivElement>(null)
+  const [here, setHere] = useState(sections[0][0])
+  function look() {
+    const box = body.current!
+    const all = [...box.children] as HTMLElement[]
+    const end = box.scrollTop + box.clientHeight >= box.scrollHeight - 4
+    const at = end
+      ? all.at(-1)
+      : all.filter((s) => s.offsetTop <= box.scrollTop + 60).at(-1)
+    setHere((at || all[0]).dataset.part!)
+  }
+  const strip = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const nav = strip.current!
+    const key = nav.querySelector<HTMLElement>('[aria-current]')
+    if (key) nav.scrollLeft = key.offsetLeft - nav.offsetLeft - 40
+  }, [here])
+  return (
+    <div className="setup">
+      <nav aria-label={tr('设置')} ref={strip}>
+        {sections.map(([id, name], i) => (
+          <button
+            key={id}
+            type="button"
+            aria-current={here === id || undefined}
+            onClick={() => {
+              const box = body.current!
+              const part = box.children[i] as HTMLElement
+              box.scrollTop = part.offsetTop
+              setHere(id)
+            }}
+          >
+            <small aria-hidden="true">{'0' + (i + 1)}</small>
+            {name}
+          </button>
+        ))}
+      </nav>
+      <div className="setup-body" ref={body} onScroll={look}>
+        {sections.map(([id, name, rows]) => (
+          <section key={id} data-part={id} aria-label={name}>
+            <h3>{name}</h3>
+            {rows}
+          </section>
+        ))}
+      </div>
+    </div>
   )
 }
 
@@ -91,6 +693,7 @@ function Switch({
 export function Settings() {
   const [open, setOpen] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
+  const waiting = useWaiting()
   useEffect(() => {
     if (open) dialog.current!.showModal()
   }, [open])
@@ -115,7 +718,8 @@ export function Settings() {
       <button
         className="tune"
         aria-label={tr('设置')}
-        title={tr('设置') + ' (,)'}
+        title={waiting ? tr('新版本') + ' v' + waiting : tr('设置') + ' (,)'}
+        data-new={waiting ? '' : undefined}
         onClick={() => setOpen(true)}
       >
         <TuneIcon />
@@ -137,35 +741,7 @@ export function Settings() {
               <X />
             </button>
           </h2>
-          <div className="setting">
-            <span>
-              <b>{tr('语言')}</b>
-              <small>{tr('切换界面文字，播放不会中断。')}</small>
-            </span>
-            <LanguageSelect />
-          </div>
-          <Switch
-            name="fade"
-            label={tr('淡入淡出')}
-            hint={tr('歌曲开头和结尾各 3 秒。关闭后从第一拍就是完整音量。')}
-          />
-          <Switch
-            name="arc-mv"
-            label={tr('沉浸模式播放 MV')}
-            hint={tr('歌曲有 MV 时投在拱形屏幕上。')}
-          />
-          <Switch
-            name="fx"
-            label={tr('界面动效')}
-            hint={tr('故障、马赛克和换行动画。')}
-          />
-          {tray() && (
-            <Switch
-              name="tray"
-              label={tr('关闭时留在托盘')}
-              hint={tr('点关闭按钮只隐藏窗口，音乐继续播放。从托盘图标退出。')}
-            />
-          )}
+          <Sheet />
         </dialog>
       )}
     </>

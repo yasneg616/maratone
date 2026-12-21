@@ -65,6 +65,8 @@ else
     require('./qq.cjs')(win, gate('qq'))
     require('./twin.cjs')(win, gate('spotify', 'apple'))
     require('./lyrics.cjs')(win)
+    require('./system.cjs')(win)
+    require('./update.cjs')(win)
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     win.webContents.on('will-navigate', (e) => e.preventDefault())
     win.loadFile(path.join(__dirname, '../dist/index.html'))

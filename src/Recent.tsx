@@ -6,6 +6,7 @@ import type { Song } from './Cloud'
 import type { Platform } from './WebPlayer'
 import { clock, MvMark } from './frame'
 import { TwinMark } from './twin'
+import { setting } from './store'
 
 export type RecentTrack = {
   title: string
@@ -33,12 +34,15 @@ export function useHistory(source: Platform) {
         rows = data.filter((r) => r?.title && Number.isFinite(r.position))
     } catch {}
     return {
-      initial: rows[0] as RecentTrack | undefined,
+      initial: (setting('history') ? rows[0] : undefined) as
+        | RecentTrack
+        | undefined,
       list: () => rows,
       started() {
         cleared = undefined
       },
       record(row: RecentTrack, force = false) {
+        if (!setting('history')) return
         const first = rows[0]
         const id = identity(row)
         if (id === cleared) return

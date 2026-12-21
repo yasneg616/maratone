@@ -1,5 +1,6 @@
 import { tr } from './language'
 import { useState, useEffect, useRef } from 'react'
+import { useSetting, useText } from './store'
 
 function parse(raw: string) {
   const offset = Number(raw.match(/\[offset:([+-]?\d+)\]/i)?.[1] || 0) / 1000
@@ -49,8 +50,11 @@ export function useLyricLine(
       stale = true
     }
   }, [id, source])
-  const current = lines.findIndex((l) => l.at > time)
-  return lines[(current < 0 ? lines.length : current) - 1]
+  const both = useSetting('translate')
+  const shift = Number(useText('lyric-shift')) || 0
+  const current = lines.findIndex((l) => l.at > time + shift)
+  const line = lines[(current < 0 ? lines.length : current) - 1]
+  return line && !both ? { ...line, translation: '' } : line
 }
 export function Lyrics({
   source,
@@ -82,7 +86,9 @@ export function Lyrics({
       stale = true
     }
   }, [id, source])
-  const current = lines.findIndex((l) => l.at > time)
+  const both = useSetting('translate')
+  const shift = Number(useText('lyric-shift')) || 0
+  const current = lines.findIndex((l) => l.at > time + shift)
   const active = (current < 0 ? lines.length : current) - 1
   useEffect(() => {
     const el = box.current?.children[active] as HTMLElement
@@ -97,11 +103,11 @@ export function Lyrics({
           <button
             key={i}
             className={i === active ? 'active' : ''}
-            onClick={() => seek(l.at)}
+            onClick={() => seek(Math.max(0, l.at - shift))}
           >
             <div>
               {l.text}
-              {l.translation && <small>{l.translation}</small>}
+              {both && l.translation && <small>{l.translation}</small>}
             </div>
           </button>
         ))

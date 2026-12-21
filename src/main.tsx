@@ -1,5 +1,16 @@
 import { tr, watchLanguage } from './language'
-import { setting, Settings, useSetting, useTray } from './settings'
+import { Settings, useSettings, useTray } from './settings'
+import {
+  choice,
+  choose,
+  metered,
+  put,
+  setting,
+  useChoice,
+  useSetting,
+} from './store'
+import { wire } from './sound'
+import { useUpdates } from './update'
 import { useRef, useState, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
@@ -115,7 +126,7 @@ declare global {
         (action: 'find', song: Wanted): Promise<Video | null>
         (
           action: 'mv',
-          video: Video,
+          video: Video & { height?: number },
         ): Promise<{ url?: string; spare?: string; height?: number }>
         (action: 'sound', video: Video): Promise<Uint8Array | null>
       }
@@ -306,12 +317,16 @@ function App() {
     }
   }
   useTray()
+  useSettings()
+  useUpdates()
   useEffect(() => {
-    document.documentElement.dataset.fx = setting('fx') ? 'on' : 'off'
     document.documentElement.dataset.os = window.media.os
     paintChannel(start)
     void switchTo(start, false)
   }, [])
+  useEffect(() => {
+    if (connection) started = true
+  }, [connection])
   // A node change repaints the faction colour and breaks the window into cells of it.
   const first = useRef<Platform | undefined>(undefined)
   const active = connection?.active
@@ -474,6 +489,11 @@ function fade(player: HTMLAudioElement, volume: number) {
   const gain = Math.min(1, Math.max(0, edge) / Math.min(3, length / 2))
   player.volume = volume * gain
 }
+/** the volume and the repeat of last time, unless every start is to be alike */
+const kept = (name: 'volume' | 'repeat') =>
+  setting('keep') ? localStorage.getItem(name) : null
+/** only the first player of a start goes on by itself, not every platform */
+let started = false
 
 function Player({
   source,
@@ -515,10 +535,18 @@ function Player({
   const active = useRef<Track | undefined>(undefined)
   const [playing, setPlaying] = useState(false)
   const [position, setPosition] = useState(last?.position ?? 0)
-  const previousVolume = useRef(0.65)
-  const [volume, setVolume] = useState(0.65)
+  const [volume, setVolume] = useState(() => {
+    const last = Number(kept('volume'))
+    return last > 0 && last <= 1 ? last : 0.65
+  })
+  const previousVolume = useRef(volume)
   const fades = useSetting('fade')
-  const [repeat, setRepeat] = useState(false)
+  const [repeat, setRepeat] = useState(() => kept('repeat') === 'one')
+  useEffect(() => {
+    // silence is for now, not for the next start
+    if (volume) localStorage.setItem('volume', String(volume))
+    localStorage.setItem('repeat', repeat ? 'one' : 'all')
+  }, [volume, repeat])
   const [error, setError] = useState('')
   const [invalid, setInvalid] = useState(false)
   const track = tracks[index]
@@ -577,9 +605,15 @@ function Player({
     if (ids.has(song.id) === liked) throw Error('Unconfirmed')
     setLikes((old) => (old?.id === likes.id ? { id: likes.id, ids } : old))
   }
-  const [quality, setQuality] = useState(
-    localStorage.getItem(qualityKey) || 'standard',
-  )
+  const quality = useChoice(qualityKey)
+  // chosen under the title or in the settings: what plays changes over
+  const heard = useRef(quality)
+  useEffect(() => {
+    if (heard.current === quality) return
+    heard.current = quality
+    if (track?.cloudId && audio.current?.hasAttribute('src'))
+      void select(index, tracks, quality, true)
+  }, [quality])
   const [actual, setActual] = useState('')
   const request = useRef(0)
   const [searchId, nextSearch] = useState(0)
@@ -653,9 +687,17 @@ function Player({
   // the ring moves to what is playing
   const [record, setRecord] = useState<Platter>()
   useEffect(() => {
+    const free = wire(audio.current!)
     const near = ear(audio.current!)
     setRecord(platter(audio.current!, near.last))
-    return overhear(near)
+    const deaf = overhear(near)
+    return () => {
+      deaf()
+      free()
+    }
+  }, [])
+  useEffect(() => {
+    if (!started && last && setting('autoplay')) toggle()
   }, [])
   // whose account is connected: its mark stands on the seam
   useEffect(() => {
@@ -744,7 +786,9 @@ function Player({
       }
       setError(tr('正在获取') + label + tr('音源…'))
       try {
-        const result = await api('stream', item.cloudId, level, {
+        const thrifty = metered() && choice('data-quality') === 'standard'
+        const wanted = thrifty ? 'standard' : level
+        const result = await api('stream', item.cloudId, wanted, {
           mid: item.song?.mid,
           mediaMid: item.song?.mediaMid,
         })
@@ -1142,13 +1186,7 @@ function Player({
                   <select
                     aria-label={tr('音质')}
                     value={quality}
-                    onChange={(e) => {
-                      const value = e.target.value
-                      setQuality(value)
-                      localStorage.setItem(qualityKey, value)
-                      if (audio.current?.hasAttribute('src'))
-                        void select(index, tracks, value, true)
-                    }}
+                    onChange={(e) => choose(qualityKey, e.target.value)}
                   >
                     {Object.entries(qualities)
                       .filter(([v]) => !qq || !['hires', 'higher'].includes(v))
@@ -1322,7 +1360,7 @@ function Player({
               title={tr('这首歌有 MV，点开观看')}
               disabled={loadingHome}
               onClick={() => {
-                localStorage.setItem('arc-mv', 'on')
+                put('arc-mv', true)
                 setArc(true)
               }}
             >
@@ -1471,7 +1509,7 @@ function Player({
             },
             film: video && {
               key: source + ':' + video.mv,
-              load: () => api('mv', video.mv!),
+              load: () => api('mv', video.mv!, Number(choice('mv-size'))),
               sound: (rest) =>
                 api('sound', video.id, {
                   mv: video.mv!,

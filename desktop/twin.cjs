@@ -135,7 +135,8 @@ module.exports = function registerTwin(win, gate) {
       if (failed) throw failed
       return null
     },
-    mv: ({ source, mv }) => platforms[source].mv(mv),
+    mv: ({ source, mv, height }) =>
+      platforms[source].mv(mv, [480, 720].includes(height) ? height : 1080),
     /** The smallest copy of the video, whole, for its sound. */
     async sound({ source, mv }) {
       const { url, spare } = await platforms[source].mv(

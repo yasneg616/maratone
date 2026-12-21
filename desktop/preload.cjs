@@ -30,6 +30,13 @@ contextBridge.exposeInMainWorld('media', {
   twin: (action, what) => ipcRenderer.invoke('twin', action, what),
   tray: (state) => ipcRenderer.send('tray', state),
   session: (action) => ipcRenderer.invoke('session', action),
+  system: (action, value) => ipcRenderer.invoke('system', action, value),
+  update: (action) => ipcRenderer.invoke('update', action),
+  onUpdate: (callback) => {
+    const listener = (_, state) => callback(state)
+    ipcRenderer.on('update-state', listener)
+    return () => ipcRenderer.removeListener('update-state', listener)
+  },
   lyrics: {
     open: (on) => ipcRenderer.send('lyrics:open', on === true),
     state: () => ipcRenderer.invoke('lyrics:state'),

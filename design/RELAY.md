@@ -122,7 +122,11 @@ MARATONE 是一台**中继终端**，每个平台是一个**中继节点**：
 ### 设置（`src/settings.tsx`）
 
 - 顶条搜索图标左边的滑杆图标（`.tune`，按 `,`）打开 `REQ-05 · SETUP` 对话框。语言、FX 不再占主界面的位置。
-- 开关是 `role=switch` 的小方章：关是空心 `OFF`，开是实心 `ON`。值以 `on`/`off` 存在 localStorage；用 `setting(name)` 读，`useSetting(name)` 订阅。默认值：`fade` 关、`tray` 关、`fx` 开、`arc-mv` 开。
+- 左边是八个章节（灰底是当前章节，跟着滚动走），右边是一整条可滚动的设置，用细线分行。宽度不足 700px 时章节变成顶部可横向滑动的一条。
+- 三种控件：`role=switch` 的小方章（关是空心 `OFF`，开是实心 `ON`）、带细框的下拉（`.pick`）、方按钮（`.act`，主要动作是酸绿实心）。均衡器是十列 13 格方块，从中线往上或往下填。
+- 平台没有的东西整行不出现：Android 没有「声音」和「系统」，网页端平台的 MV 查找只在 Windows 出现。
+- 所有设置值在 `src/store.ts`，默认值也只写在那里。开关用 `setting`/`useSetting`/`put`，选项用 `choice`/`useChoice`/`choose`，文字用 `text`/`useText`/`note`。均衡器和输出设备在 `src/sound.ts`：第一次选均衡器时才把 `<audio>` 接进滤波器，接上后换输出设备要换 `AudioContext` 的。
+- 更新：`desktop/update.cjs` 查询、下载、核对，`src/update.tsx` 显示。便携版运行时会锁住自己的 `MARATONE.exe`，连改名都不行，所以由 `native/Swap.cs` 在播放器完全退出后换上新文件，再按需要重新打开；换不了时打开旧版并带上 `--update-failed`。发布时必须附 `MARATONE.exe` 和 `SHA256SUMS.txt`，文件名不能改，标签是 `vX.Y.Z`，否则旧版本更新不了。有新版本时滑杆图标右上角出现一个粉色小方块。
 
 ## 5. 动效（steps()，静止态即终态；环盘的大面积转动除外）
 
@@ -234,7 +238,7 @@ MARATONE 是一台**中继终端**，每个平台是一个**中继节点**：
 ## 7. 文件
 
 - `src/relay.css`：整套样式。`src/tall.css`：直屏、窄窗口与手机，另有 macOS 和 Android 的几条。
-- `src/settings.tsx`：设置对话框与设置值。`src/language.tsx`：五种语言的文字。`desktop/tray.cjs`：关闭时留在托盘。
+- `src/settings.tsx`：设置对话框。`src/store.ts`：设置值。`src/sound.ts`：均衡器和输出设备。`src/update.tsx`、`desktop/update.cjs`：更新。`desktop/system.cjs`：开机启动、置顶、全局快捷键、临时文件。`src/language.tsx`：五种语言的文字。`desktop/tray.cjs`：关闭时留在托盘。
 - `android/`：同一个页面装进系统 WebView。`shell/bridge.js` 提供 `window.media`，`shell/electron.js` 顶替 Electron，`desktop/netease.cjs` 和 `desktop/qq.cjs` 原样运行；`MainActivity.java` 发请求、管 Cookie 和登录页，`PlayService.java` 是通知和后台播放。`android/test.cjs` 在手机尺寸的浏览器里测，加 `device` 在真机或模拟器里测。
 - `src/frame.tsx`：节点表、点阵精灵、导航条目（`Item`/`Swap`）、搜索（`Finder`）、清单开关（`useSheet`）、接缝方块（`Seam`，环盘拉柄，`useRingView`/`ringMove`）、FX、键帽、点阵进度、音量格、十字、封面板 `Plate`、马赛克、条码、遥测串（已不在主界面使用）、连接线、歌名（`Title`/`Tall`/`fitTitle`）、符号行（`Tally`）、Handshake、Relink、代码解码（`useDecode`/`Decode`）。
 - `src/marks.tsx`：logo（`LOGO`/`Logo`）、平台标志（`PlatformMark`）、搜索与换平台图标。

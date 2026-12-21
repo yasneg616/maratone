@@ -24,14 +24,14 @@ MARATONE is an independent desktop music player for Windows x64. Choose between 
 
 Double-click `MARATONE.exe`. The unsigned portable app unpacks to a temporary folder each time it starts. It stores sign-in sessions and local playlists in your Windows user profile’s application data folder. Spotify and Apple Music require WebView2 Runtime and .NET Framework 4.8.
 
-Version **v0.3.0** adds a [settings page](#settings), five interface languages, an upright layout and close to tray. In ring view, turn the ring like a record to seek, and click the artist to open their page. Playing a song from a list now queues the whole list. For videos and beat effects on Spotify and Apple Music, see [how these features work and their limits](#how-spotify-and-apple-music-integration-works).
+Version **v0.4.0** can [update itself](#updating) and adds many [settings](#settings), including an equaliser, output device, lyrics timing and global shortcuts. In ring view, turn the ring like a record to seek, and click the artist to open their page. Playing a song from a list now queues the whole list. For videos and beat effects on Spotify and Apple Music, see [how these features work and their limits](#how-spotify-and-apple-music-integration-works).
 
 The interface starts in Simplified Chinese and can be switched to English under [Settings](#settings). This guide gives the Chinese labels of key controls. MARATONE is independent of all four services. Account permissions, region and website changes can affect playback and sync. The heart and playlist controls can modify your signed-in account. Check the service and look for the local label (本机) before confirming.
 
 To run from source, install Node.js and npm. We tested with Node 24. Double-click `MARATONE.cmd` to open the last frontend build. After editing the source, run `npm start` to rebuild and launch. Close the unpacked player before running `npm run dist`. It produces a portable `release\MARATONE.exe` and an unpacked `release\win-unpacked\MARATONE.exe` that needs the rest of its folder.
 
 - Try three built-in synth tracks without signing in. Use Add audio (添加音频) to select multiple local files or enter a direct HTTPS audio URL. The first new track starts playing.
-- Volume, local files and manually added URLs last for the session. External sources use default artwork. Seeking is unavailable for streams without a known duration, including live broadcasts.
+- Local files and manually added URLs last for the session. Volume and repeat are remembered, unless you turn that off in Settings. External sources use default artwork. Seeking is unavailable for streams without a known duration, including live broadcasts.
 - Audio source (音源通道) reads the current Windows media session through PowerShell and GSMTC. You can request a track change, play or pause if the target app supports it. Refresh first to check which app is active. It could be your browser or MARATONE itself.
 - Drag the square on the divider left or press `O` for **Orbit view**. Click the cover to play or pause. Swipe it sideways or press ← or → to change tracks. Grab the ring anywhere outside the cover and turn it to seek: once round is the whole song, and the music stops under your hand and scratches like a record (Spotify and Apple Music only seek, without the sound). Click the green line to jump there, or the artist to open their page. Repeat and volume are at the top. Each lyric line appears at a new point on the ring, with a glitch effect clearing the previous line. Spotify and Apple Music automatically open their lyrics pages for this.
 - The rings move to the beat. MARATONE analyzes audio in memory on your device without changing playback or saving audio.
@@ -58,12 +58,22 @@ To run from source, install Node.js and npm. We tested with Node 24. Double-clic
 
 Click the slider icon in the top bar or press `,`.
 
-- **Language**: 简体中文, 繁體中文, English, 日本語, 한국어. Playback continues while you switch.
-- **Fade in and out**: off by default.
-- **Music videos in immersive mode** and **Interface effects**: on by default.
-- **Close to tray**: off by default. When on, the close button only hides the window and the music goes on. Use the tray icon to change tracks, pause, reopen or quit.
+- **Play**: quality for NetEase and QQ Music, fade in and out (off by default), resume at start, remember volume and repeat.
+- **Sound**: output device, and a ten-band equaliser with seven presets. These apply to NetEase, QQ Music and audio you add yourself. Spotify and Apple Music play through their own players.
+- **Lyrics**: translations, size, and timing in steps of 0.1 second. For desktop lyrics: size, lock, and open at start.
+- **Look**: five languages (简体中文, 繁體中文, English, 日本語, 한국어; playback continues while you switch), whether the ring follows the beat, and interface effects.
+- **Immersive mode**: whether to play music videos, the highest quality, and whether to look up videos for Spotify and Apple Music.
+- **System**: close to tray, start with the computer (Windows portable build only), always on top, and global shortcuts (`Ctrl + Alt + P / ← / →`). All off by default.
+- **Privacy and storage**: play history, temporary files, and resetting the settings. Clearing and resetting keep your sign-ins and playlists.
+- **About and updates**: see below.
 
 The window can be as narrow as 420 pixels. On upright monitors and in narrow windows the cover sits above the controls. The curved screen in immersive mode follows the width, with the whole video in the middle.
+
+### Updating
+
+From v0.4.0 on, the Windows portable build updates itself under **Settings › About and updates**. **Update** downloads the new `MARATONE.exe`, checks it against the SHA-256 sum on the release page, and restarts into it. If you would rather not restart yet, it is put in place when you quit. An interrupted download can be resumed. The folder that holds the program must be writable.
+
+By default the player asks GitHub once a day whether there is a new version, and marks the settings icon if there is. It never downloads by itself. The request carries no account or listening data, and you can turn it off. The Linux and macOS builds only tell you about a new version, and the Android build does not check. Get those packages as described below.
 
 ## Linux, macOS and Android (in testing, not stable)
 

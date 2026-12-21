@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { hash, motionOn, rng } from './frame'
+import { setting } from './store'
 import { f1, surface } from './gl'
 import { feel, rest } from './pulse'
 import { LANE, place, setLine, type Line, type Room, type Spot } from './words'
@@ -1326,7 +1327,9 @@ export function Rings(props: {
       // a hit does not wait for the next tick
       const on = moving && now.current.playing
       if (!on) rest()
-      const beat = on ? feel(t) : undefined
+      // listened to all the same: the scratching needs what was heard last
+      const heard = on ? feel(t) : undefined
+      const beat = setting('beat') ? heard : undefined
       kept = !!beat
       const part = over.span[over.lane]
       if (scene) {

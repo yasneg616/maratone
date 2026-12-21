@@ -1,6 +1,6 @@
 {
   "name": "signal-fm",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "main": "desktop/main.cjs",
   "scripts": {
@@ -13,8 +13,8 @@
     "test:players": "npm run build && node connections-test.cjs",
     "test:qq": "npm run build && node qq-test.cjs",
     "test:android": "npm run build:android && node android/test.cjs",
-    "test": "npm run build && node test.cjs && node cloud-test.cjs && node listening-test.cjs && node twin-test.cjs",
-    "test:offline": "node test.cjs && node cloud-test.cjs && node listening-test.cjs"
+    "test": "npm run build && node test.cjs && node cloud-test.cjs && node listening-test.cjs && node settings-test.cjs && node twin-test.cjs",
+    "test:offline": "node test.cjs && node cloud-test.cjs && node listening-test.cjs && node settings-test.cjs"
   },
   "build": {
     "appId": "local.maratone.player",
@@ -36,6 +36,7 @@
         "native/controls.js",
         "native/panels.js",
         "native/out/MusicView.exe",
+        "native/out/Swap.exe",
         "native/out/Microsoft.Web.WebView2.Core.dll",
         "native/out/WebView2Loader.dll"
       ]

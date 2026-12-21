@@ -2,6 +2,8 @@
    still, and what is heard is the last moment of it, drawn to and fro as fast as
    the hand turns. Let go, and the song comes up to speed again. */
 
+import { heardFrom } from './sound'
+
 /** The last sound that was heard, for as long as it was one piece. */
 export type Groove = { pcm: Float32Array<ArrayBuffer>; rate: number }
 export type Platter = {
@@ -88,6 +90,13 @@ export function platter(
         gain.gain.value = 0
         gain.connect(context.destination)
       }
+      // from the same loudspeaker as the song
+      const out = context as unknown as {
+        sinkId?: string
+        setSinkId?(id: string): Promise<void>
+      }
+      if (out.sinkId !== heardFrom())
+        out.setSinkId?.(heardFrom()).catch(() => {})
       context.resume().catch(() => {})
       if (whose !== audio.currentSrc) groove = undefined
       whose = audio.currentSrc

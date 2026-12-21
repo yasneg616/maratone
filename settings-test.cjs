@@ -1,0 +1,572 @@
+// The settings do what they say, and a new version comes in whole. GitHub is a
+// stand-in here; the exe that is replaced is a small file of the test's own.
+const { _electron } = require('playwright-core')
+const assert = require('node:assert/strict')
+const { spawn } = require('node:child_process')
+const { createHash } = require('node:crypto')
+const fs = require('node:fs')
+const path = require('node:path')
+const failed = require('./test-failed.cjs')
+
+const windows = process.platform === 'win32'
+const box = fs.mkdtempSync(path.resolve('test-output/settings-'))
+const exe = path.join(box, 'MARATONE.exe')
+const program = Buffer.alloc(900000, 'a new version ')
+// it is started at the end: a real program, that ends at once
+if (windows) fs.readFileSync('native/out/Swap.exe').copy(program)
+const wait = (ms) => new Promise((done) => setTimeout(done, ms))
+/** The helper is done with the two files. */
+async function swapped() {
+  for (let i = 0; i < 60; i++) {
+    if (files().length === 1 && fs.readFileSync(exe).equals(program)) return
+    await wait(250)
+  }
+  assert.fail('not in place: ' + files())
+}
+const files = () => fs.readdirSync(box).filter((f) => f.startsWith('MARATONE'))
+
+async function launch(profile) {
+  const app = await _electron.launch({
+    args: ['.', '--mute-audio', '--user-data-dir=' + path.join(box, profile)],
+    env: { ...process.env, PORTABLE_EXECUTABLE_FILE: exe },
+  })
+  const page = await app.firstWindow()
+  page.setDefaultTimeout(process.env.CI ? 40000 : 9000)
+  await page.waitForSelector('header')
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const open = async (part) => {
+    if (!(await page.locator('dialog.settings').count()))
+      await page.keyboard.press(',')
+    await page.locator('.setup nav').getByRole('button', { name: part }).click()
+  }
+  const close = async () => {
+    await page.keyboard.press('Escape')
+    await page.waitForSelector('dialog[open]', { state: 'detached' })
+  }
+  const flip = (name) => page.getByRole('switch', { name, exact: true }).click()
+  const press = (name) =>
+    page.getByRole('button', { name, exact: true }).click()
+  const says = (words) =>
+    page.locator('.version [role=status]').getByText(words).waitFor()
+  return { app, page, errors, open, close, flip, press, says }
+}
+
+/** `mode`: what goes wrong at GitHub. */
+const github = (app, version) =>
+  app.evaluate(
+    ({ session }, { version, sum, body }) => {
+      const store = session.fromPartition('update')
+      const data = Buffer.from(body, 'base64')
+      store.asked = []
+      store.mode = ''
+      store.fetch = async (url, { headers }) => {
+        store.asked.push([url.split('/').at(-1), headers?.Range])
+        if (store.mode === 'down') throw TypeError('Failed to fetch')
+        if (url.includes('api.github.com'))
+          return store.mode === 'counted'
+            ? new Response('', { status: 403 })
+            : Response.json({
+                tag_name: 'v' + version,
+                body: '## New\n\n- **One** [thing](https://example.com)',
+              })
+        if (url.endsWith('releases.atom'))
+          return new Response(
+            '<link href="https://github.com/yasneg616/maratone/releases/tag/v' +
+              version +
+              '"/>',
+          )
+        if (!url.includes('/download/v' + version + '/'))
+          return new Response('', { status: 404 })
+        if (url.endsWith('.txt'))
+          return new Response(
+            (store.mode === 'wrong' ? '0'.repeat(64) : sum) +
+              ' *MARATONE.exe\n',
+          )
+        const from = Number(/bytes=(\d+)-/.exec(headers?.Range || '')?.[1]) || 0
+        const rest = data.subarray(from)
+        const cut = store.mode === 'cut' ? 300000 : rest.length
+        return new Response(
+          new ReadableStream({
+            // in two goes: an error throws away what was not fetched yet
+            pull(c) {
+              if (!this.sent) {
+                this.sent = true
+                c.enqueue(new Uint8Array(rest.subarray(0, cut)))
+              } else if (cut < rest.length) c.error(Error('gone'))
+              else c.close()
+            },
+          }),
+          {
+            status: from ? 206 : 200,
+            headers: { 'content-length': String(rest.length) },
+          },
+        )
+      }
+    },
+    {
+      version,
+      body: program.toString('base64'),
+      sum: createHash('sha256').update(program).digest('hex'),
+    },
+  )
+const mode = (app, value) =>
+  app.evaluate(({ session }, value) => {
+    const store = session.fromPartition('update')
+    store.mode = value
+    return store.asked.splice(0)
+  }, value)
+
+/** Locks the exe as the portable one does its own: it can be read, and neither
+    written nor renamed. */
+async function held() {
+  const lock = spawn('powershell.exe', [
+    '-NoProfile',
+    '-Command',
+    `$f = [IO.File]::Open('${exe}', 'Open', 'Read', 'Read'); 'held'; [Console]::In.ReadLine(); $f.Close()`,
+  ])
+  await new Promise((done) => lock.stdout.once('data', done))
+  return lock
+}
+
+async function updates() {
+  fs.writeFileSync(exe, 'the old version')
+  const { newer, sumOf } = require('./desktop/update.cjs')
+  assert.ok(newer('v0.10.0', '0.9.9') && newer('1.0.0', '0.99.99'))
+  assert.ok(!newer('0.3.0', 'v0.3.0') && !newer('0.2.9', '0.3.0'))
+  assert.ok(!newer('nonsense', '0.3.0') && !newer(undefined, '0.3.0'))
+  const other = 'a'.repeat(64) + ' *MARATONE.exe.txt'
+  assert.equal(sumOf(other, 'MARATONE.exe'), undefined)
+
+  const one = await launch('updates')
+  let hold, closed
+  try {
+    const { app, page, open, press, says, close } = one
+    const version = require('./package.json').version
+    await github(app, version)
+    await open('关于与更新')
+    await page.getByText('MARATONE v' + version, { exact: true }).waitFor()
+    await press('检查更新')
+    await says('已经是最新版本')
+    assert.equal(await page.locator('.tune[data-new]').count(), 0)
+
+    await github(app, '99.0.0')
+    await mode(app, 'down')
+    await press('检查更新')
+    await says('连不上 GitHub')
+    // asked too often from this address: the feed knows as well
+    await mode(app, 'counted')
+    await press('重试')
+    await says('新版本 v99.0.0')
+    assert.equal(await page.locator('.tune[data-new]').count(), 1)
+    if (!windows) {
+      // nothing can put itself in place there: only the way to the page
+      await page.getByRole('button', { name: '下载页', exact: true }).waitFor()
+      assert.equal(
+        await page.getByRole('button', { name: '更新', exact: true }).count(),
+        0,
+      )
+      return
+    }
+    await mode(app, 'wrong')
+    await press('更新')
+    await says('下载的文件不完整')
+    assert.deepEqual(files(), ['MARATONE.exe'])
+    // the line breaks: what was loaded stays, and is gone on with
+    await mode(app, 'cut')
+    await press('重试')
+    await says('连不上 GitHub')
+    const part = exe + '.99.0.0.part'
+    assert.equal(fs.statSync(part).size, 300000)
+    await mode(app, '')
+    await press('重试')
+    await says('已下载并核对')
+    const asked = await mode(app, '')
+    assert.deepEqual(asked.at(-1), ['MARATONE.exe', 'bytes=300000-'])
+    assert.deepEqual(fs.readFileSync(part), program)
+    // until the end the old one is what is there
+    assert.equal(fs.readFileSync(exe, 'utf8'), 'the old version')
+    await page.screenshot({ path: 'test-output/update.png', scale: 'css' })
+    await close()
+  } catch (error) {
+    await failed(one.app, 'updates', error)
+  } finally {
+    if (windows) hold = await held().catch(() => {})
+    // the helper holds on to the pipes to this test, so `close` ends after it
+    const ended = new Promise((done) => one.app.process().once('exit', done))
+    closed = one.app.close()
+    await ended
+  }
+  if (!windows) return
+  // quit without the restart. The portable exe keeps its file locked until all
+  // that it unpacked has ended, and is only replaced after that.
+  await wait(1500)
+  assert.equal(fs.readFileSync(exe, 'utf8'), 'the old version')
+  hold.stdin.end('\n')
+  await swapped()
+  await closed
+
+  // a folder that nothing can be written to
+  const two = await launch('updates')
+  try {
+    fs.mkdirSync(exe + '.99.0.0.part')
+    await github(two.app, '99.0.0')
+    await two.open('关于与更新')
+    await two.press('检查更新')
+    await two.press('更新')
+    await two.says('没有权限修改')
+    fs.rmdirSync(exe + '.99.0.0.part')
+    await two.press('重试')
+    await two.says('已下载并核对')
+    // the restart: this one ends, and the other takes its place
+    fs.writeFileSync(exe, 'the old version')
+    const gone = new Promise((r) => two.app.once('close', r))
+    await two.press('重启并更新').catch(() => {})
+    await gone
+    await swapped()
+  } catch (error) {
+    await failed(two.app, 'updates-two', error)
+  } finally {
+    await two.app.close().catch(() => {})
+  }
+}
+
+async function settings() {
+  const one = await launch('settings')
+  const { app, page, errors, open, close, flip, press } = one
+  try {
+    // what goes to the loudspeaker, wherever it comes from
+    await page.addInitScript(() => {
+      const connect = AudioNode.prototype.connect
+      AudioNode.prototype.connect = function (to, ...rest) {
+        if (
+          to instanceof AudioDestinationNode &&
+          this instanceof BiquadFilterNode
+        ) {
+          window.out = this.context.createAnalyser()
+          connect.call(this, window.out)
+        }
+        return connect.call(this, to, ...rest)
+      }
+    })
+    await page.reload()
+    const audio = (f, value) => page.locator('audio').evaluate(f, value)
+    await page.locator('.deck .play').click()
+    await page.waitForFunction(
+      () => document.querySelector('audio').currentTime > 0.3,
+    )
+
+    // no filter until one is asked for
+    assert.equal(await page.evaluate(() => !!window.out), false)
+    await open('声音')
+    await page.waitForTimeout(400)
+    const id = await page
+      .locator('select[aria-label=输出设备] option')
+      .evaluateAll((all) => all[1]?.value)
+    if (id) {
+      await page.selectOption('select[aria-label=输出设备]', id)
+      await page.waitForFunction(
+        (id) => document.querySelector('audio').sinkId === id,
+        id,
+      )
+    }
+    await page.selectOption('select[aria-label=均衡器]', 'bass')
+    await page.waitForFunction(() => {
+      const d = new Float32Array(2048)
+      window.out?.getFloatTimeDomainData(d)
+      return d.some((v) => Math.abs(v) > 0.01)
+    })
+    assert.equal(
+      await page.getByLabel('31 Hz').getAttribute('aria-valuetext'),
+      '8 dB',
+    )
+    // one column moved: the rest of the shape comes along
+    await page.getByLabel('16K Hz').fill('-6')
+    assert.equal(
+      await page.locator('select[aria-label=均衡器]').inputValue(),
+      'own',
+    )
+    assert.equal(
+      await page.evaluate(() => localStorage.getItem('eq-own')),
+      '8,6,6,4,2,0,0,0,0,-6',
+    )
+    await page.screenshot({ path: 'test-output/equaliser.png', scale: 'css' })
+    // the ring still hears the song, and the scratching with it
+    assert.equal(
+      await audio((a) => a.captureStream().getAudioTracks().length),
+      1,
+    )
+    if (id) {
+      // through the filters it is their way out that counts
+      await page.waitForFunction((id) => window.out.context.sinkId === id, id)
+      await page.selectOption('select[aria-label=输出设备]', '')
+      await page.waitForFunction(() => window.out.context.sinkId === '')
+      console.log('Another loudspeaker was chosen, with and without filters')
+    }
+    assert.equal(await audio((a) => a.paused), false)
+
+    // the system's part of it
+    await open('系统')
+    const keys = () =>
+      app.evaluate(({ globalShortcut }) =>
+        globalShortcut.isRegistered('CommandOrControl+Alt+P'),
+      )
+    assert.equal(await keys(), false)
+    await flip('全局快捷键')
+    if (windows) {
+      await page.waitForTimeout(200)
+      console.log('Global keys:', await keys())
+      await flip('窗口置顶')
+      await page.waitForTimeout(200)
+      assert.equal(
+        await app.evaluate(({ BrowserWindow }) =>
+          BrowserWindow.getAllWindows()[0].isAlwaysOnTop(),
+        ),
+        true,
+      )
+    }
+    await flip('全局快捷键')
+    await page.waitForTimeout(200)
+    assert.equal(await keys(), false)
+    await open('隐私与存储')
+    await page.getByText(/^\d+ MB$/).waitFor()
+
+    // volume and repeat are there again, and the song goes on
+    await open('歌词')
+    await flip('启动时打开桌面歌词')
+    await page.selectOption('select[aria-label=桌面歌词字号]', 'l')
+    assert.equal(app.windows().length, 1)
+    await open('播放')
+    await flip('启动后接着播放')
+    await close()
+    await page.getByLabel('音量', { exact: true }).fill('0.3')
+    await press('列表循环')
+    await page.waitForFunction(
+      () => document.querySelector('audio').currentTime > 2,
+    )
+    await page.reload()
+    await page.waitForFunction(() => {
+      const a = document.querySelector('audio')
+      return a && !a.paused && a.currentTime > 1.5 && a.volume === 0.3 && a.loop
+    })
+    // the lyrics on the desktop came by themselves, in their size, and are
+    // locked from here
+    for (let i = 0; app.windows().length < 2 && i < 50; i++)
+      await page.waitForTimeout(100)
+    const desk = app.windows().find((w) => w !== page)
+    await desk.waitForFunction(
+      () =>
+        parseFloat(
+          document
+            .querySelector('[style*="--size"]')
+            ?.style.getPropertyValue('--size'),
+        ) > 36,
+    )
+    const locked = () => desk.evaluate(() => localStorage.getItem('desk-lock'))
+    await open('歌词')
+    await flip('锁定桌面歌词')
+    assert.equal(await locked(), 'on')
+    await desk.screenshot({ path: 'test-output/desk-large.png' })
+    await flip('锁定桌面歌词')
+    await close()
+    // silence is not kept
+    await press('静音切换')
+    await page.reload()
+    await page.waitForFunction(
+      () => document.querySelector('audio')?.volume === 0.3,
+    )
+    // nothing is written down any more
+    await open('隐私与存储')
+    await flip('记录最近播放')
+    const before = await page.evaluate(() =>
+      localStorage.getItem('cloud-recent'),
+    )
+    await page.waitForTimeout(1500)
+    assert.equal(
+      await page.evaluate(() => localStorage.getItem('cloud-recent')),
+      before,
+    )
+    // two presses take it all back, and not the language
+    await press('恢复')
+    await press('再点一次确认')
+    await open('播放')
+    assert.equal(
+      await page
+        .getByRole('switch', { name: '启动后接着播放' })
+        .getAttribute('aria-checked'),
+      'false',
+    )
+    await open('声音')
+    assert.equal(
+      await page.locator('select[aria-label=均衡器]').inputValue(),
+      'flat',
+    )
+    await close()
+    assert.deepEqual(errors, [])
+  } catch (error) {
+    await failed(app, 'settings', error)
+  } finally {
+    await app.close()
+  }
+}
+
+/** Lyrics of a platform that is only pretended, for how they are shown. */
+async function words() {
+  const one = await launch('words')
+  const { app, page, open, close, flip } = one
+  try {
+    await app.evaluate(({ session }) => {
+      const store = session.fromPartition('persist:netease-web')
+      store.levels = []
+      store.fetch = async (url, { body }) => {
+        const song = {
+          id: 1,
+          name: 'Song',
+          ar: [{ name: 'A' }],
+          dt: 60000,
+          mv: 5,
+        }
+        if (url.endsWith('account/get'))
+          return Response.json({
+            code: 200,
+            profile: { userId: 7, nickname: 'A' },
+          })
+        if (url.endsWith('user/playlist'))
+          return Response.json({
+            playlist: [
+              {
+                id: 42,
+                name: 'A',
+                creator: { userId: 7 },
+                specialType: 5,
+                trackCount: 1,
+              },
+            ],
+          })
+        if (url.endsWith('playlist/detail'))
+          return Response.json({
+            playlist: { trackIds: [{ id: 1 }], tracks: [song] },
+          })
+        if (url.endsWith('song/lyric'))
+          return Response.json({
+            lrc: { lyric: '[00:00.00]zero\n[00:10.00]ten\n[00:20.00]twenty' },
+            tlyric: { lyric: '[00:10.00]十' },
+          })
+        if (url.endsWith('player/url/v1')) {
+          store.levels.push(new URLSearchParams(body).get('level'))
+          return Response.json({
+            data: [
+              {
+                code: 200,
+                id: 1,
+                url: 'http://m7.music.126.net/a.wav',
+                level: 'standard',
+              },
+            ],
+          })
+        }
+        if (url.endsWith('play/mv/url')) {
+          store.levels.push(new URLSearchParams(body).get('r'))
+          return Response.json({ data: { code: 404 } })
+        }
+        return Response.json({ code: 404 })
+      }
+    })
+    const wav = Buffer.alloc(44 + 8000 * 60, 128)
+    wav.write('RIFF', 0)
+    wav.writeUInt32LE(wav.length - 8, 4)
+    wav.write('WAVEfmt ', 8)
+    wav.writeUInt32LE(16, 16)
+    wav.writeUInt16LE(1, 20)
+    wav.writeUInt16LE(1, 22)
+    wav.writeUInt32LE(8000, 24)
+    wav.writeUInt32LE(8000, 28)
+    wav.writeUInt16LE(1, 32)
+    wav.writeUInt16LE(8, 34)
+    wav.write('data', 36)
+    wav.writeUInt32LE(wav.length - 44, 40)
+    await page.route('https://m7.music.126.net/**', (r) => {
+      const from = Number(
+        r
+          .request()
+          .headers()
+          .range?.match(/bytes=(\d+)/)?.[1] || 0,
+      )
+      return r.fulfill({
+        status: 206,
+        body: wav.subarray(from),
+        headers: {
+          'accept-ranges': 'bytes',
+          'content-range': `bytes ${from}-${wav.length - 1}/${wav.length}`,
+        },
+        contentType: 'audio/wav',
+      })
+    })
+    await page.evaluate(() => localStorage.setItem('sheet', 'lyrics'))
+    await page.reload()
+    const now = page.locator('.lyrics .active')
+    await page.locator('.deck .play').click()
+    await page.waitForFunction(
+      () => document.querySelector('audio').currentTime > 0.1,
+    )
+    await page.locator('audio').evaluate((a) => {
+      a.pause()
+      a.currentTime = 9.75
+    })
+    await now.getByText('zero').waitFor()
+    await open('歌词')
+    for (let i = 0; i < 3; i++)
+      await page.getByRole('button', { name: '歌词提前' }).click()
+    await page.getByText('提前 0.3 s').waitFor()
+    assert.equal(await now.textContent(), 'ten十')
+    await flip('显示翻译')
+    assert.equal(await now.textContent(), 'ten')
+    const size = () =>
+      now.evaluate((e) => parseFloat(getComputedStyle(e).fontSize))
+    const small = await size()
+    await page.selectOption('select[aria-label=歌词字号]', 'l')
+    assert.ok((await size()) > small * 1.5)
+    // the quality of the settings is the one under the title, at once
+    await open('播放')
+    await page.selectOption('select[aria-label=网易云音质]', 'lossless')
+    await page.waitForTimeout(600)
+    await open('沉浸模式')
+    await page.selectOption('select[aria-label="MV 最高清晰度"]', '480')
+    await close()
+    assert.equal(
+      await page.locator('select[aria-label=音质]').inputValue(),
+      'lossless',
+    )
+    await page.keyboard.press('f')
+    await page.waitForSelector('.arc[open]')
+    await page.waitForTimeout(700)
+    assert.deepEqual(
+      await app.evaluate(
+        ({ session }) => session.fromPartition('persist:netease-web').levels,
+      ),
+      ['standard', 'lossless', '480'],
+    )
+  } catch (error) {
+    await failed(app, 'words', error)
+  } finally {
+    await app.close()
+  }
+}
+
+const parts = { updates, settings, words }
+const chosen = process.argv[2] ? [process.argv[2]] : Object.keys(parts)
+Promise.allSettled(chosen.map((name) => parts[name]())).then((all) => {
+  all.forEach(({ reason }, i) => {
+    console.log(reason ? 'FAIL: ' + chosen[i] : 'PASS: ' + chosen[i])
+    if (!reason) return
+    console.error(reason)
+    process.exitCode = 1
+  })
+  // the last little program may still be closing in there
+  fs.rmSync(box, {
+    recursive: true,
+    force: true,
+    maxRetries: 20,
+    retryDelay: 200,
+  })
+})

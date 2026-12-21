@@ -92,6 +92,8 @@ export type CloudApi = {
   (
     action: 'mv',
     id: number | string,
+    /** at most so many lines */
+    height?: number,
   ): Promise<{ url?: string; spare?: string; height?: number; error?: string }>
   (
     action: 'sound',
