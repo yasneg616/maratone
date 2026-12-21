@@ -127,6 +127,10 @@
       calc((100cqh - 112px) / var(--rows, 1))
     );
   }
+  /* a message takes two lines rather than the edge of the screen */
+  html:not(.ring-view) output {
+    white-space: normal;
+  }
   .item-no,
   .item-tab {
     display: none;

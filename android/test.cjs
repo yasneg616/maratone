@@ -193,8 +193,10 @@ async function test(part) {
     async function back() {
       if (!device) return page.evaluate(() => shell.back())
       await shell('input keyevent KEYCODE_BACK')
-      await page.waitForTimeout(700)
-      return page.evaluate(() => document.visibilityState === 'visible')
+      await page.waitForTimeout(3000)
+      // whether the app is still the one in front
+      const seen = await shell('dumpsys activity activities')
+      return /topResumedActivity.*/.exec(seen)[0].includes(APP)
     }
     const reopen = () =>
       shell(`am start -W -n ${APP}/.MainActivity`).then(() =>
