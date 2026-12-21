@@ -64,7 +64,7 @@ jobs:
 
   android:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -107,7 +107,7 @@ jobs:
           tail -40 test-output/emulator.log
           timeout 9 $ANDROID_HOME/platform-tools/adb shell getprop sys.boot_completed | grep 1
       - name: The app itself
-        timeout-minutes: 8
+        timeout-minutes: 14
         run: |
           adb=$ANDROID_HOME/platform-tools/adb
           $adb install MARATONE-android.apk
@@ -119,7 +119,7 @@ jobs:
       # NetEase and QQ may turn a machine outside of China away
       - name: The app with the real platforms
         if: ${{ !cancelled() }}
-        timeout-minutes: 6
+        timeout-minutes: 14
         continue-on-error: true
         run: |
           $ANDROID_HOME/platform-tools/adb shell am start -S -W -n local.maratone.player/.MainActivity

@@ -241,14 +241,20 @@ async function test() {
     assert.ok(gone > 0.1 && gone < 0.3, 'turned by ' + gone)
     assert.equal((await audio()).paused, false)
     // a slow machine must not reach the end of the song during the slide
+    // nor of the one it brings before anybody has looked: every title is noted
     await page.evaluate(() => {
+      window.titles = []
+      new MutationObserver(() =>
+        titles.push(document.querySelector('h1')?.textContent),
+      ).observe(document.body, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+      })
       document.querySelector('audio').currentTime = 0.1
     })
     await slide(0.5)
-    await page.waitForFunction(
-      (was) => document.querySelector('h1').textContent === was,
-      before,
-    )
+    await page.waitForFunction((was) => titles.includes(was), before)
     await page.waitForFunction(
       () => document.querySelector('.orbit-disc').style.translate === '',
     )

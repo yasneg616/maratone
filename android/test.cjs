@@ -168,8 +168,8 @@ async function test(part) {
       b.y + b.height / 2 + Math.sin(turn * 2 * Math.PI) * b.width * 0.82,
     ]
     await put('touchStart', ...at(0))
-    for (let i = 1; i <= 24; i++) {
-      await put('touchMove', ...at((turns * i) / 24))
+    for (let i = 1; i <= 12; i++) {
+      await put('touchMove', ...at((turns * i) / 12))
       await page.waitForTimeout(12)
     }
     await held?.()
@@ -187,27 +187,48 @@ async function test(part) {
   async function ring() {
     await press('播放')
     await moving()
-    const name = await title()
-    const before = await state()
-    // a quarter of a turn is a quarter of the song, and it stands still meanwhile
-    await twist(0.25, async () => {
-      const a = await state()
-      await shot('ring-held')
-      const b = await state()
-      assert.deepEqual([a.rate, a.paused, b.at], [0, false, a.at])
-      assert.equal(await page.locator('.orbit-time').count(), 1)
+    // round and round, or a slow machine comes to the next song meanwhile
+    await page.evaluate(() => {
+      const a = document.querySelector('audio')
+      a.loop = true
+      a.addEventListener('seeking', () => {
+        window.sought = a.currentTime / a.duration
+      })
     })
-    await page.waitForFunction(
-      () => document.querySelector('audio').playbackRate === 1,
-    )
-    const after = await state()
-    const gone = after.at - before.at
-    assert.ok(gone > 0.2 && gone < 0.36, 'turned by ' + gone)
-    assert.equal(after.paused, false)
-    await twist(-0.2)
-    await page.waitForTimeout(500)
-    const back = (await state()).at - after.at
-    assert.ok(back < -0.12 && back > -0.24, 'turned back by ' + back)
+    const name = await title()
+    /** Turns, and says how far the song has come along under the hand. */
+    async function by(turns, picture) {
+      let gone
+      let goal
+      await page.evaluate(() => {
+        document.querySelector('audio').currentTime = 12
+      })
+      await twist(turns, async () => {
+        const a = await state()
+        gone =
+          (await page.evaluate(() => {
+            const now = document
+              .querySelector('.orbit-track circle')
+              .getAttribute('aria-valuenow')
+            return now / document.querySelector('audio').duration
+          })) - a.at
+        goal = a.at + gone
+        assert.equal(await page.locator('.orbit-time').count(), 1)
+        if (picture) await shot(picture)
+        // it stands still, and nobody is told of a pause
+        assert.deepEqual(await state(), { at: a.at, rate: 0, paused: false })
+      })
+      await page.waitForFunction(
+        () => document.querySelector('audio').playbackRate === 1,
+      )
+      assert.ok(Math.abs(gone - turns) < 0.06, turns + ' came to ' + gone)
+      const sought = await page.evaluate(() => sought)
+      assert.ok(Math.abs(sought - goal) < 0.04, goal + ' became ' + sought)
+      assert.equal((await state()).paused, false)
+      return gone.toFixed(2)
+    }
+    // a quarter of a turn is a quarter of the song
+    const turned = [await by(0.25, 'ring-held'), await by(-0.2)]
     // nothing on the ring but the cover pauses
     const print = await page.locator('.credit').boundingBox()
     await poke(print.x + print.width / 3, print.y + print.height * 0.8)
@@ -217,7 +238,10 @@ async function test(part) {
     await poke(cover.x + cover.width / 2, cover.y + cover.height / 2)
     await page.waitForFunction(() => document.querySelector('audio').paused)
     assert.equal(await title(), name)
-    console.log('Turned by', gone.toFixed(2), 'and', back.toFixed(2))
+    await page.evaluate(() => {
+      document.querySelector('audio').loop = false
+    })
+    console.log('Turned by', turned.join(' and '))
   }
   async function player() {
     assert.equal(
@@ -331,9 +355,16 @@ async function test(part) {
   }
   /** The chart of a platform, straight from its servers, and its sign-in page. */
   async function platform(name) {
+    // the part before this one may have ended in the ring
+    if (await page.locator('html.ring-view').count()) {
+      await page.evaluate(() => shell.back())
+      await page.waitForTimeout(800)
+    }
     await page.selectOption('select[aria-label=音乐平台]', name)
     await page.waitForTimeout(600)
     await tap(page.locator('.rail button').nth(1))
+    // the halves move in steps, and between two of them they look like at rest
+    await page.waitForTimeout(500)
     await tap(page.getByRole('button', { name: /^浏览公开歌单/ }))
     await page.locator('.songrow').nth(3).waitFor({ timeout: 30000 })
     await fits()
