@@ -101,6 +101,8 @@ async function run() {
 
     // the same on the page itself: the corner, the wheel, a double click
     const frame = (id) => page.locator(`.sizer-frame[data-part=${id}]`)
+    // the frames follow what they stand for
+    await calm()
     const grip = await frame('nav').locator('i').boundingBox()
     await page.mouse.move(grip.x + 4, grip.y + 4)
     await page.mouse.down()
