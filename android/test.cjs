@@ -507,11 +507,16 @@ async function all() {
   const every = ['player', 'cloud', 'qq', 'kugou']
   const named = every.filter((part) => process.argv.includes(part))
   const parts = named.length ? named : every
-  if (device) for (const part of parts) await test(part)
-  else {
-    const done = await Promise.allSettled(parts.map(test))
-    for (const { reason } of done) if (reason) throw reason
-  }
+  // one platform that turns this computer away says nothing about the others
+  const failed = []
+  const run = (part) =>
+    test(part).catch((error) => {
+      console.error('FAILED:', part, error)
+      failed.push(part)
+    })
+  if (device) for (const part of parts) await run(part)
+  else await Promise.all(parts.map(run))
+  assert.deepEqual(failed, [])
 }
 all().catch((error) => {
   console.error(error)

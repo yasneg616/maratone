@@ -299,7 +299,7 @@ async function test() {
     } else {
       // no Windows session to steer, and no web players
       assert.equal(await page.locator('.remote').count(), 0)
-      assert.equal(await page.locator('dialog .platform').count(), 2)
+      assert.equal(await page.locator('dialog .platform').count(), 3)
     }
     console.log(
       'PASS: playback, queue, auto advance, local file, URL validation, intercepted HTTPS audio, ring view, session read',
