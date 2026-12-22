@@ -1,0 +1,21 @@
+#!/bin/sh
+# Starts the player inside its AppImage. The starter of electron-builder puts
+# /usr/share and /usr/local/share into XDG_DATA_DIRS a second time. With a folder in
+# there twice, Chromium spoils its memory while it reads the font settings, and about
+# one start out of sixteen ends before there is a window (71 of 1129; none of 1125
+# with each folder once). Nothing in here needs that list, so the desktop's own goes
+# on, without what is in it twice.
+here=${APPDIR:-$(dirname "$(readlink -f "$0")")}
+list=
+rest=$XDG_DATA_DIRS:
+while [ -n "$rest" ]; do
+  one=${rest%%:*}
+  rest=${rest#*:}
+  while [ "$one" != / ] && [ "${one%/}" != "$one" ]; do one=${one%/}; done
+  [ -n "$one" ] || continue
+  case ":$list:" in *":$one:"*) continue ;; esac
+  list=${list:+$list:}$one
+done
+if [ -n "$list" ]; then export XDG_DATA_DIRS="$list"; else unset XDG_DATA_DIRS; fi
+export LD_LIBRARY_PATH="$here/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+exec "$here/maratone" "$@"

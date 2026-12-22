@@ -1,6 +1,7 @@
 // Packs the AppImage of electron-builder once more, with AppImage's own tool.
 // electron-builder puts an old starter in front, which needs libfuse2 on the
-// computer, and says neither what the program is nor where a newer one is found.
+// computer, a start script that makes some starts crash, and says neither what the
+// program is nor where a newer one is found.
 // Runs after it on Linux (npm run dist:linux). Beside the AppImage it leaves the
 // .zsync file: both have to be in every release, or updating stops working.
 const { execFileSync } = require('node:child_process')
@@ -71,6 +72,14 @@ async function pack() {
     fs.writeFileSync(
       path.join(info, ID + '.appdata.xml'),
       about(version, new Date()),
+    )
+    // and its start script (see there); Windows may have given it other line ends
+    fs.writeFileSync(
+      path.join(dir, 'AppRun'),
+      fs
+        .readFileSync(path.join(__dirname, 'AppRun'), 'utf8')
+        .replaceAll('\r', ''),
+      { mode: 0o755 },
     )
     // taking it apart leaves folders that only their owner may enter, and in the
     // AppImage that is root: whoever has the system mount it (the catalog does,

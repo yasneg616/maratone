@@ -29,6 +29,39 @@ assert.equal(
 assert.ok(!/linux/i.test(NAME))
 console.log('PASS: the description')
 
+// the start script: a folder that is twice in the system's list makes Chromium
+// crash now and then
+if (process.platform !== 'win32') {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'apprun-'))
+  try {
+    fs.writeFileSync(
+      path.join(dir, 'maratone'),
+      '#!/bin/sh\nprintf "%s|" "${XDG_DATA_DIRS-none}" "$@"\n',
+      { mode: 0o755 },
+    )
+    for (const [list, clean] of [
+      [undefined, 'none'],
+      ['', 'none'],
+      [
+        '/usr/share/ubuntu:/usr/share/:/usr/share:/a b//:/a b',
+        '/usr/share/ubuntu:/usr/share:/a b',
+      ],
+      [':/usr/share::/usr/share/:', '/usr/share'],
+    ])
+      assert.equal(
+        execFileSync('sh', ['desktop/AppRun', '--no-sandbox', 'two words'], {
+          cwd: __dirname,
+          encoding: 'utf8',
+          env: { ...process.env, APPDIR: dir, XDG_DATA_DIRS: list },
+        }),
+        clean + '|--no-sandbox|two words|',
+      )
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+  console.log('PASS: the start script')
+}
+
 const file = process.argv[2] && path.resolve(process.argv[2])
 if (file) {
   assert.equal(path.basename(file), NAME)
@@ -48,6 +81,10 @@ if (file) {
     // ends with an error where the description is not as it should be
     console.log(run('appstreamcli', 'validate-tree', '--no-net', dir))
     run('desktop-file-validate', path.join(dir, ID + '.desktop'))
+    assert.equal(
+      fs.readFileSync(path.join(dir, 'AppRun'), 'utf8'),
+      fs.readFileSync(path.join(__dirname, 'desktop/AppRun'), 'utf8'),
+    )
   } finally {
     fs.rmSync(work, { recursive: true, force: true })
   }
