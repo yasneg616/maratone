@@ -1,6 +1,6 @@
 # MARATONE
 
-[简体中文](../README.md) · [English](README.en.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · **한국어**
+[简体中文](../README.md) · [English](../README.en.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · **한국어**
 
 **채널을 바꿔도 음악은 듣던 곳부터.**
 
