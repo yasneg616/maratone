@@ -4,11 +4,11 @@
 
 **Switch stations. Keep listening.**
 
-MARATONE is an independent music player. Windows x64 supports NetEase Cloud Music, QQ Music, Spotify and Apple Music. The macOS, Linux and Android test builds support NetEase and QQ Music. Each service keeps its own recommendations, history and playback position.
+MARATONE is an independent music player. Windows x64 supports NetEase Cloud Music, QQ Music, KuGou Music, Spotify and Apple Music. The macOS, Linux and Android test builds support NetEase, QQ Music and KuGou. Each service keeps its own recommendations, history and playback position.
 
 [Download the portable Windows app](https://github.com/yasneg616/maratone/releases/latest/download/MARATONE.exe) · [Release notes and checksums](https://github.com/yasneg616/maratone/releases/latest) · [Install on other systems](#platforms)
 
-## MARATONE — STAY · Four Platforms, One Deck
+## MARATONE — STAY · Many Platforms, One Deck
 
 [![MARATONE — STAY · Download the trailer](design/stay.jpg)](https://github.com/yasneg616/maratone/releases/download/v0.2.0/MARATONE-STAY-White.mp4)
 
@@ -22,7 +22,7 @@ MARATONE is an independent music player. Windows x64 supports NetEase Cloud Musi
 
 ## Play your first track
 
-Use the double arrows at the right end of the bottom bar to select NetEase or QQ Music. Open **Library → Browse top tracks** and pick a playable song. The rest of the list follows in the queue. For your own playlists, sign in through the service’s official login in Library, then sync your playlists.
+Use the double arrows at the right end of the bottom bar to select NetEase, QQ Music or KuGou. Open **Library → Browse top tracks** and pick a playable song. The rest of the list follows in the queue. For your own playlists, sign in through the service’s official login in Library, then sync your playlists.
 
 If a song does not come in the quality you chose, the best one that can be played is used, and the quality you hear is shown beside the title. If a song is reported as unavailable, check your sign-in and membership.
 
@@ -44,9 +44,9 @@ Screenshots from the v0.4.0 [test run](https://github.com/yasneg616/maratone/act
 
 Double-click `MARATONE.exe`. The unsigned portable app unpacks to a temporary folder each time it starts. It stores sign-in sessions and local playlists in your Windows user profile’s application data folder. Spotify and Apple Music require WebView2 Runtime and .NET Framework 4.8.
 
-Version **v0.5.1** switches to a quality that plays when a song does not have the one you chose. It keeps your own music folders in the library, lets you [resize every part](#settings) of the interface, adds shuffle and Pulse mode, which keeps queueing similar songs, and builds the ring from slabs that jump out on the beat. The interface follows your system language. Since v0.4.0 the player can [update itself](#updating). In ring view, turn the ring like a record to seek, and click the artist to open their page. Playing a song from a list now queues the whole list. For videos and beat effects on Spotify and Apple Music, see [how these features work and their limits](#how-spotify-and-apple-music-integration-works).
+Version **v0.6.0** adds [KuGou Music](#kugou-music) and fixes Apple Music, which could stay at 30-second samples and stop responding after signing in. The player switches to a quality that plays when a song does not have the one you chose. It keeps your own music folders in the library, lets you [resize every part](#settings) of the interface, adds shuffle and Pulse mode, which keeps queueing similar songs, and builds the ring from slabs that jump out on the beat. The interface follows your system language. Since v0.4.0 the player can [update itself](#updating). In ring view, turn the ring like a record to seek, and click the artist to open their page. Playing a song from a list now queues the whole list. For videos and beat effects on Spotify and Apple Music, see [how these features work and their limits](#how-spotify-and-apple-music-integration-works).
 
-The interface starts in Simplified Chinese and can be switched to English under [Settings](#settings). This guide gives the Chinese labels of key controls. MARATONE is independent of all four services. Account permissions, region and website changes can affect playback and sync. The heart and playlist controls can modify your signed-in account. Check the service and look for the local label (本机) before confirming.
+The interface starts in Simplified Chinese and can be switched to English under [Settings](#settings). This guide gives the Chinese labels of key controls. MARATONE is independent of all five services. Account permissions, region and website changes can affect playback and sync. The heart and playlist controls can modify your signed-in account. Check the service and look for the local label (本机) before confirming.
 
 To run from source, install Node.js and npm. We tested with Node 24. Double-click `MARATONE.cmd` to open the last frontend build. After editing the source, run `npm start` to rebuild and launch. Close the unpacked player before running `npm run dist`. It produces a portable `release\MARATONE.exe` and an unpacked `release\win-unpacked\MARATONE.exe` that needs the rest of its folder.
 
@@ -63,17 +63,17 @@ To run from source, install Node.js and npm. We tested with Node 24. Double-clic
 ## History and resume
 
 - Open Recently played (最近播放) next to Recommendations (推荐) to pick up where you left off. Each service keeps its last 50 tracks locally. Switching accounts on the same service leaves that history visible. 清空此平台记录 clears only the current service’s history and resume data.
-- When you reopen the app or return to a service, it restores the track and position. Press Play or Space to start listening. NetEase and QQ Music request a fresh stream and retain up to 100 tracks around the current one. Built-in tracks also support resume.
+- When you reopen the app or return to a service, it restores the track and position. Press Play or Space to start listening. NetEase, QQ Music and KuGou request a fresh stream and retain up to 100 tracks around the current one. Built-in tracks also support resume.
 - Spotify and Apple Music find the track again in the official web player. Choose a result if several versions match. Sign-in status, preview limits and available controls determine whether you can play and seek.
 - Tracks start at full volume. Turn on Fade in and out in Settings for a three-second fade at each end. For tracks shorter than six seconds, each fade takes half the duration. On the web players, fades affect only controllable local audio. Other devices keep their volume.
 
 ## Likes, playlists and the queue
 
-- Click the heart beside the artist to like or unlike a song on the current account when available. NetEase and QQ Music recheck the account list. Spotify and Apple Music read the official player controls. A heart marked 本机 saves locally. If a change is unconfirmed, check your account on the service. You can separately choose 收藏到本机 to save a local favorite.
+- Click the heart beside the artist to like or unlike a song on the current account when available. NetEase and QQ Music recheck the account list. Spotify and Apple Music read the official player controls. KuGou hearts are saved locally. A heart marked 本机 saves locally. If a change is unconfirmed, check your account on the service. You can separately choose 收藏到本机 to save a local favorite.
 - Click **＋** to see editable account playlists first, choose a local playlist or create one (新建本机歌单并加入). Spotify and Apple Music use their website menus for confirmation. If unavailable, you can save locally. Local playlists stay in the library by service after sign-out. For web players they store only title and artist. Click an entry to search and choose a version.
-- NetEase and QQ Music offer Play next (下一首播放) and Add to end (加入队尾) in library and search rows. Play next turns off single-track repeat. Shuffle queue (打乱队列) keeps the current track and position, shuffles the rest and leaves the original playlist intact.
+- NetEase, QQ Music and KuGou offer Play next (下一首播放) and Add to end (加入队尾) in library and search rows. Play next turns off single-track repeat. Shuffle queue (打乱队列) keeps the current track and position, shuffles the rest and leaves the original playlist intact.
 - The repeat button cycles through repeat all, repeat one and **play at random**. Random play goes through the whole queue once before it starts over, Previous returns to the track you really heard before, and the order of the queue does not change.
-- Pulse (心动), next to the track number, starts **Pulse mode**: it keeps adding songs like the one that is playing until you click it again. When you are signed in it uses the Heartbeat mode of your NetEase account or the personal radio of your QQ Music account. Without a sign-in, or if the account returns nothing, it uses public similar-song suggestions. Spotify and Apple Music do not have this button.
+- Pulse (心动), next to the track number, starts **Pulse mode**: it keeps adding songs like the one that is playing until you click it again. When you are signed in it uses the Heartbeat mode of your NetEase account or the personal radio of your QQ Music account. On KuGou it picks songs that share public playlists with the artist. Without a sign-in, or if the account returns nothing, it uses public similar-song suggestions. Spotify and Apple Music do not have this button.
 - The clock in the bottom bar pauses playback after 15, 30, 45, 60 or 90 minutes. Switching services or quitting cancels it. The web player must have a working pause control.
 - Clicking a song in a playlist, album or artist page queues the whole list and plays on from there. A song picked from search results goes in after the current one and plays at once, and the rest of your queue stays. When moving on by itself, the player skips songs without a source, up to 12 in a row. A song you click yourself tells you why it cannot play.
 
@@ -81,9 +81,9 @@ To run from source, install Node.js and npm. We tested with Node 24. Double-clic
 
 Click the slider icon in the top bar or press `,`.
 
-- **Play**: quality for NetEase and QQ Music, fade in and out (off by default), resume at start, remember volume and repeat.
+- **Play**: quality for NetEase and QQ Music (KuGou has standard only), fade in and out (off by default), resume at start, remember volume and repeat.
 - **Music on this computer**: the folders shown in the library.
-- **Sound**: output device, and a ten-band equaliser with seven presets. These apply to NetEase, QQ Music and audio you add yourself. Spotify and Apple Music play through their own players.
+- **Sound**: output device, and a ten-band equaliser with seven presets. These apply to NetEase, QQ Music, KuGou and audio you add yourself. Spotify and Apple Music play through their own players.
 - **Lyrics**: translations, size, and timing in steps of 0.1 second. For desktop lyrics: size, lock, and open at start.
 - **Look**: five languages (简体中文, 繁體中文, English, 日本語, 한국어; playback continues while you switch; until you choose one, MARATONE follows the system language, or uses English if it is none of these), overall size, the size of each part, whether the ring follows the beat and how far it moves, and interface effects.
 - **Immersive mode**: whether to play music videos, the highest quality, and whether to look up videos for Spotify and Apple Music.
@@ -107,17 +107,17 @@ By default the player asks GitHub once a day whether there is a new version, and
 
 **The versions for these three platforms are still being tested and are not stable.** They may fail to start, crash or lack features. Use the Windows version for everyday listening.
 
-| System | v0.5.1 | Installation |
+| System | v0.6.0 | Installation |
 | --- | --- | --- |
-| macOS · Apple Silicon | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.5.1/MARATONE-macos-arm64.dmg) | Open the `.dmg`, drag MARATONE to Applications and launch it. |
-| macOS · Intel | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.5.1/MARATONE-macos-x64.dmg) | Open the `.dmg`, drag MARATONE to Applications and launch it. |
-| Linux · x64 | [AppImage](https://github.com/yasneg616/maratone/releases/download/v0.5.1/MARATONE-x86_64.AppImage) · [tar.gz](https://github.com/yasneg616/maratone/releases/download/v0.5.1/MARATONE-linux-x64.tar.gz) | In the download folder, run `chmod +x MARATONE-x86_64.AppImage`, then double-click the AppImage. |
-| Android 8.0+ | [APK](https://github.com/yasneg616/maratone/releases/download/v0.5.1/MARATONE-android.apk) | Open the `.apk` on your phone and follow the prompts. If the signature changes, uninstall the old build first. This clears local app data. |
+| macOS · Apple Silicon | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.6.0/MARATONE-macos-arm64.dmg) | Open the `.dmg`, drag MARATONE to Applications and launch it. |
+| macOS · Intel | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.6.0/MARATONE-macos-x64.dmg) | Open the `.dmg`, drag MARATONE to Applications and launch it. |
+| Linux · x64 | [AppImage](https://github.com/yasneg616/maratone/releases/download/v0.6.0/MARATONE-x86_64.AppImage) · [tar.gz](https://github.com/yasneg616/maratone/releases/download/v0.6.0/MARATONE-linux-x64.tar.gz) | In the download folder, run `chmod +x MARATONE-x86_64.AppImage`, then double-click the AppImage. |
+| Android 8.0+ | [APK](https://github.com/yasneg616/maratone/releases/download/v0.6.0/MARATONE-android.apk) | Open the `.apk` on your phone and follow the prompts. If the signature changes, uninstall the old build first. This clears local app data. |
 
-- NetEase Cloud Music and QQ Music only. Spotify and Apple Music need WebView2, and Audio source needs the Windows media session.
+- NetEase Cloud Music, QQ Music and KuGou only. Spotify and Apple Music need WebView2, and Audio source needs the Windows media session.
 - The macOS app has no developer signature. Allow it under System Settings › Privacy & Security the first time you open it.
 - Ubuntu 24.04 and later restrict the Chromium sandbox by default, so the AppImage may not start as it is.
-- The Android app (8.0 or later) shows the same interface in the system WebView. While it plays in the background, the track controls are in the notifications and on the lock screen. It has no desktop lyrics or tray. On mobile data, immersive mode asks before it plays a video. Turning the ring during NetEase or QQ Music playback produces a synthesized scratch sound. Packages carry a debug signature that differs with every build, so uninstall the old one before updating.
+- The Android app (8.0 or later) shows the same interface in the system WebView. While it plays in the background, the track controls are in the notifications and on the lock screen. It has no desktop lyrics or tray. On mobile data, immersive mode asks before it plays a video. Turning the ring during NetEase, QQ Music or KuGou playback produces a synthesized scratch sound. Packages carry a debug signature that differs with every build, so uninstall the old one before updating.
 
 Build with `npm run dist:linux` or `npm run dist:mac` on the system in question. For Android, run `npm run build:android`, then `gradle -p android :app:assembleDebug` with JDK 17 and the Android SDK.
 
@@ -125,7 +125,7 @@ Build with `npm run dist:linux` or `npm run dist:mac` on the system in question.
 
 Click 推荐 beside the track number to open or close recommendations for the current service. Browsing never starts playback. Use the double arrow at the bottom right to switch services.
 
-- NetEase shows daily picks. QQ Music shows recommended playlists with up to 100 tracks each and prioritizes 每日30首 when available. Switch lists at the top. Click 刷新 to refresh. Choosing a track queues the list and starts at your selection.
+- NetEase shows daily picks. QQ Music and KuGou show recommended playlists with up to 100 tracks each. QQ Music prioritizes 每日30首 when available. Switch lists at the top. Click 刷新 to refresh. Choosing a track queues the list and starts at your selection.
 - Spotify and Apple Music return to the official home page in the background and show the songs, albums and playlists it has loaded. Apple Music guests see the New page. The service decides what can open or play.
 - Guests can browse public content. Signed-in requests use the current account session and may still return public picks. Recommendations stay separate and are never saved permanently on this device.
 
@@ -144,7 +144,7 @@ Selecting either service opens the MARATONE deck. Click the top-right search ico
 
 ## How Spotify and Apple Music integration works
 
-MARATONE plays NetEase and QQ Music streams directly, so it can handle videos, beat detection and quality selection itself. Spotify and Apple Music keep playback in their official web players. MARATONE adds visual features locally.
+MARATONE plays NetEase, QQ Music and KuGou streams directly, so it can handle videos, beat detection and quality selection itself. Spotify and Apple Music keep playback in their official web players. MARATONE adds visual features locally.
 
 ### Why the app uses the web players
 
@@ -175,8 +175,9 @@ MARATONE plays NetEase and QQ Music streams directly, so it can handle videos, b
 - A different recording or edit can leave the video in `FREE`. Rarely, a match lands at the wrong position.
 - Obscure tracks and exclusives may have no match. List badges use only title and artist because duration is unavailable there. Playback may produce a different result.
 - Signed-out playback may be limited to a roughly 30-second preview. The video aligns to that excerpt.
+- Apple Music opens its site for the country your network is in. If your account belongs to another one, MARATONE first moves to the account’s own country. If Apple sends it back, as it does with a foreign account on a network in mainland China, only 30-second samples play and the player says why. Accounts without an active subscription also get samples only.
 
-We tested guest previews on Apple Music. On Spotify’s live site we tested guest browsing, search and controls. A simulated web player playing real songs covered Spotify video, beats and repeat. We have yet to test full-track playback while signed in on either service. Please [report issues](https://github.com/yasneg616/maratone/issues).
+We tested guest previews on Apple Music. On Spotify’s live site we tested guest browsing, search and controls. A simulated web player playing real songs covered Spotify video, beats and repeat. For Apple Music, position, lyrics, song changes and the change of country after signing in were checked on the live site with a simulated subscription. We have yet to test full-track playback with a real paid account on either service. Please [report issues](https://github.com/yasneg616/maratone/issues).
 
 ## QQ Music
 
@@ -185,6 +186,15 @@ We tested guest previews on Apple Music. On Spotify’s live site we tested gues
 - Artist pages show popular tracks. Albums load up to 100 songs. Once signed in, add up to 50 songs at a time or remove individual tracks from playlists that QQ Music confirms you own. Use 官网管理 to create, rename or delete account playlists.
 - Request standard, extra-high or lossless quality. Access depends on account permissions and the website response. If denied, the app never substitutes a preview or another service. QQ Music provides timed bilingual lyrics.
 - `npm run test:qq` uses an isolated profile for the public catalog, muted playback and sign-in page. It simulates personal playlists and account isolation without using your regular account.
+
+## KuGou Music
+
+- Guests see the first 100 songs of KuGou’s TOP500. **Free songs** play in full at 128 kbps. About a third of the chart is free. The rest is marked `VIP` and needs an account with a membership. Paid songs are requested the way KuGou’s website does it. This has not been tested with a real member account.
+- Open 音乐库 → 酷狗音乐官网登录 and confirm on the website, with the QR code or another way. The window closes by itself. Signing out clears only this service’s local session.
+- Search covers songs, artists, albums and playlists, with artist pages, album pages and lyrics.
+- **Your own playlists**: KuGou’s website does not show them, so they cannot be synced. Share a playlist in the KuGou app and paste the link, or the whole shared text, into the search box to open it. Save a local copy to keep it. Hearts and playlists stay on this device and never change your KuGou account.
+- Songs with a video carry an `MV` mark. KuGou withholds the videos of many new songs from guests. Those songs are treated as having none.
+- `npm run test:kugou` uses an isolated profile for the public catalog, muted playback and sign-in page. The account part is simulated without using your regular account.
 
 ## NetEase Cloud Music
 

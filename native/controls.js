@@ -11,7 +11,44 @@ function readPlayer(
   if (!spotify && location.origin !== 'https://music.apple.com') return null
   const find = (s) => document.querySelector(s)
   const test = (id) => find('[data-testid="' + id + '"]')
-  const audio = find('audio#apple-music-player') || find('audio')
+  const state = (window.__signalMusic ||= {
+    sequence: 0,
+    shift: 0,
+    lists: new Map(),
+    songs: new Map(),
+  })
+  // Apple's own player. Its account can belong to another country than the page, and
+  // then even a subscriber hears samples only: their own page is opened instead.
+  const kit = spotify ? undefined : window.MusicKit?.getInstance?.()
+  const own = document.cookie
+    .match(/(?:^|; )itua=([a-z]{2})/i)?.[1]
+    .toLowerCase()
+  let away
+  if (kit?.isAuthorized && own) {
+    const here = location.pathname.split('/')[1].toLowerCase()
+    if (here === own) sessionStorage.removeItem('maratone-region')
+    else if (kit.previewOnly) {
+      // Apple can send it back here, going by the network. Then that is how it is.
+      if (sessionStorage.getItem('maratone-region') === own) away = own
+      else {
+        sessionStorage.setItem('maratone-region', own)
+        location.assign('/' + own + '/home')
+        return null
+      }
+    }
+  }
+  // Songs, stations and videos each have an element of their own there.
+  const sounds = spotify
+    ? []
+    : [...document.querySelectorAll('[id^=apple-music]')].filter(
+        (el) => el instanceof HTMLMediaElement,
+      )
+  const audio =
+    sounds.find((el) => !el.paused) ||
+    (state.sound?.isConnected && state.sound) ||
+    sounds[0] ||
+    find('audio')
+  state.sound = audio
   const bar = test('playback-progressbar')?.querySelector('input[type=range]')
   const volume = test('volume-bar')?.querySelector('input[type=range]')
   const skips = document.querySelectorAll('.skip__button')
@@ -46,14 +83,32 @@ function readPlayer(
   }
   const session = navigator.mediaSession
   const meta = session?.metadata
-  const duration =
+  // Whole songs go into one element, one behind the other, so its time runs on and
+  // its length grows. Apple's player knows better but only in full seconds: the
+  // element's finer number is taken where the two agree.
+  function clock() {
+    const raw = audio?.currentTime || 0
+    const item = kit?.nowPlayingItem
+    let at = raw
+    let length = Number(audio?.duration) || 0
+    if (item) {
+      const near = (whole, all) => all.find((n) => Math.abs(n - whole) < 1)
+      const whole = kit.currentPlaybackTime
+      const begun = window.mseBuffer?.currentTimestampOffset || 0
+      at = near(whole, [raw - begun, raw - state.shift, raw])
+      if (at === undefined) {
+        state.shift = raw - whole
+        at = whole
+      }
+      const full = kit.currentPlaybackDuration
+      length = near(full, [length, item.playbackDuration / 1000]) ?? full
+    }
+    return [Math.max(0, at), Number.isFinite(length) ? length : 0]
+  }
+  const [at, duration] =
     enabled(bar) && bar.max > 0
-      ? Number(bar.max) / 1000
-      : Number(audio?.duration) || 0
-  const at =
-    enabled(bar) && bar.max > 0
-      ? Number(bar.value) / 1000
-      : audio?.currentTime || 0
+      ? [Number(bar.value) / 1000, Number(bar.max) / 1000]
+      : clock()
   const playing = spotify
     ? session?.playbackState === 'playing' ||
       (/pause|暂停|暫停/i.test(buttons.toggle?.ariaLabel) && duration > 0)
@@ -76,6 +131,9 @@ function readPlayer(
     buttons.toggle.click()
   if (command === 'seek') {
     if (enabled(bar)) setRange(bar, fraction)
+    // only Apple's player fetches the part of a whole song that is not there yet
+    else if (kit?.nowPlayingItem)
+      Promise.resolve(kit.seekToTime(duration * fraction)).catch(() => {})
     else if (audio && Number.isFinite(audio.duration))
       audio.currentTime = audio.duration * fraction
   }
@@ -94,11 +152,15 @@ function readPlayer(
     : /^\/(?:[a-z]{2}\/)?(?:home|listen-now|new|browse)?\/?$/.test(
         location.pathname,
       )
-  const state = (window.__signalMusic ||= {
-    sequence: 0,
-    lists: new Map(),
-    songs: new Map(),
-  })
+  // Apple writes down every loudness it sees for the next visit: not those of a fade.
+  if (!spotify && !state.keeps) {
+    state.keeps = true
+    const write = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key, value) {
+      const loud = /^music-app-pref:volume/.test(key) && state.fade
+      write.call(this, key, loud ? state.fade.base : value)
+    }
+  }
   // Fade only the local media element. The site slider can control another device.
   if (state.fade && state.fade.audio !== audio) {
     state.fade.stop()
@@ -107,11 +169,12 @@ function readPlayer(
   state.fading = fading
   if (audio && !state.fade) {
     let applied = audio.volume
-    const fade = { audio, base: applied }
+    const fade = { audio, base: applied, clock }
     function tick() {
       if (audio.volume !== applied) fade.base = audio.volume
-      const length = audio.duration || Infinity
-      const edge = Math.min(audio.currentTime, length - audio.currentTime)
+      const [now, whole] = fade.clock()
+      const length = whole || Infinity
+      const edge = Math.min(now, length - now)
       const gain =
         audio.paused || !state.fading
           ? 1
@@ -132,6 +195,7 @@ function readPlayer(
     state.fade = fade
     tick()
   }
+  if (state.fade) state.fade.clock = clock
   if (command === 'volume') {
     if (enabled(volume)) setRange(volume, fraction)
     else if (state.fade) {
@@ -161,6 +225,26 @@ function readPlayer(
     state.quiet = 0
   }
   let notice = ''
+  // what the page itself could not play, and what it wants to be answered
+  const refusal = !spotify && find('dialog.error[open]')
+  if (refusal) {
+    notice = refusal.innerText.trim().split(/\n+/).slice(0, 2).join(' · ')
+    refusal.querySelector('button:last-of-type')?.click()
+  }
+  const asking =
+    !spotify &&
+    [
+      ...document.querySelectorAll(
+        'iframe[src*="/includes/commerce/"],[data-testid=modal]',
+      ),
+    ].some((el) => {
+      const { width, height } = el.getBoundingClientRect()
+      return (
+        width > 200 &&
+        height > 200 &&
+        getComputedStyle(el).visibility === 'visible'
+      )
+    })
   const actions = new Map()
   const entries = []
   const scrollers = {}
@@ -416,6 +500,8 @@ function readPlayer(
         ['true', 'false'].includes(pressed)
       )
         saved = pressed === 'true'
+      else if (button.dataset.testid === 'favorite-button')
+        saved = button.classList.contains('is-favorited')
       if (saved === undefined || liked !== undefined) continue
       liked = saved
       if (amount === state.currentId && command === (saved ? 'unlike' : 'like'))
@@ -472,6 +558,10 @@ function readPlayer(
     notice,
     guest: !!signIn,
     signedIn: !signIn && !!account,
+    asking,
+    away,
+    // 1: Apple's word for half a minute of a song
+    sample: kit?.nowPlayingItem?.playbackType === 1,
     result: location.pathname.includes('/search')
       ? spotify
         ? decodeURIComponent(location.pathname.split('/')[2] || '')

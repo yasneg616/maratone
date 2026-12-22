@@ -5,13 +5,14 @@ const path = require('node:path')
 const chinese = require('./test-chinese.cjs')
 const profile = path.resolve('test-output/web-test')
 
-async function players() {
+/** The programs of that name that belong to this test, and what is done to them. */
+async function programs(name, action) {
   const { stdout } = await require('node:util').promisify(execFile)(
     'powershell.exe',
     [
       '-NoProfile',
       '-Command',
-      '[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); Get-CimInstance Win32_Process -Filter "Name=\'MusicView.exe\'" | Where-Object { $_.CommandLine.Contains($env:SIGNAL_TEST_PROFILE) } | ForEach-Object { $_.CommandLine }',
+      `[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); Get-CimInstance Win32_Process -Filter "Name='${name}'" | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($env:SIGNAL_TEST_PROFILE) } | ${action}`,
     ],
     {
       windowsHide: true,
@@ -23,6 +24,15 @@ async function players() {
   )
   return stdout.trim().split(/\r?\n/).filter(Boolean)
 }
+const players = () =>
+  programs('MusicView.exe', 'ForEach-Object { $_.CommandLine }')
+/** The process that shows the website falls over, as it does when a page freezes
+    and Windows ends it. */
+const crash = () =>
+  programs(
+    'msedgewebview2.exe',
+    "Where-Object { $_.CommandLine.Contains('--type=renderer') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force; $_.ProcessId }",
+  )
 async function checkPanels(page) {
   const fs = require('node:fs')
   const read = fs.readFileSync('native/controls.js', 'utf8')
@@ -336,6 +346,13 @@ async function test() {
       )
     }, saved)
     console.log('Apple resumed preview at', saved.position)
+    const ended = await crash()
+    assert.ok(ended.length, 'No page to end')
+    await p.evaluate(() => {
+      window.lastPlayer = null
+    })
+    await p.waitForFunction(() => window.lastPlayer?.media?.entries.length)
+    console.log('The page of Apple Music came back by itself')
     await assert.rejects(
       p.evaluate(() => window.media.cloud('account')),
       /Inactive platform/,

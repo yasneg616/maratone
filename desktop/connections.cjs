@@ -7,8 +7,8 @@ const { AsyncLocalStorage } = require('node:async_hooks')
 // Spotify and Apple Music play in WebView2, which only Windows has
 const platforms =
   process.platform === 'win32'
-    ? ['cloud', 'qq', 'spotify', 'apple']
-    : ['cloud', 'qq']
+    ? ['cloud', 'qq', 'kugou', 'spotify', 'apple']
+    : ['cloud', 'qq', 'kugou']
 module.exports = function connections(win) {
   let active
   let browser

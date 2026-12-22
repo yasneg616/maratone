@@ -3,8 +3,8 @@
 //                                  stand-in for MainActivity.java
 //   node android/test.cjs device   in the app itself, on the phone or emulator
 //                                  that adb sees (a debug build, already started)
-// `player`, `cloud` and `qq` behind that run only those parts; the last two ask
-// the real NetEase and QQ servers.
+// `player`, `cloud`, `qq` and `kugou` behind that run only those parts; all but
+// the first ask the real servers of that platform.
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -253,7 +253,7 @@ async function test(part) {
       'android',
     )
     // only what can be played here is offered
-    assert.equal(await page.locator('.swap option').count(), 2)
+    assert.equal(await page.locator('.swap option').count(), 3)
     assert.equal(await page.locator('.desk-switch').count(), 0)
     await fits()
     await page.waitForTimeout(2500)
@@ -504,7 +504,7 @@ async function test(part) {
 }
 async function all() {
   fs.mkdirSync(shots, { recursive: true })
-  const every = ['player', 'cloud', 'qq']
+  const every = ['player', 'cloud', 'qq', 'kugou']
   const named = every.filter((part) => process.argv.includes(part))
   const parts = named.length ? named : every
   if (device) for (const part of parts) await test(part)

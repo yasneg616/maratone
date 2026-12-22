@@ -271,7 +271,8 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void forget(String domain) {
             CookieManager jar = CookieManager.getInstance();
-            for (String sub : new String[] {"", "music.", "y.", "y.music.", "u.y.", "c.y.", "i.y."}) {
+            for (String sub : new String[] {"", "music.", "y.", "y.music.", "u.y.", "c.y.", "i.y.",
+                    "www.", "m.", "login-user."}) {
                 String host = sub + domain;
                 String url = "https://" + host + "/";
                 String all = jar.getCookie(url);
@@ -285,6 +286,7 @@ public class MainActivity extends Activity {
             }
             WebStorage.getInstance().deleteOrigin("https://music." + domain);
             WebStorage.getInstance().deleteOrigin("https://y." + domain);
+            WebStorage.getInstance().deleteOrigin("https://www." + domain);
             jar.flush();
         }
 

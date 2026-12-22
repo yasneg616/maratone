@@ -18,7 +18,7 @@ import { FindIcon, Logo, PlatformMark, SwapIcon } from './marks'
 /* RELAY chrome. Each platform is a relay node; MARATONE is the terminal
    that links to it. Rules live in design/RELAY.md. */
 
-export type Channel = 'cloud' | 'qq' | 'spotify' | 'apple'
+export type Channel = 'cloud' | 'qq' | 'kugou' | 'spotify' | 'apple'
 export const channels: Record<
   Channel,
   {
@@ -48,6 +48,15 @@ export const channels: Record<
     short: 'QQ',
     color: '#4B3BFF',
     on: '#F2F3F5',
+  },
+  kugou: {
+    node: 'N-05',
+    code: 'KG',
+    mhz: 97.4,
+    name: '酷狗音乐',
+    short: '酷狗',
+    color: '#1E9BFF',
+    on: '#151517',
   },
   spotify: {
     node: 'N-03',
@@ -289,6 +298,7 @@ export function Finder({
   hint,
   action,
   disabled,
+  most = 100,
 }: {
   value: string
   change: (text: string) => void
@@ -296,6 +306,8 @@ export function Finder({
   hint: string
   action: string
   disabled?: boolean
+  /** how long it may get */
+  most?: number
 }) {
   const [open, setOpen] = useState(false)
   const input = useRef<HTMLInputElement>(null)
@@ -348,7 +360,7 @@ export function Finder({
         ref={input}
         type="search"
         value={value}
-        maxLength={100}
+        maxLength={most}
         aria-label={tr('全局搜索')}
         placeholder={hint}
         onChange={(e) => change(e.target.value)}

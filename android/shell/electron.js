@@ -1,4 +1,4 @@
-// The part of Electron that desktop/netease.cjs and desktop/qq.cjs use.
+// The part of Electron that the desktop's code for the platforms uses.
 const handlers = {}
 export const frame = {}
 export const ipcMain = {
@@ -26,10 +26,14 @@ async function net(url, options = {}) {
   if (res.headers.has('x-failed')) throw TypeError('Failed to fetch')
   return res
 }
-/** One jar for the whole app; the two platforms never share a domain. */
+/** One jar for the whole app; no two platforms share a domain. */
 export const session = {
   fromPartition(name) {
-    const site = name.includes('netease') ? '163.com' : 'qq.com'
+    const site = name.includes('netease')
+      ? '163.com'
+      : name.includes('kugou')
+        ? 'kugou.com'
+        : 'qq.com'
     return {
       site,
       setPermissionRequestHandler() {},
@@ -70,9 +74,14 @@ export class BrowserWindow {
     if (event === 'closed') this.#ended = callback
   }
   async loadURL(url) {
-    // the desktop page offers a code to scan, which a phone cannot do to itself
-    const phone = url.includes('163.com')
-    Native.open(phone ? 'https://music.163.com/m/login' : url, this.#site)
+    // what a phone gets at these addresses has no way to sign in, or only a code
+    // to scan, which it cannot do to itself
+    const phone = {
+      '163.com': 'https://music.163.com/m/login',
+      'kugou.com':
+        'https://login-user.kugou.com/login/?appid=1014&ref=https://www.kugou.com/reg/web/&redirect_uri=https://staticssl.kugou.com/common/html/login/regok.htm',
+    }
+    Native.open(phone[this.#site] || url, this.#site)
   }
   setTitle() {}
   isDestroyed() {

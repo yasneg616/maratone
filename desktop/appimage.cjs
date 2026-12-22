@@ -72,6 +72,10 @@ async function pack() {
       path.join(info, ID + '.appdata.xml'),
       about(version, new Date()),
     )
+    // taking it apart leaves folders that only their owner may enter, and in the
+    // AppImage that is root: whoever has the system mount it (the catalog does,
+    // in a sandbox) could not start it any more
+    execFileSync('chmod', ['-R', 'u+w,a+rX', dir])
     fs.rmSync(file)
     execFileSync(
       tool,

@@ -226,7 +226,9 @@ function Output() {
   return (
     <Select
       label={tr('输出设备')}
-      hint={tr('网易云、QQ 音乐和本地音乐从这里播放。拔掉后暂时用系统默认的。')}
+      hint={tr(
+        '网易云、QQ 音乐、酷狗和本地音乐从这里播放。拔掉后暂时用系统默认的。',
+      )}
       value={id}
       options={options}
       change={(next) => {
@@ -260,7 +262,7 @@ function Equaliser() {
         names={presets}
         label={tr('均衡器')}
         hint={tr(
-          '对网易云、QQ 音乐和本地音乐有效。拖动下面任何一格就是自定义。',
+          '对网易云、QQ 音乐、酷狗和本地音乐有效。拖动下面任何一格就是自定义。',
         )}
       />
       <div className="eq" data-flat={gains.every((g) => !g) || undefined}>
@@ -532,7 +534,7 @@ function Sheet() {
         <Switch
           name="autoplay"
           label={tr('启动后接着播放')}
-          hint={tr('从上次停下的地方继续。对网易云和 QQ 音乐有效。')}
+          hint={tr('从上次停下的地方继续。对网易云、QQ 音乐和酷狗有效。')}
         />
         <Switch
           name="keep"

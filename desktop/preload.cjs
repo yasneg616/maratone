@@ -27,6 +27,8 @@ contextBridge.exposeInMainWorld('media', {
     ipcRenderer.invoke('netease', action, id, options),
   qq: (action, id, options, info) =>
     ipcRenderer.invoke('qq-music', action, id, options, info),
+  kugou: (action, id, options, info) =>
+    ipcRenderer.invoke('kugou-music', action, id, options, info),
   twin: (action, what) => ipcRenderer.invoke('twin', action, what),
   tray: (state) => ipcRenderer.send('tray', state),
   session: (action) => ipcRenderer.invoke('session', action),

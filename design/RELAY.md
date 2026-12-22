@@ -14,6 +14,7 @@ MARATONE 是一台**中继终端**，每个平台是一个**中继节点**：
 | QQ 音乐 N-02 | QQ | 93.7 | `#4B3BFF` | 白 |
 | Spotify N-03 | SP | 101.3 | `#2EEBD3` | 墨 |
 | Apple Music N-04 | AM | 106.9 | `#FF2F6E` | 墨 |
+| 酷狗音乐 N-05 | KG | 97.4 | `#1E9BFF` | 墨 |
 
 ## 2. 颜色规则（两种纸）
 
@@ -45,8 +46,8 @@ MARATONE 是一台**中继终端**，每个平台是一个**中继节点**：
 - **logo**：一个圆，上面是 **m**，下面是耳机。上半圆环在正中断开，两段弧就是 m 的两个拱；下半个实心圆是两只耳罩，中间一道缝。16×16 网格，圆的半径 8，环厚 2.6。**缺口、底缝、横切口全部同宽（1.6）**，缺口和底缝在同一条中线上。（用户逐条定的：圆形、上下同粗细、不要中间的竖条。）
 - 母版是 `design/logo/logo.svg`，界面用 `src/marks.tsx` 的 `LOGO` 路径（同一组坐标）；点阵版在 `frame.tsx` 的 `sprites.logo`。`python design/logo/icon.py` 生成 `desktop/icon.ico`（窗口和任务栏图标）与 `public/logo.svg`（页面图标）。改形状时四处一起改。
 - 用法：实心单色，只放在平涂底上——酸绿底黑字，或黑底酸绿/蓝。不描边、不倒角、不加影子、不转角度。主窗口里只出现一次（接缝方块）。
-- **接缝方块显示谁**：没有连接账号时是 MARATONE 的 logo；连接后换成那个平台的单色标志（`PlatformMark`）。“连接”指真的登录了：网易云/QQ 看 `account` 有没有返回用户，登录、退出时立即更新；Spotify/Apple 看网页的 `signedIn`。
-- 平台标志是各公司的商标，只用来表示当前连接的账号。网易云、Spotify、Apple Music 的路径来自 Simple Icons（CC0），QQ 音乐照它的网页图标重描。
+- **接缝方块显示谁**：没有连接账号时是 MARATONE 的 logo；连接后换成那个平台的单色标志（`PlatformMark`）。“连接”指真的登录了：网易云/QQ/酷狗看 `account` 有没有返回用户，登录、退出时立即更新；Spotify/Apple 看网页的 `signedIn`。
+- 平台标志是各公司的商标，只用来表示当前连接的账号。网易云、Spotify、Apple Music 的路径来自 Simple Icons（CC0），QQ 音乐照它的网页图标重描，酷狗是一个圆环里的 K，照同样的粗细重画。
 
 ## 4. 版面
 
@@ -223,7 +224,7 @@ MARATONE 是一台**中继终端**，每个平台是一个**中继节点**：
 - 按钮可访问名称不变：`播放`/`暂停`/`上一首`/`下一首`/`添加音频`/`音源通道`/`播放台`/平台名（音乐库）/`关闭`…… 装饰字放进 `aria-hidden` 元素；重复出现的文字（平台名、状态值、遥测）放在 `data-t`，用伪元素显示。
 - 圆环有三级画法（`src/rings.tsx` 的 `EFFORT`）：有显卡时画满解析度；没有显卡（`bySoftware()`）直接用最省力的一级；认不出来但连续几格超过 60 毫秒就自动降一级，五分钟后重新打开环盘时再试原来的。完整画法在没有显卡的电脑上一格要一两秒，整个窗口都会等它。
 - 界面语言没选过时跟着系统（`navigator.language`；五种之外是英文），不写进 `localStorage`；选过才记下。测试按中文名字找按钮，所以每个测试一开始都要调用 `test-chinese.cjs`，否则在英文系统上全部找不到。
-- 平台只通过 `select[aria-label=音乐平台]` 切换（在底部导航最右格，以及「音源通道」里的四个平台按钮）；接缝上没有节点按钮。
+- 平台只通过 `select[aria-label=音乐平台]` 切换（在底部导航最右格，以及「音源通道」里的五个平台按钮）；接缝上没有节点按钮。
 - 队列、歌词默认不在 DOM 里：测试先点 `播放队列` 或 `歌词`，搜索先点 `打开搜索`。清单必须在自己那一格里滚动：`.manifest` 没有 `.caption` 时只有一行，`.lyrics` 的底部留白用 `::after` 而不是 padding，否则会盖住底部导航。
 - 接缝方块里的 `svg[data-platform]` 只在连接了账号时存在。
 - 第一个 `select` 是 `select[aria-label=音乐平台]`。
@@ -246,7 +247,7 @@ MARATONE 是一台**中继终端**，每个平台是一个**中继节点**：
 
 - `src/relay.css`：整套样式。`src/tall.css`：直屏、窄窗口与手机，另有 macOS 和 Android 的几条。
 - `src/settings.tsx`：设置对话框。`src/store.ts`：设置值。`src/sound.ts`：均衡器和输出设备。`src/update.tsx`、`desktop/update.cjs`：更新。`desktop/system.cjs`：开机启动、置顶、全局快捷键、临时文件。`src/language.tsx`：五种语言的文字。`desktop/tray.cjs`：关闭时留在托盘。
-- `android/`：同一个页面装进系统 WebView。`shell/bridge.js` 提供 `window.media`，`shell/electron.js` 顶替 Electron，`desktop/netease.cjs` 和 `desktop/qq.cjs` 原样运行；`MainActivity.java` 发请求、管 Cookie 和登录页，`PlayService.java` 是通知和后台播放。`android/test.cjs` 在手机尺寸的浏览器里测，加 `device` 在真机或模拟器里测。
+- `android/`：同一个页面装进系统 WebView。`shell/bridge.js` 提供 `window.media`，`shell/electron.js` 顶替 Electron，`desktop/netease.cjs`、`desktop/qq.cjs` 和 `desktop/kugou.cjs` 原样运行；`MainActivity.java` 发请求、管 Cookie 和登录页，`PlayService.java` 是通知和后台播放。`android/test.cjs` 在手机尺寸的浏览器里测，加 `device` 在真机或模拟器里测。
 - `src/frame.tsx`：节点表、点阵精灵、导航条目（`Item`/`Swap`）、搜索（`Finder`）、清单开关（`useSheet`）、接缝方块（`Seam`，环盘拉柄，`useRingView`/`ringMove`）、FX、键帽、点阵进度、音量格、十字、封面板 `Plate`、马赛克、条码、遥测串（已不在主界面使用）、连接线、歌名（`Title`/`Tall`/`fitTitle`）、符号行（`Tally`）、Handshake、Relink、代码解码（`useDecode`/`Decode`）。
 - `src/marks.tsx`：logo（`LOGO`/`Logo`）、平台标志（`PlatformMark`）、搜索与换平台图标。
 - `src/rings.tsx`：环盘的故障环（`Scene` 生成与推进色块、破损、故障；`painter` 是着色器，歌词和进度线也在里面画；`Camera` 是相机；`Rings` 是画布组件；`Disc` 印紫色封面）。

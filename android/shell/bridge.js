@@ -1,12 +1,13 @@
 // What desktop/preload.cjs is to Electron, for the Android app: the page finds the
-// same window.media, and the NetEase and QQ code of the desktop runs unchanged on
+// same window.media, and the desktop's code for each platform runs unchanged on
 // top of ./electron.js. MainActivity.java stands behind `Native`.
 import './globals.js'
 import { call, frame, popups } from './electron.js'
 import registerCloud from '../../desktop/netease.cjs'
 import registerQQ from '../../desktop/qq.cjs'
+import registerKuGou from '../../desktop/kugou.cjs'
 
-const platforms = ['cloud', 'qq']
+const platforms = ['cloud', 'qq', 'kugou']
 let active
 const lives = {}
 
@@ -35,6 +36,7 @@ function gate(source) {
 const win = { webContents: { mainFrame: frame } }
 registerCloud(win, gate('cloud'))
 registerQQ(win, gate('qq'))
+registerKuGou(win, gate('kugou'))
 
 const commands = new Set()
 const never = () => () => {}
@@ -57,6 +59,8 @@ window.media = {
   cloud: (action, id, options) => call('netease', action, id, options),
   qq: (action, id, options, info) =>
     call('qq-music', action, id, options, info),
+  kugou: (action, id, options, info) =>
+    call('kugou-music', action, id, options, info),
   /** for the notification and the keys of a headset */
   now: (song) => Native.now(JSON.stringify(song)),
   /** whether the network is one that is paid for by what goes over it */

@@ -58,7 +58,8 @@ type Switch = (key: Platform, library?: boolean) => void
 export const offered = () =>
   (Object.keys(platforms) as Platform[]).filter(
     (id) =>
-      id === 'cloud' || id === 'qq' || (window.media.os ?? 'win32') === 'win32',
+      !(id === 'spotify' || id === 'apple') ||
+      (window.media.os ?? 'win32') === 'win32',
   )
 
 export function PlatformSelect({
@@ -300,6 +301,12 @@ type Playback = {
 
   guest: boolean
   signedIn: boolean
+  /** the page has opened something of its own that waits for an answer */
+  asking?: boolean
+  /** the country of the account, when the page is kept on another one */
+  away?: string
+  /** half a minute of the song is all the platform gives */
+  sample?: boolean
   result: string
   notice: string
   entries: {
@@ -493,6 +500,8 @@ export function WebPlayer({
     return () => clearTimeout(timer)
   }, [resume])
   const heard = useRef<number | undefined>(undefined)
+  const asked = useRef(false)
+  const told = useRef('')
   const [song] = useState(() => pace())
   useEffect(() => {
     if (!live) return
@@ -534,11 +543,13 @@ export function WebPlayer({
       setResume(undefined)
       setWanted(false)
     }
-    if (!live.title || !live.duration) return
+    if (!live.title) return
     if (live.playing) {
       heard.current = live.currentId
       setStandby(undefined)
     } else if (heard.current !== live.currentId || standby) return
+    // a station has no end
+    if (!live.duration) return
     const last = history.list()[0]
     const previous = last && sameTrack(last, live) ? last : undefined
     const query =
@@ -585,7 +596,14 @@ export function WebPlayer({
           setAuth('')
           setStatus('loaded')
           setMedia(state.media)
-          if (state.media.signedIn) setLogin(false)
+          const { signedIn, asking } = state.media
+          if (signedIn && !asking) setLogin(false)
+          // the terms after a first sign-in stand on the page, and nothing plays
+          // until they are answered there
+          if (signedIn && asking && !asked.current) {
+            asked.current = true
+            setLogin(true)
+          }
           if (state.media.notice) setMessage(state.media.notice)
           if (
             state.media.result &&
@@ -610,7 +628,21 @@ export function WebPlayer({
   const tune = live?.title && live.artist ? live.title + '|' + live.artist : ''
   useEffect(() => song.reset(), [tune])
   // visitors hear half a minute of a song: its length says nothing then
-  const sample = !!live?.guest && live.duration < 100
+  const sample = live?.sample || (!!live?.guest && live.duration < 100)
+  const limit = !live?.signedIn
+    ? ''
+    : live.away
+      ? tr(
+          'Apple 按网络所在地打开网页，和这个账号的地区不同，所以只给 30 秒试听。账号地区：',
+        ) + live.away.toUpperCase()
+      : sample
+        ? tr('这个账号现在只能试听 30 秒。完整歌曲需要有效的 Apple Music 订阅。')
+        : ''
+  useEffect(() => {
+    if (!limit || told.current === limit) return
+    told.current = limit
+    setMessage(limit)
+  }, [limit])
   const twin = useTwin(
     !standby && live?.title && live.artist
       ? {

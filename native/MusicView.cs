@@ -192,6 +192,8 @@ class MusicView {
     static string home, script, panels;
     static Rectangle bounds;
     static bool visible, reading, failed, armed, muted, listening, fading;
+    static DateTime asked;
+    static int silences;
     static volatile bool deaf;
     static readonly ProcessEar ear = new ProcessEar();
     static readonly LoudnessMeter meter = new LoudnessMeter();
@@ -218,6 +220,15 @@ class MusicView {
             main.CoreWebView2.IsMuted=true;
             Layout();
             main.CoreWebView2.NewWindowRequested += OpenLogin;
+            main.CoreWebView2.ProcessFailed += (s,e) => {
+                if (e.ProcessFailedKind==CoreWebView2ProcessFailedKind.BrowserProcessExited) { Application.ExitThread(); return; }
+                var gone=e.ProcessFailedKind==CoreWebView2ProcessFailedKind.RenderProcessExited;
+                // a page that does not answer often comes back by itself
+                if (!gone && (e.ProcessFailedKind!=CoreWebView2ProcessFailedKind.RenderProcessUnresponsive || ++silences<2)) return;
+                silences=0;
+                reading=false;
+                try { main.CoreWebView2.Reload(); } catch (Exception) { Application.ExitThread(); }
+            };
             main.CoreWebView2.NavigationCompleted += (s,e) => {
                 if (e.WebErrorStatus==CoreWebView2WebErrorStatus.OperationCanceled) return;
                 failed=!e.IsSuccess;
@@ -230,10 +241,12 @@ class MusicView {
                 if (!IsWindow(parent)) { Application.ExitThread(); return; }
                 RaisePlayer();
                 if (listening) Listen();
-                if (reading || failed) return;
+                // an answer that never comes must not be the last one asked for
+                if (failed || reading && (DateTime.UtcNow-asked).TotalSeconds<10) return;
                 reading = true;
-                try { await Execute("read",0); } catch (Exception) { }
-                finally { reading=false; }
+                var turn = asked = DateTime.UtcNow;
+                try { await Execute("read",0); silences=0; } catch (Exception) { }
+                finally { if (turn==asked) reading=false; }
             };
             timer.Start();
             using (var reader = new StreamReader(Console.OpenStandardInput())) {

@@ -20,9 +20,12 @@ module.exports = function system(win) {
   const entry = { path: exe, args: [] }
   const stores = () => [
     session.defaultSession,
-    ...['persist:netease-web', 'persist:qq-music', 'twin'].map((name) =>
-      session.fromPartition(name),
-    ),
+    ...[
+      'persist:netease-web',
+      'persist:qq-music',
+      'persist:kugou-music',
+      'twin',
+    ].map((name) => session.fromPartition(name)),
   ]
   const cache = async () =>
     (await Promise.all(stores().map((s) => s.getCacheSize()))).reduce(

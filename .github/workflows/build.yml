@@ -66,6 +66,9 @@ jobs:
         run: node ring-test.cjs
       - if: ${{ !cancelled() }}
         run: node quality-test.cjs
+      # Apple Music itself is for Windows only; this is the script for its page
+      - if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: node apple-test.cjs
       - if: ${{ !cancelled() && runner.os == 'Linux' }}
         run: node appimage-test.cjs release/MARATONE-x86_64.AppImage
       # the AppImage itself, without a network and without a language, as the
@@ -75,6 +78,18 @@ jobs:
           sudo unshare --net sh -c "ip link set lo up &&
             sudo -H -u $(id -un) env PATH='$PATH' DISPLAY=$DISPLAY CI=true \
               node start-test.cjs release/MARATONE-x86_64.AppImage offline"
+      # and mounted by the system, where the files are root's and their
+      # permissions count, which is how the catalog's sandbox starts it
+      - if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: |
+          file=release/MARATONE-x86_64.AppImage
+          sudo mkdir /mnt/appimage
+          sudo mount -o loop,ro,offset=$($file --appimage-offset) $file /mnt/appimage
+          sudo find /mnt/appimage -type d ! -perm -5 -o -type f ! -perm -4 | tee closed.txt
+          [ ! -s closed.txt ]
+          sudo unshare --net sh -c "ip link set lo up &&
+            sudo -H -u $(id -un) env PATH='$PATH' DISPLAY=$DISPLAY CI=true \
+              APPDIR=/mnt/appimage node start-test.cjs /mnt/appimage/AppRun offline"
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
@@ -136,7 +151,7 @@ jobs:
           $adb shell am start -W -n local.maratone.player/.MainActivity
           sleep 10
           node android/test.cjs device player
-      # NetEase and QQ may turn a machine outside of China away
+      # NetEase, QQ and KuGou may turn a machine outside of China away
       - name: The app with the real platforms
         if: ${{ !cancelled() }}
         timeout-minutes: 14
@@ -144,7 +159,7 @@ jobs:
         run: |
           $ANDROID_HOME/platform-tools/adb shell am start -S -W -n local.maratone.player/.MainActivity
           sleep 10
-          node android/test.cjs device cloud qq
+          node android/test.cjs device cloud qq kugou
       - name: The page at a phone's size
         if: ${{ !cancelled() }}
         run: node android/test.cjs player

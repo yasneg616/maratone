@@ -32,12 +32,15 @@ function panels({
       label(b),
     ),
   )
+  const words = document.querySelector('amp-lyrics')?.shadowRoot
   const lyricButton = buttons.find(
     (b) =>
       b.dataset.testid === 'lyrics-button' ||
-      /^(显示|隱藏|顯示|隐藏|查看|打开|show |hide )?(歌词|歌詞|lyrics)$/i.test(
-        label(b),
-      ),
+      // the second one of Apple's fills the screen
+      (b.dataset.testid !== 'lyrics-fullscreen-button' &&
+        /^(显示|隱藏|顯示|隐藏|查看|打开|show |hide )?(歌词|歌詞|lyrics)$/i.test(
+          label(b),
+        )),
   )
   if (command === 'lyrics') {
     state.lyrics = !!amount
@@ -87,7 +90,34 @@ function panels({
           getComputedStyle(b).cursor === 'pointer'),
     }))
     if (command === 'line' && out.lines[amount]?.seek) rows[amount].click()
-    if (!rows.length) {
+    // Apple's lines are parts within parts, closed to a search from outside
+    const parts = words?.querySelector(
+      'amp-lyrics-display-time-synced,amp-lyrics-display-static',
+    )?.shadowRoot
+    if (parts) {
+      const sung = all('amp-lyrics-display-synced-line', parts)
+        .map((el) => ({
+          button: (el.shadowRoot || el).querySelector('button.line'),
+          active: el.hasAttribute('is-current'),
+        }))
+        // a line is there before its words are
+        .filter(({ button }) => button?.textContent.trim())
+      out.lines = sung.map(({ button, active }) => ({
+        text: (button.querySelector('.primary-vocals') || button).textContent
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 700),
+        active,
+        seek: true,
+      }))
+      if (command === 'line') sung[amount]?.button.click()
+      if (!sung.length)
+        out.lines = [...parts.children]
+          .filter((el) => el.tagName !== 'STYLE')
+          .flatMap((el) => el.innerText.trim().split(/\n+/))
+          .filter(Boolean)
+          .map((text) => ({ text: text.slice(0, 700) }))
+    } else if (!rows.length) {
       const block = document.querySelector(
         '[data-testid=lyrics-container],.lyrics__content,[data-testid=lyrics-content]',
       )

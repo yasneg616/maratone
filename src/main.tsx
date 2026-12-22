@@ -2,6 +2,7 @@ import { tr, watchLanguage } from './language'
 import { Settings, useSettings, useTray } from './settings'
 import {
   choice,
+  choices,
   choose,
   metered,
   put,
@@ -141,6 +142,7 @@ declare global {
         (action: 'sound', video: Video): Promise<Uint8Array | null>
       }
       qq: CloudApi
+      kugou: CloudApi
       cloud: CloudApi
       session: (action: string) => Promise<Session | null>
       /** the music folders of this computer; a phone has none */
@@ -189,11 +191,12 @@ const time = clock
 function LocalArc({
   track,
   source,
+  song,
   ...rest
 }: {
   track: ArcTrack
   source: Source
-  id?: number
+  song?: Song
   time: () => number
   seek?: (ratio: number) => void
   prev: () => void
@@ -201,11 +204,7 @@ function LocalArc({
   next: () => void
   exit: () => void
 }) {
-  const line = useLyricLine(
-    rest.id ? source : undefined,
-    rest.id,
-    track.position,
-  )
+  const line = useLyricLine(source, song, track.position)
   return (
     <Arc
       track={{ ...track, line: line?.text, sub: line?.translation }}
@@ -217,7 +216,7 @@ function LocalArc({
 /** 桌面歌词 for the local player: feeds the line being sung, else the title. */
 function LocalDesk({
   source,
-  id,
+  song,
   seed,
   title,
   artist,
@@ -226,7 +225,7 @@ function LocalDesk({
   ready,
 }: {
   source: Source
-  id?: number
+  song?: Song
   seed: string
   title: string
   artist: string
@@ -234,7 +233,7 @@ function LocalDesk({
   playing: boolean
   ready: boolean
 }) {
-  const line = useLyricLine(id ? source : undefined, id, position)
+  const line = useLyricLine(source, song, position)
   const station = channels[source]
   useDeskFeed(true, {
     key: seed + '|' + (line ? line.at : 'title'),
@@ -453,7 +452,7 @@ function Recommendations({
       <div className="caption">
         <span>
           {tr(channels[source].short)} ·{' '}
-          {source === 'qq' ? tr('推荐歌单') : tr('每日推荐')}
+          {source === 'cloud' ? tr('每日推荐') : tr('推荐歌单')}
           {!linked && ' ' + tr('· 公开')}
         </span>
         {lists.length > 0 && (
@@ -520,7 +519,18 @@ const stations = {
   heart: '喜欢的歌和相似推荐',
   radio: '私人推荐',
   similar: '相似歌曲',
+  chart: '热歌榜',
 }
+/** where the things of each platform are kept, and what its search is called */
+const shelves = {
+  cloud: { quality: 'quality', lists: 'playlists', find: '搜索网易云' },
+  qq: { quality: 'qq-quality', lists: 'qq-playlists', find: '搜索QQ音乐' },
+  kugou: {
+    quality: 'kugou-quality',
+    lists: 'kugou-playlists',
+    find: '搜索酷狗音乐',
+  },
+} as const
 /** only the first player of a start goes on by itself, not every platform */
 let started = false
 
@@ -589,8 +599,10 @@ function Player({
   openLibrary: boolean
 }) {
   const api = window.media[source]
-  const qq = source === 'qq'
-  const qualityKey = qq ? 'qq-quality' : 'quality'
+  const shelf = shelves[source]
+  const qualityKey = shelf.quality
+  // a visitor hears the chart there; NetEase starts with the songs of the player
+  const visitors = source !== 'cloud'
   const label = tr(names[source])
   const audio = useRef<HTMLAudioElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
@@ -642,9 +654,7 @@ function Player({
   )
   const [sheet, setSheet] = useSheet()
   const [linked, setLinked] = useState(false)
-  const [local, persist] = useStoredLists<List>(
-    qq ? 'qq-playlists' : 'playlists',
-  )
+  const [local, persist] = useStoredLists<List>(shelf.lists)
   const [likes, setLikes] = useState<{ id: number; ids: Set<number> }>()
   const hearts = local.find((l) => l.id === 0)?.songs || []
   const saved = hearts.some((s) => s.id === track.song?.id)
@@ -669,7 +679,7 @@ function Player({
     loaded?: Song[],
   ) {
     const list = lists.find(
-      (l) => l.special && l.own && (!qq || l.dirId === 201),
+      (l) => l.special && l.own && (source !== 'qq' || l.dirId === 201),
     )
     if (!list) return setLikes(undefined)
     const songs =
@@ -750,12 +760,12 @@ function Player({
     window.addEventListener('pagehide', save)
     api('lists')
       .catch((error) => {
-        if (!qq) throw error
+        if (!visitors) throw error
         return []
       })
       .then((lists) => {
         if (last) return refreshLikes(lists || [])
-        if ((lists || qq) && request.current === token)
+        if ((lists || visitors) && request.current === token)
           return loadHome(lists || [], false)
       })
       .catch((error) => {
@@ -953,7 +963,11 @@ function Player({
         !liked.length || (known && likes!.ids.has(known))
           ? known
           : liked[Math.floor(Math.random() * liked.length)]
-      const { songs, kind } = await api('radio', seed || 0, { list: likes?.id })
+      const from = tracks.find((t) => t.cloudId === seed)?.song
+      const { songs, kind } = await api('radio', seed || 0, {
+        list: likes?.id,
+        artist: from?.artists[0]?.name,
+      })
       if (turn !== heart.turn || !audio.current) return
       setFound(kind)
       const have = new Set(latest.current.tracks.map((t) => t.song?.id))
@@ -1065,9 +1079,9 @@ function Player({
       setPosition(0)
       setError('')
     } else setIndex(remaining.indexOf(track))
-    if (qq)
+    if (visitors)
       void loadHome([], false).catch(() =>
-        setError(tr('暂时无法加载 QQ 音乐热歌榜')),
+        setError(tr('无法加载') + label + tr('首页，请检查网络或重新登录')),
       )
   }
   function cloudTracks(songs: Song[]): Track[] {
@@ -1223,7 +1237,7 @@ function Player({
   const ring = useRingView()
   const sung = useLyricLine(
     ring.open && track.song ? source : undefined,
-    track.song?.id,
+    track.song,
     position,
   )
   const station = channels[source]
@@ -1333,14 +1347,16 @@ function Player({
           value={keyword}
           change={setKeyword}
           hint={tr('歌曲、歌手、专辑、歌单')}
-          action={qq ? tr('搜索QQ音乐') : tr('搜索网易云')}
+          action={tr(shelf.find)}
+          // a link from KuGou's app is a long one
+          most={source === 'kugou' ? 1000 : 100}
           submit={() => {
             nextSearch((n) => n + 1)
             browse({
               page: {
                 type: 'search',
                 keyword: keyword.trim(),
-                kind: 'song',
+                kind: /\bkugou\.com\//.test(keyword) ? 'playlist' : 'song',
                 offset: 0,
               },
             })
@@ -1425,7 +1441,9 @@ function Player({
                     onChange={(e) => choose(qualityKey, e.target.value)}
                   >
                     {Object.entries(qualities)
-                      .filter(([v]) => !qq || !['hires', 'higher'].includes(v))
+                      .filter(([v]) =>
+                        (choices[qualityKey] as string[]).includes(v),
+                      )
                       .map(([v, label]) => (
                         <option key={v} value={v}>
                           {tr(label)}
@@ -1516,7 +1534,7 @@ function Player({
                 <Lyrics
                   source={source}
                   key={track.song.id}
-                  id={track.song.id}
+                  song={track.song}
                   time={position}
                   seek={(n) => {
                     if (audio.current!.readyState)
@@ -1713,7 +1731,7 @@ function Player({
       {desk.open && (
         <LocalDesk
           source={source}
-          id={track.song?.id}
+          song={track.song}
           seed={trackKey}
           title={track.title}
           artist={track.artist}
@@ -1725,7 +1743,7 @@ function Player({
       {arc && (
         <LocalArc
           source={source}
-          id={track.song?.id}
+          song={track.song}
           track={{
             seed: trackKey,
             cover,

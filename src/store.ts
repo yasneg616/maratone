@@ -37,6 +37,8 @@ const switches = {
 export const choices = {
   quality: ['standard', 'higher', 'exhigh', 'lossless', 'hires'],
   'qq-quality': ['standard', 'exhigh', 'lossless'],
+  /** what KuGou gives to everybody; it is not in the settings */
+  'kugou-quality': ['standard'],
   /** over a network that is paid for by what goes over it */
   'data-quality': ['standard', 'same'],
   'mv-data': ['ask', 'never', 'always'],

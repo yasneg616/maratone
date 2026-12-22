@@ -1,0 +1,326 @@
+// What native/controls.js and native/panels.js read on Apple's website and do
+// there, on a page made for it at Apple's address: no request leaves the computer,
+// and no account is needed. The page behaves as the real one was seen to behave.
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const { chromium } = require('playwright-core')
+
+const ORIGIN = 'https://music.apple.com'
+const controls = fs.readFileSync('native/controls.js', 'utf8')
+const panels = fs.readFileSync('native/panels.js', 'utf8')
+
+function website() {
+  // what Apple's own player says, in full seconds; the tests change it
+  window.kit = {
+    isAuthorized: true,
+    previewOnly: false,
+    nowPlayingItem: null,
+    currentPlaybackTime: 0,
+    currentPlaybackDuration: 0,
+    seekToTime: (time) => (window.sought = time),
+  }
+  window.MusicKit = { getInstance: () => window.kit }
+  /** An element for sound that only says what it is told to say. */
+  window.sound = (id, values) => {
+    const el = document.getElementById(id) || document.createElement('audio')
+    el.id = id
+    el.told = { currentTime: 0, duration: 0, paused: false, ...values }
+    for (const key of Object.keys(el.told))
+      Object.defineProperty(el, key, {
+        configurable: true,
+        get: () => el.told[key],
+        set: (value) => (el.told[key] = value),
+      })
+    document.body.append(el)
+    return el
+  }
+}
+
+const parts = {
+  /** A subscriber from the US on the Chinese page, which has samples for them. */
+  async region({ open, read, went }) {
+    let page = await open('/cn/home', { own: 'us', previewOnly: true })
+    assert.equal(await read(page), null)
+    await page.waitForURL(ORIGIN + '/us/home')
+    await page.evaluate(() => (kit.previewOnly = false))
+    assert.equal((await read(page)).away, undefined)
+    assert.deepEqual(went(), ['/cn/home', '/us/home'])
+
+    // sent back by Apple: it is said, and not tried for ever
+    page = await open('/cn/home', { own: 'jp', previewOnly: true, back: true })
+    assert.equal(await read(page), null)
+    await page.waitForURL(ORIGIN + '/cn/home?back')
+    for (let i = 0; i < 3; i++) assert.equal((await read(page)).away, 'jp')
+    assert.deepEqual(went(), ['/cn/home', '/jp/home', '/cn/home?back'])
+
+    // whoever hears whole songs, or is not signed in, stays where they are
+    for (const state of [
+      { own: 'us', previewOnly: false },
+      { own: 'us', previewOnly: true, isAuthorized: false },
+      { own: 'cn', previewOnly: true },
+    ]) {
+      page = await open('/cn/home', state)
+      assert.equal((await read(page)).away, undefined)
+      assert.deepEqual(went(), ['/cn/home'])
+    }
+  },
+
+  /** Whole songs lie one behind the other in one element. */
+  async clock({ open, read }) {
+    const page = await open('/cn/home')
+    await page.evaluate(() => {
+      sound('apple-music-player', { currentTime: 300.4, duration: 510.9 })
+      window.mseBuffer = { currentTimestampOffset: 271 }
+      kit.nowPlayingItem = { playbackDuration: 243667 }
+      kit.currentPlaybackTime = 29
+      kit.currentPlaybackDuration = 243
+    })
+    let now = await read(page)
+    assert.ok(Math.abs(now.position - 29.4) < 0.01, now.position)
+    assert.equal(now.duration, 243.667)
+    // the part that is not there yet is fetched by Apple's player only
+    await read(page, 'seek', 6000)
+    assert.ok(Math.abs((await page.evaluate(() => sought)) - 146.2) < 0.01)
+    assert.equal(
+      await page.evaluate(
+        () => document.getElementById('apple-music-player').currentTime,
+      ),
+      300.4,
+    )
+    // the page does not have to say where the song begins
+    await page.evaluate(() => delete window.mseBuffer)
+    assert.equal((await read(page)).position, 29)
+    await page.evaluate(() => {
+      document.getElementById('apple-music-player').currentTime = 301.2
+    })
+    now = await read(page)
+    assert.ok(Math.abs(now.position - 29.8) < 0.01, now.position)
+
+    // a sample is a file of its own
+    await page.evaluate(() => {
+      sound('apple-music-player', { currentTime: 4.5, duration: 30 })
+      kit.nowPlayingItem = { playbackType: 1, playbackDuration: 200000 }
+      kit.currentPlaybackTime = 4
+      kit.currentPlaybackDuration = 30
+    })
+    now = await read(page)
+    assert.deepEqual([now.position, now.duration, now.sample], [4.5, 30, true])
+
+    // a station has no end
+    await page.evaluate(() => {
+      sound('apple-music-player', { currentTime: 900, duration: Infinity })
+      kit.nowPlayingItem = { playbackType: 3 }
+      kit.currentPlaybackTime = 900
+      kit.currentPlaybackDuration = 0
+    })
+    now = await read(page)
+    assert.deepEqual([now.position, now.duration], [900, 0])
+    assert.ok(!now.sample)
+
+    // nothing chosen yet
+    await page.evaluate(() => {
+      document.getElementById('apple-music-player').remove()
+      kit.nowPlayingItem = null
+    })
+    now = await read(page)
+    assert.deepEqual([now.position, now.duration, now.playing], [0, 0, false])
+  },
+
+  /** Videos and stations have an element beside the one for songs. */
+  async elements({ open, read }) {
+    const page = await open('/cn/home')
+    const playing = (id) =>
+      page.evaluate((id) => {
+        for (const el of document.querySelectorAll('audio'))
+          el.paused = el.id !== id
+      }, id)
+    await page.evaluate(() => {
+      sound('other', { currentTime: 1, duration: 9 })
+      sound('apple-music-player', { currentTime: 10, duration: 100 })
+      sound('apple-music-video', { currentTime: 20, duration: 200 })
+    })
+    await playing('apple-music-video')
+    assert.equal((await read(page)).duration, 200)
+    // paused, it is still the one that is meant
+    await playing()
+    assert.equal((await read(page)).duration, 200)
+    await playing('apple-music-player')
+    assert.equal((await read(page)).duration, 100)
+  },
+
+  async lyrics({ open, read }) {
+    const page = await open('/cn/home')
+    await page.evaluate(() => {
+      navigator.mediaSession.metadata = new MediaMetadata({ title: 'Song' })
+      const inside = (tag, parent) => {
+        const el = parent.appendChild(document.createElement(tag))
+        return el.attachShadow({ mode: 'open' })
+      }
+      const button = document.body.appendChild(document.createElement('button'))
+      button.dataset.testid = 'lyrics-button'
+      button.ariaPressed = 'false'
+      button.textContent = '歌词'
+      button.onclick = () => {
+        button.ariaPressed = 'true'
+        const all = inside(
+          'amp-lyrics-display-time-synced',
+          inside('amp-lyrics', document.body),
+        )
+        for (const text of ['One', 'Two', '', 'Four']) {
+          const line = inside('amp-lyrics-display-synced-line', all)
+          line.innerHTML =
+            '<button class="line"><span class="primary-vocals"></span><i>x</i></button>'
+          line.querySelector('span').textContent = text
+          line.firstChild.lastChild.textContent = text && 'x'
+          line.firstChild.onclick = () => (window.pressed = text)
+          line.host.toggleAttribute('is-current', text === 'Two')
+        }
+      }
+      const full = document.body.appendChild(document.createElement('button'))
+      full.dataset.testid = 'lyrics-fullscreen-button'
+      full.ariaLabel = '歌词'
+      full.onclick = () => (window.full = true)
+    })
+    await read(page, 'lyrics', 1)
+    const { lines } = await read(page)
+    assert.deepEqual(
+      lines.map((l) => [l.text, l.active, l.seek]),
+      [
+        ['One', false, true],
+        ['Two', true, true],
+        // the third one has no words yet
+        ['Four', false, true],
+      ],
+    )
+    await read(page, 'line', 2)
+    assert.equal(await page.evaluate(() => pressed), 'Four')
+    assert.equal(await page.evaluate(() => window.full), undefined)
+  },
+
+  async page({ open, read }) {
+    const page = await open('/cn/home')
+    await page.evaluate(() => {
+      navigator.mediaSession.metadata = new MediaMetadata({ title: 'Song' })
+      document.body.innerHTML =
+        '<a href="/cn/library/songs">Library</a>' +
+        '<div data-testid="player-lcd"><button data-testid="favorite-button" aria-label="喜爱"></button></div>' +
+        '<iframe src="/includes/commerce/terms" width="10" height="10"></iframe>' +
+        '<dialog class="error"><p>Something went wrong</p><p>Try again.</p><button>Close</button></dialog>'
+      const heart = document.querySelector('[data-testid=favorite-button]')
+      heart.onclick = () => heart.classList.toggle('is-favorited')
+      const refusal = document.querySelector('dialog')
+      refusal.querySelector('button').onclick = () => refusal.close()
+    })
+    // the heart
+    const { currentId, liked, asking } = await read(page)
+    assert.deepEqual([liked, asking], [false, false])
+    await read(page, 'like', currentId + 1)
+    assert.equal((await read(page)).liked, false)
+    await read(page, 'like', currentId)
+    await read(page, 'like', currentId)
+    assert.equal((await read(page)).liked, true)
+    await read(page, 'unlike', currentId)
+    assert.equal((await read(page)).liked, false)
+    // a page of Apple's that wants an answer, like new terms
+    await page.evaluate(() => {
+      Object.assign(document.querySelector('iframe'), {
+        width: 500,
+        height: 500,
+      })
+    })
+    assert.equal((await read(page)).asking, true)
+    await page.evaluate(() => {
+      document.querySelector('iframe').style.visibility = 'hidden'
+    })
+    assert.equal((await read(page)).asking, false)
+    // what Apple's page could not play is said here, and does not stay in its way
+    await page.evaluate(() => document.querySelector('dialog').showModal())
+    assert.equal((await read(page)).notice, 'Something went wrong · Try again.')
+    assert.equal((await read(page)).notice, '')
+    assert.equal(
+      await page.evaluate(() => document.querySelector('dialog').open),
+      false,
+    )
+  },
+
+  /** Apple keeps the loudness for the next visit: never one out of a fade. */
+  async loudness({ open, read }) {
+    const page = await open('/cn/home')
+    await page.evaluate(() => {
+      const el = sound('apple-music-player', { currentTime: 1.5, duration: 30 })
+      el.volume = 0.8
+    })
+    assert.equal((await read(page)).volume, 0.8)
+    const kept = await page.evaluate(() => {
+      const { volume } = document.getElementById('apple-music-player')
+      localStorage.setItem('music-app-pref:volume', String(volume))
+      localStorage.setItem('other', String(volume))
+      return [volume, localStorage['music-app-pref:volume'], localStorage.other]
+    })
+    assert.deepEqual(kept, [0.4, '0.8', '0.4'])
+  },
+}
+
+async function test() {
+  const channel =
+    process.platform === 'win32' || !fs.existsSync('/usr/bin/google-chrome')
+      ? 'msedge'
+      : 'chrome'
+  const app = await chromium.launch({ channel })
+  const run = async ([name, part]) => {
+    const made = []
+    let went = []
+    const tools = {
+      went: () => went.splice(0),
+      /** `own`: the country of the account; `back`: Apple keeps to its own page */
+      async open(path, { own = 'cn', back, ...kit } = {}) {
+        const context = await app.newContext()
+        made.push(context)
+        went = []
+        await context.addCookies([{ name: 'itua', value: own, url: ORIGIN }])
+        await context.addInitScript(website)
+        await context.addInitScript(
+          (kit) => window.kit && Object.assign(window.kit, kit),
+          kit,
+        )
+        await context.route('**/*', (route) => {
+          const { pathname, search } = new URL(route.request().url())
+          if (
+            route.request().isNavigationRequest() &&
+            !/includes/.test(pathname)
+          )
+            went.push(pathname + search)
+          return back && !pathname.startsWith('/cn/')
+            ? route.fulfill({
+                contentType: 'text/html',
+                body: '<script>location.replace("/cn/home?back")</script>',
+              })
+            : route.fulfill({
+                contentType: 'text/html',
+                body: '<!doctype html><title>Apple Music</title><body>',
+              })
+        })
+        const page = await context.newPage()
+        await page.goto(ORIGIN + path)
+        return page
+      },
+      read: (page, command = 'read', amount = 0) =>
+        page.evaluate(
+          `(${controls})(${JSON.stringify(command)},${amount},true,'',(${panels}))`,
+        ),
+    }
+    await part(tools)
+    for (const context of made) await context.close()
+    console.log('PASS: Apple Music,', name)
+  }
+  try {
+    const all = await Promise.allSettled(Object.entries(parts).map(run))
+    for (const { reason } of all) if (reason) throw reason
+  } finally {
+    await app.close()
+  }
+}
+test().catch((error) => {
+  console.error(error)
+  process.exitCode = 1
+})

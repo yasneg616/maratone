@@ -26,9 +26,14 @@ import { MvMark, Tall } from './frame'
 
 type Named = { id: number; name: string }
 type Entity = { id: number | string; name: string }
-export type Source = 'cloud' | 'qq'
-export const names = { cloud: '网易云音乐', qq: 'QQ 音乐' }
-export const charts = { cloud: 3778678, qq: 26 }
+export type Source = 'cloud' | 'qq' | 'kugou'
+export const names = { cloud: '网易云音乐', qq: 'QQ 音乐', kugou: '酷狗音乐' }
+export const charts = { cloud: 3778678, qq: 26, kugou: 8888 }
+const signs = {
+  cloud: '网易云官网登录',
+  qq: 'QQ 音乐官网登录',
+  kugou: '酷狗音乐官网登录',
+}
 export type List = Named & {
   count: number
   own: boolean
@@ -114,8 +119,8 @@ export type CloudApi = {
   (
     action: 'radio',
     id: number,
-    options: { list?: number },
-  ): Promise<{ songs: Song[]; kind: 'heart' | 'radio' | 'similar' }>
+    options: { list?: number; artist?: string },
+  ): Promise<{ songs: Song[]; kind: 'heart' | 'radio' | 'similar' | 'chart' }>
   (action: 'lists'): Promise<List[] | null>
   (action: 'songs', id: number): Promise<Song[]>
   (
@@ -144,6 +149,7 @@ export type CloudApi = {
   (
     action: 'lyrics',
     id: number,
+    info: { mid?: string },
   ): Promise<{ original: string; translated: string }>
   (action: 'search', keyword: string, options: Search): Promise<Detail>
   (action: 'album' | 'artist', id: number | string): Promise<Detail>
@@ -158,7 +164,9 @@ export function Cover({ url, size = 96 }: { url?: string; size?: number }) {
   const src = url
     ? url.includes('.music.126.net/')
       ? url.split('?')[0] + '?param=' + size + 'y' + size
-      : url
+      : /\.(kugou|kgimg)\.com\//.test(url) && size < 400
+        ? url.replace('/480/', size > 150 ? '/400/' : '/150/')
+        : url
     : './1.jpg'
   return (
     <img
@@ -261,11 +269,12 @@ export function Cloud({
   save?: Song
 }) {
   const cloud = window.media[source]
-  const qq = source === 'qq'
+  // what NetEase's website lets this window do, the others do on their own page
+  const outside = source !== 'cloud'
   const hot: List = {
     id: charts[source],
     name: tr('热歌榜'),
-    count: qq ? 100 : 200,
+    count: outside ? 100 : 200,
     own: false,
   }
   const [user, setUser] = useState<Named | null>(null)
@@ -293,10 +302,10 @@ export function Cloud({
   // a file of this computer can only go on a list of this computer
   const files = task?.kind === 'add' && task.songs.some((s) => s.file)
   const owned = all.filter(
-    (l) => l.own && (l.songs || (!files && (!qq || l.dirId))),
+    (l) => l.own && (l.songs || (!files && (!outside || l.dirId))),
   )
   const editable =
-    selected?.own && (!qq || !!selected.songs || !!selected.dirId)
+    selected?.own && (!outside || !!selected.songs || !!selected.dirId)
   async function run(fn: () => Promise<void>) {
     setBusy(true)
     setMessage('')
@@ -619,10 +628,10 @@ export function Cloud({
                 })
               }
             >
-              {qq ? tr('QQ 音乐官网登录') : tr('网易云官网登录')}
+              {tr(signs[source])}
             </button>
           )}
-          {qq && user && (
+          {outside && user && (
             <button
               disabled={busy}
               onClick={() =>
@@ -652,8 +661,15 @@ export function Cloud({
             <X />
           </button>
         </div>
-        {qq && !user && !search && (
+        {outside && !user && !search && (
           <small>{tr('请在官网点击登录，确认后关闭官网窗口返回。')}</small>
+        )}
+        {source === 'kugou' && !page && (
+          <small>
+            {tr(
+              '酷狗网页看不到个人歌单。在酷狗里分享歌单，把链接粘贴到搜索框就能打开。',
+            )}
+          </small>
         )}
         {detail?.note && <small role="note">{tr(detail.note)}</small>}
         {!task && (message || busy) && (
@@ -792,7 +808,7 @@ export function Cloud({
                       </button>
                     )}
                     {editable &&
-                      (!qq || selected.songs) &&
+                      (!outside || selected.songs) &&
                       !selected.special && (
                         <>
                           <button onClick={() => setTask({ kind: 'rename' })}>
@@ -948,7 +964,7 @@ export function Cloud({
             {task.kind === 'create' && (
               <select name="where">
                 <option value="local">{tr('本机')}</option>
-                {user && !qq && (
+                {user && !outside && (
                   <option value="cloud">{tr('网易云 · 新建私密歌单')}</option>
                 )}
               </select>

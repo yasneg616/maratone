@@ -1,12 +1,15 @@
 import { tr } from './language'
 import { useState, useEffect, useRef } from 'react'
+import type { Song, Source } from './Cloud'
 import { useSetting, useText } from './store'
 
+type Sung = Pick<Song, 'id' | 'mid'>
+
 /** The words of a song: a file of this computer has its own, beside it or in it. */
-const words = (source: 'cloud' | 'qq', id: number) =>
+const words = (source: Source, { id, mid }: Sung) =>
   id < 0
     ? window.media.library!('lyrics', id)
-    : window.media[source]('lyrics', id)
+    : window.media[source]('lyrics', id, { mid })
 
 function parse(raw: string) {
   const offset = Number(raw.match(/\[offset:([+-]?\d+)\]/i)?.[1] || 0) / 1000
@@ -38,16 +41,16 @@ function align(original: string, translated: string) {
 }
 /** The line being sung now, for views that show one line instead of the sheet. */
 export function useLyricLine(
-  source: 'cloud' | 'qq' | undefined,
-  id: number | undefined,
+  source: Source | undefined,
+  song: Sung | undefined,
   time: number,
 ) {
   const [lines, setLines] = useState<ReturnType<typeof align>>([])
   useEffect(() => {
     setLines([])
-    if (!source || !id) return
+    if (!source || !song) return
     let stale = false
-    words(source, id)
+    words(source, song)
       .then(({ original, translated }) => {
         if (!stale) setLines(align(original, translated))
       })
@@ -55,7 +58,7 @@ export function useLyricLine(
     return () => {
       stale = true
     }
-  }, [id, source])
+  }, [song?.id, source])
   const both = useSetting('translate')
   const shift = Number(useText('lyric-shift')) || 0
   const current = lines.findIndex((l) => l.at > time + shift)
@@ -64,12 +67,12 @@ export function useLyricLine(
 }
 export function Lyrics({
   source,
-  id,
+  song,
   time,
   seek,
 }: {
-  source: 'cloud' | 'qq'
-  id: number
+  source: Source
+  song: Sung
   time: number
   seek: (n: number) => void
 }) {
@@ -78,7 +81,7 @@ export function Lyrics({
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     let stale = false
-    words(source, id)
+    words(source, song)
       .then(({ original, translated }) => {
         if (!stale) {
           setRaw(original)
@@ -91,7 +94,7 @@ export function Lyrics({
     return () => {
       stale = true
     }
-  }, [id, source])
+  }, [song.id, source])
   const both = useSetting('translate')
   const shift = Number(useText('lyric-shift')) || 0
   const current = lines.findIndex((l) => l.at > time + shift)
