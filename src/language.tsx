@@ -78,7 +78,7 @@ const messages: Record<string, [string, string, string, string]> = {
   "筛选歌曲、歌手或专辑": ["Filter by song, artist or album","篩選歌曲、歌手或專輯","曲・アーティスト・アルバムで絞り込み","곡, 아티스트, 앨범 필터"],
   "筛选歌单": ["Filter playlists","篩選歌單","リストを絞り込み","목록 필터"],
   "关闭": ["Close","關閉","閉じる","닫기"],
-  "请在官网点击登录，确认后关闭官网窗口返回。": ["Sign in on the website and close its window to return.","請在官網點擊登入，確認後關閉官網視窗返回。","サイトでログイン後、ウィンドウを閉じてください。","사이트에서 로그인한 뒤 창을 닫으세요."],
+  "请在官网点击登录并确认，完成后窗口会自动关闭。": ["Sign in on the website. Its window closes by itself when you are done.","請在官網點擊登入並確認，完成後視窗會自動關閉。","サイトでログインすると、ウィンドウは自動で閉じます。","사이트에서 로그인하면 창이 자동으로 닫힙니다."],
   "正在同步…": ["Syncing…","正在同步…","同期中…","동기화 중…"],
   "条": ["items","條","件","개"],
   "上一页": ["Previous page","上一頁","前へ","이전 페이지"],

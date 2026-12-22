@@ -1,6 +1,7 @@
-const { BrowserWindow, ipcMain, session } = require('electron')
+const { ipcMain, session } = require('electron')
 const { randomInt } = require('node:crypto')
 const sounds = require('./sound.cjs')
+const website = require('./website.cjs')
 
 const image = (kind, mid) =>
   mid
@@ -58,46 +59,36 @@ function connect(win, gate, store) {
       throw Error('QQ Music response ' + (result?.code ?? response.code))
     return result.data
   }
+  async function cookie(name) {
+    const all = await store.cookies.get({ name, url: origin })
+    return all.map(({ value }) => value).find(Boolean) || ''
+  }
+  /** Goes by the same cookies as the website does. The number of somebody who came
+      by WeChat has 19 digits, more than a JavaScript number keeps apart from its
+      neighbours: like there, it stays a text. */
   async function account() {
-    for (const name of ['wxuin', 'uin', 'qqmusic_uin']) {
-      const [cookie] = await store.cookies.get({ name, url: origin })
-      const id = Number(cookie?.value.replace(/^o/, ''))
-      if (Number.isSafeInteger(id) && id > 0)
-        return { id, name: 'QQ 音乐 · ' + String(id).slice(-4) }
+    const wechat =
+      (await cookie('wxopenid')) || (await cookie('login_type')) === '2'
+    const names = ['uin', 'p_uin', 'qqmusic_uin']
+    for (const name of wechat ? ['wxuin', ...names] : [...names, 'wxuin']) {
+      const digits = (await cookie(name)).replace(/^o?0*/, '')
+      if (/^\d{5,20}$/.test(digits))
+        return {
+          id: digits.length < 14 ? Number(digits) : digits,
+          name: 'QQ 音乐 · ' + digits.slice(-4),
+        }
     }
     return null
   }
-  async function website(path) {
-    const popup = new BrowserWindow({
-      parent: win,
-      modal: true,
-      width: 1140,
-      height: 790,
-      autoHideMenuBar: true,
-      webPreferences: {
-        session: store,
-        sandbox: true,
-        contextIsolation: true,
-        nodeIntegration: false,
-      },
-    })
-    popup.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-    function restrict(event, url) {
-      const target = new URL(url)
-      if (target.protocol !== 'https:' || !target.hostname.endsWith('.qq.com'))
-        event.preventDefault()
-    }
-    popup.webContents.on('will-navigate', restrict)
-    popup.webContents.on('will-redirect', restrict)
-    const closed = new Promise((resolve) =>
-      popup.once('closed', () => resolve()),
-    )
-    void popup.loadURL(origin + '/n/ryqq/' + path).catch(() => {
-      if (!popup.isDestroyed()) popup.setTitle('QQ 音乐加载失败，请关闭后重试')
-    })
-    await closed
-    await store.cookies.flushStore()
+  const profile = {
+    url: origin + '/n/ryqq/profile',
+    own: 'qq.com',
+    name: 'QQ 音乐',
   }
+  /** The number alone can be there before the website has let anybody in. */
+  const entered = async () =>
+    !!((await cookie('qm_keyst')) || (await cookie('qqmusic_key'))) &&
+    !!(await account())
   async function lists() {
     const user = await account()
     if (!user) return null
@@ -370,8 +361,8 @@ function connect(win, gate, store) {
     },
     lists,
     search,
-    login: () => website('profile'),
-    manage: () => website('profile'),
+    login: () => website(win, store, { ...profile, done: entered }),
+    manage: () => website(win, store, profile),
     async logout() {
       await store.clearStorageData()
       await store.cookies.flushStore()

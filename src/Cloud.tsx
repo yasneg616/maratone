@@ -25,6 +25,8 @@ import {
 import { MvMark, Tall } from './frame'
 
 type Named = { id: number; name: string }
+/** a number of 19 digits is a text */
+type User = { id: number | string; name: string }
 type Entity = { id: number | string; name: string }
 export type Source = 'cloud' | 'qq' | 'kugou'
 export const names = { cloud: '网易云音乐', qq: 'QQ 音乐', kugou: '酷狗音乐' }
@@ -112,7 +114,7 @@ export const qualities: Record<string, string> = {
   hires: 'Hi-Res',
 }
 export type CloudApi = {
-  (action: 'account'): Promise<Named | null>
+  (action: 'account'): Promise<User | null>
   (action: 'recommend'): Promise<{ songs: Song[]; lists: Named[] }>
   (action: 'recommendSongs', id: number): Promise<Song[]>
   /** more songs like this one, as long as somebody listens */
@@ -277,7 +279,7 @@ export function Cloud({
     count: outside ? 100 : 200,
     own: false,
   }
-  const [user, setUser] = useState<Named | null>(null)
+  const [user, setUser] = useState<User | null>(null)
   const [lists, setLists] = useState<List[]>([])
   const [newTarget, setNewTarget] = useState(false)
   const [history, setHistory] = useState<Page[]>(initial ? [initial] : [])
@@ -662,7 +664,7 @@ export function Cloud({
           </button>
         </div>
         {outside && !user && !search && (
-          <small>{tr('请在官网点击登录，确认后关闭官网窗口返回。')}</small>
+          <small>{tr('请在官网点击登录并确认，完成后窗口会自动关闭。')}</small>
         )}
         {source === 'kugou' && !page && (
           <small>

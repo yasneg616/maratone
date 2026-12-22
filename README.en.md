@@ -181,11 +181,11 @@ We tested guest previews on Apple Music. On Spotify’s live site we tested gues
 
 ## QQ Music
 
-- Guests see the first 100 tracks on the hot chart. Open 音乐库 → QQ 音乐官网登录, click 立即登录 and confirm through QQ or WeChat. Close the site window afterward. The app attempts to read up to 200 created and 200 saved playlists. Check the site for missing data. Signing out clears only this service’s local session.
+- Guests see the first 100 tracks on the hot chart. Open 音乐库 → QQ 音乐官网登录, click 立即登录 and confirm through QQ or WeChat; both kinds of account work. The site window closes by itself afterward. The app attempts to read up to 200 created and 200 saved playlists. Check the site for missing data. Signing out clears only this service’s local session.
 - Search for songs, artists and albums. The app labels suggestions when full search is unavailable. For playlists, paste a numeric ID or https://y.qq.com/n/ryqq/playlist/ followed by the ID, press Enter and select 歌单.
 - Artist pages show popular tracks. Albums load up to 100 songs. Once signed in, add up to 50 songs at a time or remove individual tracks from playlists that QQ Music confirms you own. Use 官网管理 to create, rename or delete account playlists.
 - Request standard, extra-high or lossless quality. Access depends on account permissions and the website response. If denied, the app never substitutes a preview or another service. QQ Music provides timed bilingual lyrics.
-- `npm run test:qq` uses an isolated profile for the public catalog, muted playback and sign-in page. It simulates personal playlists and account isolation without using your regular account.
+- `npm run test:qq` uses an isolated profile for the public catalog, muted playback and sign-in page. It simulates signing in with QQ and with WeChat, personal playlists and account isolation without using your regular account.
 
 ## KuGou Music
 

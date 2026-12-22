@@ -26,6 +26,7 @@ async function net(url, options = {}) {
   if (res.headers.has('x-failed')) throw TypeError('Failed to fetch')
   return res
 }
+const watched = new Map()
 /** One jar for the whole app; no two platforms share a domain. */
 export const session = {
   fromPartition(name) {
@@ -53,6 +54,14 @@ export const session = {
         },
         async flushStore() {
           Native.flush()
+        },
+        // the phone's jar does not tell of a change: it is looked into again
+        on(_, callback) {
+          watched.set(callback, setInterval(callback, 1000))
+        },
+        off(_, callback) {
+          clearInterval(watched.get(callback))
+          watched.delete(callback)
         },
       },
     }

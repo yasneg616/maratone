@@ -11,7 +11,7 @@
     "build:android": "tsc --noEmit && vite build --config android/vite.config.mjs",
     "start": "npm run build && electron .",
     "test:players": "npm run build && node connections-test.cjs",
-    "test:qq": "npm run build && node qq-test.cjs",
+    "test:qq": "npm run build && node qq-test.cjs && node qq-login-test.cjs",
     "test:kugou": "npm run build && node kugou-test.cjs",
     "test:android": "npm run build:android && node android/test.cjs",
     "test": "npm run build && node test.cjs && node cloud-test.cjs && node listening-test.cjs && node settings-test.cjs && node library-test.cjs && node sizes-test.cjs && node ring-test.cjs && node quality-test.cjs && node appimage-test.cjs && node apple-test.cjs && node twin-test.cjs",

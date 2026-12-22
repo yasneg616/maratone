@@ -26,10 +26,23 @@ const types = {
   '.ttf': 'font/ttf',
 }
 
+// Somebody who came to QQ Music by WeChat. Nothing made up is sent to a server:
+// what is asked in this name is answered here.
+const MEMBER = '1152921500000000123'
+const wanted = []
+
 /** What MainActivity.net does, with a jar that starts empty. */
 async function answer(route) {
   const asked = route.request().headers()
   const ask = (name) => decodeURIComponent(asked[name] || '')
+  const { pathname, searchParams } = new URL(ask('x-url'))
+  if (/fcg_user_created_diss|fcg_get_profile_order_asset/.test(pathname)) {
+    wanted.push(searchParams.get('hostuin') || searchParams.get('userid'))
+    return route.fulfill({
+      contentType: 'application/octet-stream',
+      body: '{"data":{"disslist":[],"cdlist":[]}}',
+    })
+  }
   try {
     const res = await fetch(ask('x-url'), {
       method: ask('x-method'),
@@ -67,9 +80,12 @@ async function browser() {
   await phone.addInitScript(() => {
     window.told = {}
     window.Native = {
-      cookies: () => '',
+      cookies: (url) => (/qq\.com/.test(url) && told.member) || '',
       flush() {},
-      forget: (domain) => (told.forget = domain),
+      forget: (domain) => {
+        told.forget = domain
+        told.member = ''
+      },
       open: (url, domain) => (told.open = [url, domain]),
       shut: () => shell.closed(),
       immersive: (on) => (told.immersive = on),
@@ -488,7 +504,29 @@ async function test(part) {
     const [url, domain] = await page.evaluate(() => told.open)
     assert.ok(new URL(url).hostname.endsWith(domain), url)
     console.log(name, 'signs in at', url)
-    await page.evaluate(() => shell.closed())
+    if (name !== 'qq') return page.evaluate(() => shell.closed())
+    // the page over the player closes by itself, and the player knows who it is
+    await page.evaluate((id) => {
+      told.member = `wxopenid=openid; wxuin=${id}; qm_keyst=made-up`
+    }, MEMBER)
+    await page.waitForSelector('.rail button.active:not([aria-label])')
+    const user = await page.evaluate(() => window.media.qq('account'))
+    assert.equal(user.id, MEMBER)
+    assert.ok(wanted.length >= 2)
+    assert.deepEqual([...new Set(wanted)], [MEMBER])
+    await tap(page.locator('.rail button').nth(1))
+    await page.getByText('QQ 音乐 · ' + MEMBER.slice(-4)).waitFor()
+    await page.waitForTimeout(500)
+    await fits()
+    await shot('qq-signed-in')
+    await press('退出登录')
+    await page
+      .getByRole('button', { name: /官网登录/ })
+      .first()
+      .waitFor()
+    assert.equal(await page.evaluate(() => told.forget), 'qq.com')
+    await tap(page.getByRole('button', { name: /^浏览公开歌单/ }))
+    await page.locator('.songrow').nth(3).waitFor({ timeout: 30000 })
   }
   try {
     await page.waitForSelector('h1', { state: 'attached' })

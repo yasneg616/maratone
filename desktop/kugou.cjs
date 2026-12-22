@@ -1,6 +1,7 @@
-const { BrowserWindow, ipcMain, session } = require('electron')
+const { ipcMain, session } = require('electron')
 const { createHash, randomInt } = require('node:crypto')
 const sounds = require('./sound.cjs')
+const website = require('./website.cjs')
 
 /** 酷狗TOP500. A chart has a number of its own, apart from the playlists'. */
 const CHART = 8888
@@ -153,48 +154,13 @@ function connect(win, gate, store) {
       }
     )
   }
-  /** `done` is asked whenever a cookie changes, and closes the window. */
-  async function website(done) {
-    const popup = new BrowserWindow({
-      parent: win,
-      modal: true,
-      width: 1140,
-      height: 790,
-      autoHideMenuBar: true,
-      webPreferences: {
-        session: store,
-        sandbox: true,
-        contextIsolation: true,
-        nodeIntegration: false,
-      },
-    })
-    popup.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-    function restrict(event, url) {
-      const target = new URL(url)
-      if (
-        target.protocol !== 'https:' ||
-        !target.hostname.endsWith('.kugou.com')
-      )
-        event.preventDefault()
-    }
-    popup.webContents.on('will-navigate', restrict)
-    popup.webContents.on('will-redirect', restrict)
-    const closed = new Promise((resolve) =>
-      popup.once('closed', () => resolve()),
-    )
-    void popup.loadURL(origin + '/').catch(() => {
-      if (!popup.isDestroyed()) popup.setTitle('酷狗音乐加载失败，请关闭后重试')
-    })
-    const changed = async () => {
-      if ((await done?.()) && !popup.isDestroyed()) popup.close()
-    }
-    // a phone's jar does not tell
-    store.cookies.on?.('changed', changed)
-    await closed
-    store.cookies.off?.('changed', changed)
-    await store.cookies.flushStore()
+  const home = {
+    url: origin + '/',
+    own: 'kugou.com',
+    // who comes by QQ, WeChat or Weibo is asked there, in a window of its own
+    through: ['qq.com', 'weibo.com', 'sina.com.cn'],
+    name: '酷狗音乐',
   }
-
   /** Playlists that somebody made in the app are known by a word, not by a
       number: here they get one for as long as the player is open. */
   const words = new Map()
@@ -388,8 +354,8 @@ function connect(win, gate, store) {
       return { songs: [...found.values()], kind: 'chart' }
     },
     search,
-    login: () => website(member),
-    manage: () => website(),
+    login: () => website(win, store, { ...home, done: member }),
+    manage: () => website(win, store, home),
     async logout() {
       await store.clearStorageData()
       await store.cookies.flushStore()
