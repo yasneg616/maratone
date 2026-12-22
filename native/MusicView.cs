@@ -364,7 +364,7 @@ class MusicView {
             case "like":case "unlike":case "currentMore":case "pause":
             case "sync":case "more":case "manage":case "create":case "choose":case "dismiss":
             case "lyrics":case "translate":case "line":case "login":case "pick":
-            case "previous":case "toggle":case "next":case "seek":case "volume":case "repeat":
+            case "previous":case "toggle":case "next":case "seek":case "volume":case "repeat":case "shuffle":
                 await Execute(command,int.Parse(args[1]));
                 return;
         }

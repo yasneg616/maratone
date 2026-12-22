@@ -2,6 +2,7 @@ const { _electron } = require('playwright-core')
 const assert = require('node:assert/strict')
 const { execFile } = require('node:child_process')
 const path = require('node:path')
+const chinese = require('./test-chinese.cjs')
 const profile = path.resolve('test-output/web-test')
 
 async function players() {
@@ -135,7 +136,7 @@ async function test() {
     const p = await app.firstWindow()
     p.setDefaultTimeout(32000)
     const choose = (key) => p.selectOption('select[aria-label=音乐平台]', key)
-    await p.waitForSelector('header')
+    await chinese(p)
     await p.evaluate(() => {
       localStorage.removeItem('apple-recent')
       localStorage.removeItem('spotify-recent')
@@ -231,7 +232,7 @@ async function test() {
           await p.evaluate(() => localStorage.getItem('twin-videos')),
           null,
         )
-        const loop = p.locator('.deck .mode:not(.web-track)')
+        const loop = p.locator('.deck .mode:not(.web-track, .mix)')
         for (const name of ['列表循环', '单曲循环', '不循环']) {
           await loop.click()
           await loop.filter({ hasText: name }).waitFor({ timeout: 4000 })

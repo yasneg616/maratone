@@ -2,6 +2,7 @@ const { _electron } = require('playwright-core')
 const assert = require('node:assert/strict')
 const failed = require('./test-failed.cjs')
 const path = require('node:path')
+const chinese = require('./test-chinese.cjs')
 
 async function test() {
   const app = await _electron.launch({
@@ -17,6 +18,7 @@ async function test() {
     p.setDefaultTimeout(process.env.CI ? 60000 : 12000)
     await p.waitForSelector('header')
     await p.evaluate(() => localStorage.clear())
+    await chinese(p)
     await app.evaluate(({ session }) => {
       const store = session.fromPartition('persist:netease-web')
       const likes = [1, 2, 3]

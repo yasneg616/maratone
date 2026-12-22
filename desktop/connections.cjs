@@ -165,6 +165,7 @@ module.exports = function connections(win) {
         'listen',
         'fade',
         'repeat',
+        'shuffle',
       ].includes(command) ||
       values.length !== 1
     )

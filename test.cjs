@@ -2,6 +2,7 @@ const { _electron } = require('playwright-core')
 const assert = require('node:assert/strict')
 const failed = require('./test-failed.cjs')
 const fs = require('node:fs')
+const chinese = require('./test-chinese.cjs')
 
 async function test() {
   const app = await _electron.launch({
@@ -25,6 +26,7 @@ async function test() {
       localStorage.removeItem('fade')
       localStorage.removeItem('tray')
     })
+    await chinese(page)
     await page.reload()
     await page.waitForSelector('h1')
     // folded: no list, no search field, our own logo on the seam
@@ -259,6 +261,8 @@ async function test() {
     await click('列表循环')
     assert.equal(await page.locator('audio').evaluate((a) => a.loop), true)
     await click('单曲循环')
+    assert.equal(await page.locator('audio').evaluate((a) => a.loop), false)
+    await click('随机播放')
     await click('静音切换')
     assert.equal(await page.locator('audio').evaluate((a) => a.volume), 0)
     await click('静音切换')

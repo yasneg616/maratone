@@ -1,0 +1,532 @@
+/* ═══════════════════════════════════════════════════════════════════
+   Sizes that somebody has chosen (sizes.ts). None of the rules under
+   [data-sized] is in force while every part is at its own size.
+   A part is scaled with `zoom`, which also scales the page's margins
+   inside it: --zz takes those back, so all parts keep one left edge.
+   ═══════════════════════════════════════════════════════════════════ */
+html[data-sized] {
+  & :is(.rail, .manifest > :is(.list, .caption, .web-options)),
+  & .deck > :is(.seek, .readout, .controls, .aux, .cmd),
+  & .cloud > :is(nav, article),
+  & dialog:not(.arc) {
+    zoom: var(--zz);
+    --m: calc(var(--m0) / var(--zz));
+    --mr: calc(var(--mr0) / var(--zz));
+  }
+  & .rail {
+    --zz: var(--z-nav, 1);
+    flex-wrap: wrap;
+  }
+  & .rail > button {
+    flex: 1 0 auto;
+  }
+  /* large labels do without their numbers sooner than take a second row */
+  &[data-big~="nav"] :is(.item-no, .item-tab) {
+    display: none;
+  }
+  & .manifest > * {
+    --zz: var(--z-list, 1);
+  }
+
+  /* ───────── the stage: what does not fit in is pushed along ───────── */
+  & .stage {
+    overflow: hidden auto;
+  }
+  & .stage > * {
+    flex: none;
+  }
+  /* in a small window the two of them scroll, sooner than lie over the keys */
+  & .bay.open {
+    grid-template-rows:
+      minmax(calc(80px * var(--z-tally, 1)), max-content)
+      minmax(max(38%, calc(116px * var(--z-list, 1))), 1fr);
+    overflow: hidden auto;
+  }
+  & .title {
+    /* a word is never broken for being too large */
+    font-size: min(
+      calc(clamp(26px, var(--size), 300px) * var(--z-title, 1)),
+      calc((100cqw - var(--tag, 0px)) / var(--word, 1))
+    );
+  }
+  & .quality {
+    zoom: var(--z-meta, 1);
+  }
+  & .title:has(.quality) {
+    --tag: calc(146px * var(--z-meta, 1));
+  }
+  & .title.fine:has(.quality) {
+    --tag: calc(226px * var(--z-meta, 1));
+  }
+  & .title:has(.han.end) .quality {
+    margin-left: calc(14px - var(--tag) / var(--z-meta, 1));
+  }
+  & .meta {
+    zoom: var(--z-meta, 1);
+  }
+  /* the keys that open the queue and the words are always there */
+  & .tally {
+    position: sticky;
+    /* the foot of the stage, past the room it keeps there */
+    bottom: calc(-16px / var(--z-tally, 1));
+    z-index: 1;
+    margin-bottom: calc(-16px / var(--z-tally, 1));
+    padding-bottom: calc(16px / var(--z-tally, 1));
+    background: var(--ink);
+    zoom: var(--z-tally, 1);
+    flex-wrap: wrap;
+    row-gap: 10px;
+    height: auto;
+    min-height: 22px;
+  }
+  & .tally button {
+    margin-block: -4px;
+  }
+  & .tally .barcode {
+    height: 22px;
+  }
+  /* the ornaments make room for the keys, so that they stay in one row */
+  @container (max-width: 660px) {
+    & .tally .status,
+    &[data-big~="tally"] .tally > :is(.barcode, .sprite) {
+      display: none;
+    }
+  }
+  /* the list of what was played opens from inside the line of marks */
+  & .tally dialog {
+    zoom: calc(var(--z-dialog, 1) / var(--z-tally, 1));
+  }
+  & .lyrics > button {
+    font-size: calc(15px * var(--z-lyrics, 1));
+  }
+  & .lyrics > button small {
+    font-size: calc(
+      12px * min(var(--z-lyrics, 1), 0.6 + 0.4 * var(--z-lyrics, 1))
+    );
+  }
+
+  /* ───────── the deck: a row that has no room goes under the other ───────── */
+  & .deck {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: start;
+    align-items: center;
+  }
+  & .deck > .seek {
+    --zz: var(--z-seek, 1);
+    flex: 0 1 100%;
+    height: var(--seek);
+  }
+  & .deck > .readout {
+    --zz: var(--z-time, 1);
+  }
+  & .deck > .controls {
+    --zz: var(--z-play, 1);
+    margin-block: calc((var(--deckrow) - 40px) / 2);
+  }
+  & .deck > .aux {
+    --zz: var(--z-mode, 1);
+    flex: 1 1 auto;
+    min-height: 42px;
+  }
+  & .deck > .cmd {
+    --zz: var(--z-keys, 1);
+    flex: 0 0 100%;
+    box-sizing: border-box;
+    min-height: var(--cmd);
+  }
+  & .topbar > :is(.tune, .global) {
+    zoom: var(--z-top, 1);
+  }
+
+  /* ───────── library, dialogs, ring, 沉浸模式 ───────── */
+  & .cloud > :is(nav, article) {
+    --zz: var(--z-library, 1);
+  }
+  & dialog:not(.arc) {
+    --zz: var(--z-dialog, 1);
+  }
+  & .plate-tools {
+    zoom: var(--z-ring-top, 1);
+  }
+  & .plate-head {
+    height: max(var(--top), calc(36px * var(--z-ring-top, 1)));
+  }
+  & .arc-title {
+    font-size: calc(clamp(36px, min(6vw, 10vh), 112px) * var(--z-arc-text, 1));
+  }
+  & .arc-sub {
+    font-size: calc(13px * var(--z-arc-text, 1));
+  }
+  & .arc-line {
+    font-size: calc(clamp(14px, 1.3vw, 19px) * var(--z-arc-text, 1));
+  }
+  & .arc-line small {
+    font-size: calc(12px * var(--z-arc-text, 1));
+  }
+  & .arc-pads {
+    zoom: var(--z-arc-keys, 1);
+    bottom: calc(60px / var(--z-arc-keys, 1));
+  }
+}
+@media (min-width: 700px) {
+  html[data-sized] .cmd-end {
+    flex: none;
+  }
+  html[data-sized] .cloud {
+    grid-template-columns:
+      min(calc(252px * var(--z-library, 1)), 42%)
+      minmax(0, 1fr);
+  }
+}
+@media (max-aspect-ratio: 1/1) {
+  html[data-sized] {
+    & .arc-title {
+      font-size: calc(
+        clamp(48px, min(14vw, 9vh), 168px) * var(--z-arc-text, 1)
+      );
+    }
+    & .arc-sub {
+      font-size: calc(clamp(14px, 2.4vw, 26px) * var(--z-arc-text, 1));
+    }
+    & .arc-line {
+      font-size: calc(clamp(20px, 5vw, 48px) * var(--z-arc-text, 1));
+    }
+    & .arc-line small {
+      font-size: calc(clamp(14px, 2.8vw, 26px) * var(--z-arc-text, 1));
+    }
+  }
+}
+/* a hand's width: the keys have a row of their own, under the time */
+@media (max-width: 699px) and (max-aspect-ratio: 1/1) {
+  html[data-sized] {
+    /* what the keys take, the cover gives */
+    & #root:has(.bay.open) {
+      --cover: calc(
+        max(var(--top), 36px * var(--z-ring-top, 1)) + 17vh *
+          var(--z-cover, 1) * clamp(0, 1 - (var(--z-play, 1) - 1) * 1.4, 1)
+      );
+    }
+    /* with the queue open there is no height to give away: title, keys and
+       queue are one long sheet */
+    & .bay.open {
+      grid-template-rows:
+        max-content
+        minmax(max(38%, calc(116px * var(--z-list, 1))), 1fr);
+    }
+    & .bay.open .stage {
+      overflow: hidden;
+    }
+    & .bay.open .tally {
+      position: static;
+    }
+    & .bay.open .title {
+      font-size: calc(
+        clamp(26px, var(--size), 300px) * min(1, var(--z-title, 1))
+      );
+    }
+    & .deck > .controls {
+      order: 1;
+      flex: 1 0 100%;
+      margin-block: 5px;
+    }
+    & .deck > .cmd {
+      order: 2;
+      min-height: 48px;
+      height: auto;
+    }
+    & .arc-pads {
+      bottom: calc(56px / var(--z-arc-keys, 1));
+    }
+  }
+}
+
+/* ───────── a slider: the same rule and bar as the volume ───────── */
+.size,
+.setting > .size {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+.size-bar {
+  position: relative;
+  display: block;
+  width: 128px;
+  height: 24px;
+  background: linear-gradient(var(--dim), var(--dim)) 0 50% / 100% 1px no-repeat;
+}
+/* from its own size to the one it has, and a mark where its own is */
+.size-bar i {
+  position: absolute;
+  top: 10px;
+  left: calc(min(var(--v), var(--own)) * 100%);
+  width: calc(max(var(--v) - var(--own), var(--own) - var(--v)) * 100%);
+  height: 4px;
+  background: var(--acid);
+}
+.size-bar::before {
+  content: "";
+  position: absolute;
+  top: 8px;
+  left: calc(var(--own) * 100%);
+  width: 1px;
+  height: 8px;
+  background: var(--dim);
+}
+.size-bar::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  left: calc(var(--v) * 100% - 3px);
+  width: 6px;
+  height: 14px;
+  background: var(--chalk);
+}
+.size-bar:is(:hover, :focus-within)::after {
+  background: var(--acid);
+}
+.size-bar input[type="range"] {
+  position: absolute;
+  inset: 0 -6px;
+  width: calc(100% + 12px);
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: ew-resize;
+}
+.size-bar:focus-within {
+  outline: 1px solid var(--chalk);
+  outline-offset: 4px;
+}
+.size .size-read {
+  width: 40px;
+  font: 11px/1 var(--mono);
+  text-align: right;
+  color: var(--text);
+}
+.size-back {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+}
+.size-back:hover:not(:disabled) {
+  background: var(--chalk);
+  color: #151517;
+}
+.size-back:disabled {
+  opacity: 0.2;
+}
+.size-back svg.lucide {
+  width: 14px;
+  height: 14px;
+}
+
+/* ───────── the panel: it keeps its own size, whatever happens ───────── */
+.sizer {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  width: min(392px, calc(100vw - 16px));
+  max-height: min(620px, calc(100vh - 64px));
+  background: var(--panel);
+  outline: 1px solid #0e0e10;
+  clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%);
+  -webkit-app-region: no-drag;
+}
+.sizer[data-left] {
+  right: auto;
+  left: 24px;
+}
+.sizer::before {
+  content: attr(data-form);
+  flex: none;
+  padding: 9px 18px 7px;
+  background: var(--void);
+  font: 9px/1 var(--mono);
+  letter-spacing: 0.22em;
+  color: var(--dim);
+}
+.sizer h2 {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding: 4px 8px 4px 18px;
+  background: var(--fac);
+  color: var(--on-fac);
+  font-size: 17px;
+  font-weight: 700;
+  cursor: move;
+  touch-action: none;
+  user-select: none;
+}
+.sizer h2 button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 8px 0 10px;
+  background: rgba(0, 0, 0, 0.14);
+}
+.sizer h2 button:hover {
+  background: var(--ink);
+  color: var(--text);
+}
+.sizer-all,
+.sizer-rows > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 0 10px 0 18px;
+}
+.sizer-all {
+  flex-wrap: wrap;
+  flex: none;
+  padding-block: 10px 12px;
+}
+.sizer-all > b {
+  font-size: 14px;
+}
+.sizer-presets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  width: 100%;
+  margin-right: 8px;
+}
+.sizer-presets button {
+  height: 30px;
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: 12px;
+  text-align: center;
+}
+.sizer-presets button:hover,
+.sizer-presets button[aria-pressed="true"] {
+  background: var(--chalk);
+  color: #151517;
+}
+.sizer > nav {
+  display: flex;
+  flex: none;
+  border-block: 1px solid var(--line);
+}
+.sizer > nav button {
+  flex: 1;
+  height: 34px;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  color: var(--dim);
+}
+.sizer > nav button:hover {
+  color: var(--text);
+}
+.sizer > nav button[aria-current] {
+  background: var(--acid);
+  color: #151517;
+}
+.sizer-rows {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: hidden auto;
+}
+.sizer-rows > div {
+  min-height: 38px;
+}
+.sizer-rows > div + div {
+  border-top: 1px solid var(--slab);
+}
+.sizer-rows > div[data-on] {
+  background: var(--slab);
+}
+.sizer-rows b:not(.size-read) {
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+.sizer footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 18px 12px;
+  border-top: 1px solid var(--line);
+}
+.sizer footer small {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--dim);
+}
+.sizer footer .act {
+  flex: none;
+}
+
+/* ───────── the frames round the parts ───────── */
+.sizer-frames {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+}
+.sizer-frame {
+  position: absolute;
+  top: 0;
+  left: 0;
+  outline: 1px dashed #ff2e73;
+  outline-offset: -1px;
+  pointer-events: auto;
+  cursor: nwse-resize;
+  touch-action: none;
+  -webkit-app-region: no-drag;
+}
+.sizer-frame:is(:hover, [data-on]) {
+  outline-style: solid;
+  background: rgba(255, 46, 115, 0.13);
+}
+.sizer-frame b {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: none;
+  padding: 3px 6px;
+  background: #ff2e73;
+  color: #151517;
+  font: 600 11px/1.2 var(--ui);
+  white-space: nowrap;
+}
+.sizer-frame:is(:hover, [data-on]) b {
+  display: block;
+}
+.sizer-frame i {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 9px;
+  height: 9px;
+  background: #ff2e73;
+}
+@media (max-width: 700px) {
+  .setting:has(> .size) {
+    flex-wrap: wrap;
+    gap: 4px 12px;
+  }
+  .setting > .size {
+    margin-left: auto;
+  }
+  .sizer {
+    right: 8px;
+    bottom: 8px;
+    max-height: 56vh;
+  }
+}

@@ -62,9 +62,15 @@
   --head: 60px;
   /* console half: the seam is the middle of the window, so the block on it is
      the middle of the page; only very small windows push it right */
-  --lw: max(600px, 50vw);
+  /* a cover that is to be larger may take some of the console's room */
+  --least: calc(600px - 150px * clamp(0, (var(--z-cover, 1) - 1) * 5, 1));
+  --lw: clamp(
+    var(--least),
+    calc(100vw - 50vw * var(--z-cover, 1)),
+    max(var(--least), 100vw - 320px)
+  );
   /* the block on the seam: half of it lies on the console */
-  --block: clamp(96px, 14.2vh, 168px);
+  --block: calc(clamp(96px, 14.2vh, 168px) * var(--z-seam, 1));
   --seek: 12px;
   --deckrow: 62px;
   --cmd: 26px;
@@ -179,6 +185,7 @@ kbd.key {
    (even one opened from inside the console) and the immersive wall stay on
    charcoal. Each scope restates its inks; --fac stays inherited from html. */
 dialog,
+.sizer,
 .plate {
   --ink: #151517;
   --void: #0e0e10;
@@ -218,9 +225,11 @@ dialog,
   --cyan: #151517;
   --x-c: #151517;
   /* one left margin for the whole console, and a soft rule between rows */
-  --m: clamp(34px, 4vw, 84px);
+  --m0: clamp(34px, 4vw, 84px);
+  --m: var(--m0);
   /* on the right the seam block's half lies over the console */
-  --mr: max(var(--m), calc(var(--block) / 2 + 12px));
+  --mr0: max(var(--m0), calc(var(--block) / 2 + 12px));
+  --mr: var(--mr0);
   --rule: rgba(21, 21, 23, 0.24);
   /* hover glitch on acid: black blocks and one chalk cell */
   --glitch: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 8' preserveAspectRatio='none'%3E%3Cg fill='%23151517'%3E%3Crect x='0' y='0' width='4' height='3' opacity='.55'/%3E%3Crect x='6' y='5' width='6' height='3' opacity='.4'/%3E%3Crect x='14' y='1' width='3' height='4' opacity='.6'/%3E%3Crect x='19' y='4' width='5' height='2' opacity='.45'/%3E%3C/g%3E%3Crect x='10' y='1' width='2' height='2' fill='%23F2F3F5'/%3E%3C/svg%3E");
@@ -280,7 +289,9 @@ dialog,
   height: 100vh;
   display: grid;
   grid-template-columns: var(--lw) minmax(0, 1fr);
-  grid-template-rows: var(--head) minmax(0, 1fr) auto auto;
+  grid-template-rows:
+    max(var(--head), calc(44px * var(--z-top, 1))) minmax(0, 1fr)
+    auto auto;
   grid-template-areas:
     "top cover"
     "body cover"
@@ -292,7 +303,11 @@ dialog,
 }
 /* the library needs the room: the seam slides right */
 #root:has(> .cloud) {
-  --lw: max(760px, 62vw);
+  --lw: clamp(
+    760px,
+    calc(100vw - 38vw * var(--z-cover, 1)),
+    max(760px, 100vw - 320px)
+  );
 }
 #root > .topbar {
   grid-area: top;
@@ -586,7 +601,7 @@ dialog,
   display: none;
 }
 :is(.ring-view, .ring-drag, .ring-snap) .orbit {
-  --m: min(100cqw, calc(100cqh - var(--top)));
+  --m: calc(min(100cqw, calc(100cqh - var(--top))) * var(--z-ring, 1));
   inset: auto;
   left: 50%;
   top: calc(var(--top) + (100cqh - var(--top)) / 2);
@@ -818,12 +833,18 @@ dialog,
   align-content: center;
   gap: calc(var(--u) * 0.008);
   width: calc(var(--u) * var(--reach, 0.32));
-  height: calc(var(--u) * 0.124);
+  /* as wide as the slot in the shader */
+  --t: var(--z-ring-title, 1);
+  height: calc(var(--u) * 0.124 * var(--t));
   color: #c4ef1c;
   white-space: nowrap;
 }
 .credit b {
-  --size: clamp(0.024, var(--reach, 0.32) / var(--em) * 0.98, 0.07);
+  --size: clamp(
+    0.024 * var(--t),
+    var(--reach, 0.32) / var(--em) * 0.98,
+    0.07 * var(--t)
+  );
   overflow: hidden;
   padding-bottom: 0.04em;
   font: 400 calc(var(--u) * var(--size)) / 1 var(--tall);
@@ -834,7 +855,11 @@ dialog,
   gap: calc(var(--u) * 0.004);
 }
 .credit.two b {
-  --size: clamp(0.03, var(--reach, 0.32) / var(--em) * 0.98, 0.036);
+  --size: clamp(
+    0.03 * min(1, var(--t)),
+    var(--reach, 0.32) / var(--em) * 0.98,
+    0.036 * var(--t)
+  );
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -844,7 +869,7 @@ dialog,
 }
 .credit small {
   overflow: hidden;
-  font: calc(var(--u) * 0.0165) / 1.1 var(--mono);
+  font: calc(var(--u) * 0.0165 * var(--t)) / 1.1 var(--mono);
   letter-spacing: 0.12em;
   color: var(--text);
   text-overflow: ellipsis;
@@ -1405,6 +1430,11 @@ html:not(.ring-view) .plate-head .codes {
   height: 2px;
   background: currentColor;
 }
+/* 心动模式 is on for as long as it is dark */
+.tally-pulse[aria-pressed="true"] {
+  background: var(--chalk);
+  color: var(--ink);
+}
 .tally b {
   font: 400 21px/1 var(--grid);
   letter-spacing: 0.04em;
@@ -1795,19 +1825,6 @@ html:not(.ring-view) .plate-head .codes {
   font-size: 12px;
   opacity: 0.8;
 }
-:root[data-lyric="m"] .lyrics > button {
-  font-size: 20px;
-}
-:root[data-lyric="m"] .lyrics > button small {
-  font-size: 14px;
-}
-:root[data-lyric="l"] .lyrics > button {
-  font-size: 27px;
-  line-height: 1.35;
-}
-:root[data-lyric="l"] .lyrics > button small {
-  font-size: 17px;
-}
 .lyrics > button:hover:not(:disabled) {
   background: var(--slab);
   color: var(--text);
@@ -2040,6 +2057,10 @@ html:not(.ring-view) .plate-head .codes {
   white-space: nowrap;
 }
 .mode:hover:not(:disabled) {
+  background: var(--chalk);
+  color: var(--ink);
+}
+.mode:is(.mix, .pulse)[aria-pressed="true"] {
   background: var(--chalk);
   color: var(--ink);
 }
@@ -2685,8 +2706,8 @@ dialog .tools > button {
 
 /* ───────── dialogs: faction header, charcoal body, chamfered corner ───────── */
 dialog {
-  width: min(560px, calc(100vw - 48px));
-  max-height: calc(100vh - 80px);
+  width: min(560px, calc((100vw - 48px) / var(--zz, 1)));
+  max-height: calc((100vh - 80px) / var(--zz, 1));
   padding: 0 0 18px;
   border: 0;
   background: var(--panel);
@@ -2781,7 +2802,7 @@ dialog p[role="status"] {
 /* the settings: the chapters on the left, one line per setting on the right,
    split by hairlines */
 .settings {
-  width: min(840px, calc(100vw - 32px));
+  width: min(840px, calc((100vw - 32px) / var(--zz, 1)));
   overflow: hidden;
 }
 .settings[open] {
@@ -2795,7 +2816,7 @@ dialog p[role="status"] {
   display: grid;
   grid-template-columns: 172px minmax(0, 1fr);
   gap: 22px;
-  height: min(560px, calc(100vh - 210px));
+  height: min(560px, calc((100vh - 80px) / var(--zz, 1) - 130px));
   margin-right: 0;
 }
 .setup > nav {

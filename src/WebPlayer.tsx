@@ -16,6 +16,7 @@ import {
   Plus,
   Repeat,
   Repeat1,
+  Shuffle,
   VolumeX,
   Volume2,
 } from 'lucide-react'
@@ -324,6 +325,9 @@ type Playback = {
   /** undefined: the page has no such button */
   repeat?: 'off' | 'all' | 'one'
   canRepeat: boolean
+  /** undefined: the same */
+  shuffle?: boolean
+  canShuffle?: boolean
 }
 export type WebEvent = {
   active: Platform
@@ -731,6 +735,20 @@ export function WebPlayer({
     >
       {media.repeat === 'one' ? <Repeat1 /> : <Repeat />}
       {turns[media.repeat]}
+    </button>
+  )
+  const mixed = media?.shuffle !== undefined && (
+    <button
+      className="mode mix"
+      aria-label={tr('随机播放')}
+      aria-pressed={media.shuffle}
+      disabled={!media.canShuffle || !!standby}
+      title={
+        media.canShuffle ? tr('随机播放') : tr('平台现在不允许切换，登录后再试')
+      }
+      onClick={() => command('shuffle')}
+    >
+      <Shuffle />
     </button>
   )
   const loud = (
@@ -1295,6 +1313,7 @@ export function WebPlayer({
             }
             tools={
               <>
+                {mixed}
                 {loop}
                 {loud}
               </>
@@ -1378,6 +1397,7 @@ export function WebPlayer({
             <b>{title}</b>
             <small>{media?.artist || tr('选择歌曲开始播放')}</small>
           </button>
+          {mixed}
           {loop}
           {loud}
         </div>

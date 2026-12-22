@@ -1,6 +1,7 @@
 import { LanguageSelect, tr } from './language'
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -9,7 +10,16 @@ import {
 } from 'react'
 import { X } from 'lucide-react'
 import { qualities } from './Cloud'
+import {
+  addFolder,
+  dropFolder,
+  hasFolders,
+  openFolder,
+  useFolders,
+} from './folders'
 import { Key } from './frame'
+import { openSizer, SizeSlider } from './sizer'
+import { applySizes } from './sizes'
 import { TuneIcon } from './marks'
 import { bands, canFilter, canRoute, curve, MOST, own, speakers } from './sound'
 import {
@@ -66,7 +76,6 @@ export function useSettings() {
   const top = useSetting('top')
   const keys = useSetting('keys')
   const fx = useSetting('fx')
-  const size = useChoice('lyric-size')
   useEffect(() => void shell().system?.('top', top), [top])
   useEffect(() => {
     void shell()
@@ -79,8 +88,8 @@ export function useSettings() {
   useEffect(() => {
     const { dataset } = document.documentElement
     dataset.fx = fx ? 'on' : 'off'
-    dataset.lyric = size
-  }, [fx, size])
+  }, [fx])
+  useLayoutEffect(applySizes, [])
 }
 const eyes = new Set<() => void>()
 const tell = () => eyes.forEach((f) => f())
@@ -435,8 +444,54 @@ function Reset() {
   )
 }
 
-const sizes = { s: '标准', m: '大', l: '特大' }
-const deskSizes = { s: '小', m: '标准', l: '大' }
+const hits = { s: '小', m: '标准', l: '大' }
+/** Where the music of this computer lies. */
+function Folders() {
+  const folders = useFolders()
+  return (
+    <>
+      {folders.map((f) => (
+        <Row key={f.id} label={f.name} hint={f.path}>
+          <em className="acts">
+            <span className="read">
+              {f.count} {tr('首')}
+            </span>
+            <button
+              type="button"
+              className="act"
+              aria-label={tr('移除文件夹') + ' ' + f.name}
+              onClick={() => void dropFolder(f.id)}
+            >
+              {tr('移除')}
+            </button>
+          </em>
+        </Row>
+      ))}
+      <Row
+        label={tr('音乐文件夹')}
+        hint={tr(
+          '选好的文件夹会出现在音乐库里。支持 MP3、FLAC、WAV、OGG、OPUS、M4A，只读取，不改动文件。',
+        )}
+      >
+        <em className="acts">
+          <button
+            type="button"
+            className="act main"
+            onClick={() =>
+              void addFolder().then((fresh) =>
+                // reads them right away, so that the count is there
+                fresh.forEach((f) => void openFolder(f)),
+              )
+            }
+          >
+            {tr('添加文件夹')}
+          </button>
+        </em>
+      </Row>
+    </>
+  )
+}
+
 const videos = { '1080': '1080P', '720': '720P', '480': '480P' }
 const inData = { ask: '每次询问', never: '不播放', always: '直接播放' }
 
@@ -481,6 +536,11 @@ function Sheet() {
         />
       </>,
     ],
+    ...((hasFolders() ? [['files', tr('本机音乐'), <Folders />]] : []) as [
+      string,
+      string,
+      ReactNode,
+    ][]),
     ...((canRoute() || canFilter()
       ? [
           [
@@ -498,7 +558,9 @@ function Sheet() {
       tr('歌词'),
       <>
         <Switch name="translate" label={tr('显示翻译')} />
-        <Pick name="lyric-size" names={sizes} label={tr('歌词字号')} />
+        <Row label={tr('歌词字号')}>
+          <SizeSlider id="lyrics" />
+        </Row>
         <Shift />
         {!phone && (
           <>
@@ -507,11 +569,9 @@ function Sheet() {
               label={tr('启动时打开桌面歌词')}
               hint={tr('平时按 L 开关。')}
             />
-            <Pick
-              name="desk-size"
-              names={deskSizes}
-              label={tr('桌面歌词字号')}
-            />
+            <Row label={tr('桌面歌词字号')}>
+              <SizeSlider id="desk" />
+            </Row>
             <Switch
               name="desk-lock"
               label={tr('锁定桌面歌词')}
@@ -528,10 +588,29 @@ function Sheet() {
         <Row label={tr('语言')} hint={tr('切换界面文字，播放不会中断。')}>
           <LanguageSelect />
         </Row>
+        <Row label={tr('整体大小')} hint={tr('文字和按钮一起放大或缩小。')}>
+          <SizeSlider id="all" />
+        </Row>
+        <Row
+          label={tr('逐个调整大小')}
+          hint={tr('歌名、歌词、按钮、封面、圆环，每一块都能单独调。')}
+        >
+          <em className="acts">
+            <button type="button" className="act main" onClick={openSizer}>
+              {tr('打开调整面板')}
+            </button>
+          </em>
+        </Row>
         <Switch
           name="beat"
           label={tr('圆环跟着鼓点跳')}
           hint={tr('关闭后，圆环按自己的节奏变化。')}
+        />
+        <Pick
+          name="beat-size"
+          names={hits}
+          label={tr('圆环律动幅度')}
+          hint={tr('扇形弹出和摆动的大小。')}
         />
         <Switch
           name="fx"

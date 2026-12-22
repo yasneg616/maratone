@@ -2,6 +2,7 @@ const { _electron } = require('playwright-core')
 const assert = require('node:assert/strict')
 const path = require('node:path')
 const fs = require('node:fs')
+const chinese = require('./test-chinese.cjs')
 
 async function test() {
   const profile = fs.mkdtempSync(path.resolve('test-output/lang-'))
@@ -15,6 +16,7 @@ async function test() {
     const errors = []
     p.on('pageerror', e => errors.push(e.message))
     p.setDefaultTimeout(9000)
+    await chinese(p)
     await p.waitForSelector('h1')
     await p.waitForSelector('.handshake', { state: 'detached' })
     const lang = p.locator('.language select')

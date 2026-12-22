@@ -1,6 +1,7 @@
 const { _electron } = require('playwright-core')
 const path = require('node:path')
 const assert = require('node:assert/strict')
+const chinese = require('./test-chinese.cjs')
 async function test() {
   const app = await _electron.launch({
     args: [
@@ -18,6 +19,7 @@ async function test() {
       localStorage.clear()
       localStorage.setItem('source', 'cloud')
     })
+    await chinese(p)
     await p.reload()
     await click('播放')
     await p.waitForFunction(

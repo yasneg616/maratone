@@ -320,6 +320,54 @@ function connect(win, gate, store) {
       })
       return (data.songlist || []).filter((t) => midOK(t.mid) && t.id).map(song)
     },
+    /**
+     * More songs, for as long as somebody listens: with an account its own radio
+     * (猜你喜欢), else what the platform finds like the song that is on.
+     */
+    async radio(id) {
+      if (await account())
+        try {
+          const { tracks } = await rpc(
+            'music.radioProxy.MbTrackRadioSvr',
+            'get_radio_track',
+            {
+              id: 99,
+              num: 10,
+              from: 0,
+              scene: 0,
+              song_ids: [],
+              ext: { bluetooth: '' },
+              should_count_down: 1,
+            },
+          )
+          const songs = (tracks || []).filter((t) => t.id && midOK(t.mid))
+          if (songs.length) return { songs: songs.map(song), kind: 'radio' }
+        } catch {
+          // there is another way
+        }
+      let seed = Number.isSafeInteger(id) && id > 0 ? id : undefined
+      if (!seed) {
+        const chart = await actions.songs(26)
+        seed = chart[randomInt(0, chart.length)].id
+      }
+      const found = new Map()
+      // some songs have only two that are like them: then on from the last one
+      for (let i = 0; i < 3 && found.size < 8; i++) {
+        const { vecSong } = await rpc(
+          'music.recommend.TrackRelationServer',
+          'GetSimilarSongs',
+          { songid: seed },
+        )
+        const rows = (vecSong || [])
+          .map((row) => row.track)
+          .filter((t) => t?.id && midOK(t.mid) && t.id !== id)
+        if (!rows.length) break
+        for (const t of rows) found.set(t.id, song(t))
+        seed = rows.at(-1).id
+      }
+      if (!found.size) throw Error('Nothing alike')
+      return { songs: [...found.values()], kind: 'similar' }
+    },
     lists,
     search,
     login: () => website('profile'),

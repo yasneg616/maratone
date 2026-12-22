@@ -4,12 +4,11 @@
    under it, and the block on the seam between them. The query is TALL in
    frame.tsx too; keep the two alike.
    ═══════════════════════════════════════════════════════════════════ */
-@media (max-aspect-ratio: 1/1),
-  (max-width: 899px) and (min-height: 560px) {
+@media (max-aspect-ratio: 1/1), (max-width: 899px) and (min-height: 560px) {
   :root {
     --lw: 100vw;
-    --cover: min(100vw, 46vh);
-    --block: clamp(72px, 9vh, 132px);
+    --cover: min(100vw, calc(46vh * var(--z-cover, 1)));
+    --block: calc(clamp(72px, 9vh, 132px) * var(--z-seam, 1));
     --head: calc(var(--block) / 2 + 12px);
   }
   .topbar,
@@ -19,14 +18,16 @@
   .waiting:not(.boot-wait),
   .web-slot,
   .deck {
-    --m: clamp(20px, 5vw, 72px);
-    --mr: var(--m);
+    --m0: clamp(20px, 5vw, 72px);
+    --mr0: var(--m0);
   }
   #root,
   #root:has(> .cloud) {
     --lw: 100vw;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: var(--cover) var(--head) minmax(0, 1fr) auto auto;
+    grid-template-rows:
+      var(--cover) max(var(--head), calc(44px * var(--z-top, 1)))
+      minmax(0, 1fr) auto auto;
     grid-template-areas: "cover" "top" "body" "rail" "deck";
     transition: grid-template-rows 240ms steps(6);
   }
@@ -112,10 +113,10 @@
 @media (max-width: 699px) and (max-aspect-ratio: 1/1) {
   /* the queue or the lyrics need the room more than the cover does */
   #root:has(.bay.open) {
-    --cover: calc(var(--top) + 17vh);
+    --cover: calc(var(--top) + 17vh * var(--z-cover, 1));
   }
   :root {
-    --cover: min(100vw, 42vh);
+    --cover: min(100vw, calc(42vh * var(--z-cover, 1)));
   }
   /* what the artist and the count below it leave of the stage is the title's */
   .bay:not(.open) .stage {
@@ -315,7 +316,7 @@
 
   /* the artist in the ring: at a phone's size the print would be too fine */
   .credit small {
-    font-size: calc(var(--u) * 0.023);
+    font-size: calc(var(--u) * 0.023 * var(--t));
   }
 
   .arc-pads {
@@ -340,14 +341,14 @@
 /* the settings: the chapters lie over the rows, and are pushed along with them */
 @media (max-width: 700px) {
   .settings {
-    width: calc(100vw - 20px);
-    max-height: calc(100vh - 40px);
+    width: calc((100vw - 20px) / var(--zz, 1));
+    max-height: calc((100vh - 40px) / var(--zz, 1));
   }
   .settings .setup {
     grid-template-rows: auto minmax(0, 1fr);
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
-    height: calc(100vh - 130px);
+    height: calc((100vh - 40px) / var(--zz, 1) - 90px);
     margin-left: 0;
   }
   .setup > nav {

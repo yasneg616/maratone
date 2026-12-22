@@ -31,6 +31,9 @@ function readPlayer(
   const loop = spotify
     ? test('control-button-repeat')
     : find('amp-playback-controls-repeat')?.shadowRoot?.querySelector('button')
+  const mix = spotify
+    ? test('control-button-shuffle')
+    : find('amp-playback-controls-shuffle')?.shadowRoot?.querySelector('button')
   const enabled = (b) =>
     !!b && !b.disabled && b.getAttribute('aria-disabled') !== 'true'
   function setRange(el, fraction) {
@@ -60,6 +63,7 @@ function readPlayer(
   if (enabled(buttons[command])) buttons[command].click()
   // off, the whole list, one song: each press goes one step on
   if (command === 'repeat' && enabled(loop)) loop.click()
+  if (command === 'shuffle' && enabled(mix)) mix.click()
   const checked = loop?.getAttribute('aria-checked')
   const repeat = !loop
     ? undefined
@@ -485,6 +489,13 @@ function readPlayer(
     toggle: enabled(buttons.toggle),
     repeat,
     canRepeat: enabled(loop),
+    // Spotify's own mix of the two is a kind of random too
+    shuffle: mix
+      ? /^(true|mixed)$/.test(
+          mix.getAttribute('aria-checked') || mix.getAttribute('aria-pressed'),
+        ) || /mode--1/.test(mix.className)
+      : undefined,
+    canShuffle: enabled(mix),
     volume: enabled(volume) ? Number(volume.value) : (state.fade?.base ?? null),
   }
 }

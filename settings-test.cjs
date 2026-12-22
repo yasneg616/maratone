@@ -7,6 +7,7 @@ const { createHash } = require('node:crypto')
 const fs = require('node:fs')
 const path = require('node:path')
 const failed = require('./test-failed.cjs')
+const chinese = require('./test-chinese.cjs')
 
 const windows = process.platform === 'win32'
 const box = fs.mkdtempSync(path.resolve('test-output/settings-'))
@@ -32,7 +33,7 @@ async function launch(profile) {
   })
   const page = await app.firstWindow()
   page.setDefaultTimeout(process.env.CI ? 40000 : 9000)
-  await page.waitForSelector('header')
+  await chinese(page)
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   const open = async (part) => {
@@ -334,7 +335,7 @@ async function settings() {
     // volume and repeat are there again, and the song goes on
     await open('歌词')
     await flip('启动时打开桌面歌词')
-    await page.selectOption('select[aria-label=桌面歌词字号]', 'l')
+    await page.getByRole('slider', { name: '桌面歌词' }).fill('135')
     assert.equal(app.windows().length, 1)
     await open('播放')
     await flip('启动后接着播放')
@@ -524,7 +525,7 @@ async function words() {
     const size = () =>
       now.evaluate((e) => parseFloat(getComputedStyle(e).fontSize))
     const small = await size()
-    await page.selectOption('select[aria-label=歌词字号]', 'l')
+    await page.getByRole('slider', { name: '歌词', exact: true }).fill('180')
     assert.ok((await size()) > small * 1.5)
     // the quality of the settings is the one under the title, at once
     await open('播放')
@@ -553,7 +554,84 @@ async function words() {
   }
 }
 
-const parts = { updates, settings, words }
+/** What a new player speaks: the computer's language, or else English. */
+async function language() {
+  const { app, page, errors } = await launch('language')
+  try {
+    await page.addInitScript(() =>
+      Object.defineProperty(navigator, 'language', {
+        get: () => sessionStorage.getItem('system'),
+      }),
+    )
+    const start = (system) =>
+      page.evaluate((s) => sessionStorage.setItem('system', s), system)
+    const speaks = async (id, deck) => {
+      await page.reload()
+      await page.waitForSelector('.rail')
+      assert.deepEqual(
+        await page.evaluate(() => [
+          document.documentElement.lang,
+          document.querySelector('.rail .item-label').textContent,
+        ]),
+        [id, deck],
+      )
+    }
+    const forget = () =>
+      page.evaluate(() => localStorage.removeItem('maratone-language'))
+    await forget()
+    for (const [system, id, deck] of [
+      ['zh-CN', 'zh-CN', '播放台'],
+      ['zh', 'zh-CN', '播放台'],
+      ['zh-Hans-HK', 'zh-CN', '播放台'],
+      ['zh-TW', 'zh-TW', '播放台'],
+      ['zh-HK', 'zh-TW', '播放台'],
+      ['zh-Hant', 'zh-TW', '播放台'],
+      ['ja-JP', 'ja', '再生'],
+      ['ko', 'ko', '플레이어'],
+      ['en-US', 'en', 'Deck'],
+      ['de-DE', 'en', 'Deck'],
+      ['jam', 'en', 'Deck'],
+    ]) {
+      await start(system)
+      await speaks(id, deck)
+    }
+    // a first start without a network says so, and that is not a fault
+    await app.evaluate(({ session }) => {
+      session.fromPartition('persist:netease-web').fetch = async () => {
+        throw Error('net::ERR_INTERNET_DISCONNECTED')
+      }
+    })
+    await start('en-US')
+    await speaks('en', 'Deck')
+    await page
+      .locator('output')
+      .getByText('You are offline. Only music on this device can be played.')
+      .waitFor()
+    // following the system is not a choice, so it is not written down
+    const chosen = () =>
+      page.evaluate(() => localStorage.getItem('maratone-language'))
+    assert.equal(await chosen(), null)
+    // the system changes its language while the player is open
+    await page.evaluate(() => {
+      sessionStorage.setItem('system', 'ja')
+      window.dispatchEvent(new Event('languagechange'))
+    })
+    await page.waitForSelector('html[lang=ja]')
+    // what somebody has chosen stays, whatever the system says
+    await page.keyboard.press(',')
+    await page.locator('.language select').selectOption('ko')
+    assert.equal(await chosen(), 'ko')
+    await start('en-US')
+    await speaks('ko', '플레이어')
+    assert.deepEqual(errors, [])
+  } catch (error) {
+    await failed(app, 'language', error)
+  } finally {
+    await app.close()
+  }
+}
+
+const parts = { updates, settings, words, language }
 const chosen = process.argv[2] ? [process.argv[2]] : Object.keys(parts)
 Promise.allSettled(chosen.map((name) => parts[name]())).then((all) => {
   all.forEach(({ reason }, i) => {

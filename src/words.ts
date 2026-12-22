@@ -53,13 +53,15 @@ export function place(
   random: () => number,
   part: number,
   room: Room,
+  size = 1,
   last?: Spot,
 ): Spot {
+  const tall = TALL * size
   const at = (angle: number, from: number): Spot => ({
     angle,
-    arc: LANE.w / SCALE / (from + TALL / 2),
+    arc: (LANE.w / SCALE / (from + tall / 2)) * size,
     from,
-    to: from + TALL,
+    to: from + tall,
     up: Math.sin(angle) > 0.05 ? -1 : 1,
   })
   const turn = (a: number) => Math.abs(Math.atan2(Math.sin(a), Math.cos(a)))
@@ -101,13 +103,23 @@ export function place(
     const tries = Array.from({ length: 6 }, (_, k) =>
       at(
         ((first + i) / 60) * Math.PI * 2,
-        INNER + (k < 5 ? random() : 0) * (OUTER - TALL - INNER),
+        INNER + (k < 5 ? random() : 0) * Math.max(0, OUTER - tall - INNER),
       ),
     ).filter(fits)
     const s = tries.find((s) => !covers(s)) || tries[0]
     if (s) open.push(s)
   }
-  if (!open.length) return at(-Math.PI / 2, INNER)
+  // a line too large for all of them comes smaller, rather than cut
+  if (!open.length)
+    return size > 0.7
+      ? place(
+          random,
+          part,
+          room,
+          Math.min(1, size) * 0.86 + Math.max(0, size - 1) * 0.6,
+          last,
+        )
+      : at(-Math.PI / 2, INNER)
   // not where the eye has just been, if there is a choice
   const away = (s: Spot) => (last ? turn(s.angle - last.angle) : Math.PI)
   const far = Math.min(1, Math.max(...open.map(away)) * 0.8)

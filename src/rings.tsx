@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { hash, motionOn, rng } from './frame'
-import { setting } from './store'
+import { onSize, scaleOf } from './sizes'
+import { choice, setting } from './store'
 import { f1, surface } from './gl'
+import { Fans, TURN, type Place } from './fans'
 import { feel, rest } from './pulse'
 import { LANE, place, setLine, type Line, type Room, type Spot } from './words'
 
@@ -10,14 +12,15 @@ import { LANE, place, setLine, type Line, type Room, type Spot } from './words'
    picture is a grid of 720 half-degree columns by 72 rows; each cell holds a
    tone, and a small shader bends the grid round the cover and fills in the
    fine textures. The scene is cut from the track's seed:
-     sectors   slabs of blue and yellow that share stepped borders
+     sectors   slabs of blue and yellow, each a fan with black on both sides
      damage    slots, cracks, slashes and bites in those slabs
      strays    loose arcs beyond the rim
      bursts    short faults while playing: rows slip, blocks swap colour
-   The disc drifts smoothly; only the faults jump, on a clock of 24 ticks a
-   second. They keep time with the music (pulse.ts): on the bass drum slabs jump
-   away from the middle and rows slip round, on the snare blocks change colour.
-   Where the music cannot be heard they come in storms of their own.
+   The disc drifts smoothly, and the slabs move smoothly on it (fans.ts): the bass
+   drum throws them out and round, and one of them is always missing. Only the
+   faults jump, on a clock of 24 ticks a second: on the bass drum rows slip round,
+   on the snare blocks change colour. Where the music cannot be heard the ring
+   keeps a time of its own.
    The picture is printed on a very shallow funnel that is seen as if through a
    long lens: the cover lies at its far end, the rim comes only a little nearer,
    and what is off the plane of focus goes soft. Four wider shells behind the wall
@@ -40,9 +43,6 @@ const ACID = 2
 const DOTS = 3
 const SCAN = 4
 const WEAVE = 5
-/** the two sides of a slab that has just jumped */
-const PINK = 6
-const CYAN = 7
 const TICK = 1000 / 24
 /** columns a second: one turn in about two and a half minutes */
 const DRIFT = 5
@@ -57,7 +57,7 @@ type Sector = {
   lanes: Lane[]
   /** per lane border: rows of offset for each run of columns */
   steps: number[][]
-  /** per row: columns the two radial edges are pushed out by */
+  /** per row: columns that the two radial edges leave free of its share */
   lead: number[]
   tail: number[]
   creep: number
@@ -71,18 +71,16 @@ type Sector = {
 type Bit = { a: number; r: number; w: number; h: number; tone: number }
 type Damage = { bits: Bit[]; over: number }
 type Burst = {
-  kind: 'push' | 'slip' | 'swap' | 'tear' | 'noise' | 'copy'
+  kind: 'slip' | 'swap' | 'tear' | 'noise' | 'copy'
   a: number
   w: number
   r0: number
   r1: number
-  /** columns a slip goes round by, or rows a push goes out by */
+  /** columns a slip goes round by */
   shift: number
   tone: number
   life: number
 }
-/** A piece of the wall, or of the window, in cells. */
-type Place = { a: number; w: number; r0: number; r1: number }
 /** A fault that falls on the words: it waits, lands, and stays a few ticks. */
 type Bite = Burst & { wait: number }
 
@@ -93,9 +91,7 @@ const sheets = () => {
     tone: layer(),
     /** the tone before any damage: what the words are printed on */
     bare: layer(),
-    /** how far the piece of wall in this cell has jumped: rows out, and columns
-        round (128: none) */
-    push: layer(),
+    /** how many columns round this cell has slipped (128: none) */
     slip: layer(),
     /** 1: a fault lies over the words here */
     over: layer(),
@@ -129,13 +125,23 @@ const CUTS: Record<string, Lane[]> = {
   ],
   thin: [{ to: 12, tone: FAC }],
 }
-const DECK = ['solid', 'outer', 'solid', 'bare', 'strip', 'solid', 'outer']
+const DECK = [
+  'solid',
+  'outer',
+  'solid',
+  'bare',
+  'strip',
+  'solid',
+  'outer',
+  'short',
+  'solid',
+]
 
 const wrap = (a: number) => ((a % A) + A) % A
 
 class Scene {
   private r: () => number
-  private sectors: Sector[] = []
+  sectors: Sector[] = []
   private damage: Damage[] = []
   private strays: ReturnType<Scene['stray']>[] = []
   private bursts: Burst[] = []
@@ -181,15 +187,15 @@ class Scene {
     // the tag's slot (3 o'clock) always starts out in the richest slab
     deck.unshift('inlay')
     const weights = deck.map((k) =>
-      k === 'solid' ? 1.1 + this.r() * 0.9 : 0.6 + this.r() * 0.6,
+      k === 'solid' ? 1 + this.r() * 0.7 : 0.65 + this.r() * 0.5,
     )
     const sum = weights.reduce((x, y) => x + y, 0)
-    // two of the smaller slabs are missing at first; they close the ring in turn
+    // one of the smaller slabs comes in the course of the track
     const late = deck
       .map((_, i) => i)
       .filter((i) => i > 0)
       .sort((x, y) => weights[x] - weights[y])
-      .slice(0, 2)
+      .slice(0, 1)
     let a = -Math.round((weights[0] / sum) * A * (0.4 + this.r() * 0.25))
     this.sectors = deck.map((kind, i) => {
       const w = Math.round((weights[i] / sum) * A)
@@ -206,10 +212,10 @@ class Scene {
               )
             : this.ledge(w, 3, 0.4),
         ),
-        lead: this.stairs(9),
-        tail: this.stairs(15),
+        lead: this.stairs(4).map((v) => v + 2),
+        tail: this.stairs(8).map((v) => v + 2),
         creep: 0,
-        from: turn < 0 ? 0 : 0.2 + turn * 0.35 + this.r() * 0.15,
+        from: turn < 0 ? 0 : 0.3 + this.r() * 0.3,
         claim: kind === 'bare' || kind === 'strip' ? 0.45 + this.r() * 0.5 : 2,
         show: instant ? 1 : 0,
         claimed: 0,
@@ -355,8 +361,8 @@ class Scene {
     if (this.r() < 0.3) {
       const s = this.pick(this.sectors)
       s.creep = Math.max(
-        -26,
-        Math.min(26, s.creep + this.pick([-6, -4, -2, 2, 3, 5])),
+        0,
+        Math.min(12, s.creep + this.pick([-6, -4, -2, 2, 3, 5])),
       )
     }
     if (this.r() < 0.4) {
@@ -365,7 +371,7 @@ class Scene {
         this.pick(this.sectors).tail,
       ])
       const from = this.int(0, BODY)
-      const v = this.int(0, 15)
+      const v = 2 + this.int(0, 8)
       for (let k = from; k < Math.min(R, from + this.int(3, 11)); k++)
         edge[k] = v
     }
@@ -406,33 +412,13 @@ class Scene {
       b.r1 > on.r0
     ) {
       if (b.kind === 'slip') return
-      if (b.kind === 'push') b.shift = Math.min(b.shift, 2)
-      else {
-        b.life = Math.min(b.life, 2)
-        b.w = Math.min(b.w, 14)
-      }
+      b.life = Math.min(b.life, 2)
+      b.w = Math.min(b.w, 14)
     }
     this.bursts.push(b)
   }
-  /** The bass drum: whole slabs jump away from the middle, the stronger the more
-      of them and the further, and fall back in steps; some rows slip round. */
+  /** The bass drum: some rows slip round. */
   kick(power: number) {
-    const here = this.sectors.filter((s) => s.show === 1)
-    for (let i = 2 + Math.round(power * 3); i > 0 && here.length; i--) {
-      const [s] = here.splice(this.int(0, here.length - 1), 1)
-      // a wide slab breaks, and only one piece of it goes
-      const w = s.w > 90 ? Math.round(s.w * (0.4 + this.r() * 0.35)) : s.w
-      this.add({
-        kind: 'push',
-        a: s.a + (this.r() < 0.5 ? 0 : s.w - w),
-        w,
-        r0: 0,
-        r1: BODY + 4,
-        shift: 2 + Math.round(power * this.int(2, 5)),
-        tone: 0,
-        life: 4,
-      })
-    }
     for (let i = power > 0.5 ? 2 : 1; i > 0; i--) {
       const r0 = this.int(0, BODY - 6)
       this.add({
@@ -479,9 +465,8 @@ class Scene {
 
   /** Draws the picture; `bites` are the faults that lie on the words. */
   paint(to: Sheets, bites: Bite[]) {
-    const { tone: out, bare, push, slip, over } = to
+    const { tone: out, bare, slip, over } = to
     out.fill(CLEAR)
-    push.fill(0)
     slip.fill(128)
     over.fill(0)
     const put = (a: number, r: number, tone: number) => {
@@ -492,19 +477,12 @@ class Scene {
       if (s.from > 0 && s.show < 1 && s.wait <= 0)
         // before a late slab arrives, only a strip of it hugs the hole
         for (let r = 0; r < 13; r++)
-          for (let k = -s.lead[r]; k < s.w * 0.62 + s.tail[r + 20]; k++)
-            if (r < 11 + Math.min(1, s.steps[0][Math.max(0, k)] || 0))
-              put(s.a + k, r, FAC)
+          for (let k = s.lead[r]; k < s.w * 0.62 - s.tail[r + 20]; k++)
+            if (r < 11 + Math.min(1, s.steps[0][k] || 0)) put(s.a + k, r, FAC)
       if (w < 1) continue
       const reach = Math.round(s.w * s.claimed)
       for (let r = 0; r < BODY + 4; r++) {
-        const from = -s.lead[r] - Math.max(0, s.creep)
-        const to =
-          w +
-          (s.show < 1 ? s.tail[r] : Math.min(s.tail[r], 15)) +
-          Math.min(0, s.creep)
-        for (let k = from; k < to; k++) {
-          const col = Math.max(0, k)
+        for (let col = s.lead[r]; col < w - s.tail[r] - s.creep; col++) {
           let tone = -1
           for (let l = 0; l < s.lanes.length; l++)
             if (r < s.lanes[l].to + (s.steps[l][col] || 0)) {
@@ -513,11 +491,11 @@ class Scene {
             }
           if (
             s.claimed > 0 &&
-            k < reach &&
+            col < reach &&
             r < BODY + (s.steps[s.steps.length - 1][col] || 0)
           )
             tone = FAC
-          if (tone > 0) put(s.a + k, r, tone)
+          if (tone > 0) put(s.a + col, r, tone)
         }
       }
     }
@@ -540,7 +518,7 @@ class Scene {
         for (let k = s.ends[r]; k < s.w - s.ends[r - s.r0]; k++)
           put(s.a + k, r, s.tone)
     }
-    const layers = [out, bare, push, slip, over]
+    const layers = [out, bare, slip, over]
     for (const b of [...this.bursts, ...bites]) {
       if (b.kind === 'slip') {
         for (let r = b.r0; r < Math.min(R, b.r1); r++)
@@ -553,26 +531,6 @@ class Scene {
                 Math.min(255, row[wrap(b.a + k - b.shift)] + add),
               )
           }
-        continue
-      }
-      if (b.kind === 'push') {
-        // rows from 52 on belong to the strays, which do not turn with the wall
-        const by = Math.ceil(b.shift * [0.2, 0.5, 1, 1][b.life - 1])
-        for (let k = 0; k < b.w; k++) {
-          const a = wrap(b.a + k)
-          for (const layer of layers) {
-            const add = layer === push ? by : 0
-            const none = layer === slip ? 128 : 0
-            for (let r = b.r1 - 1; r >= 0; r--)
-              layer[r * A + a] = r < by ? none : layer[(r - by) * A + a] + add
-          }
-          if (b.life < 3) continue
-          // while it is out, its two round edges come apart in red and cyan
-          if (out[by * A + a]) out[by * A + a] = CYAN
-          let rim = b.r1 - 1
-          while (rim > by && !out[rim * A + a]) rim--
-          if (rim > by) out[rim * A + a] = PINK
-        }
         continue
       }
       for (let r = Math.max(0, b.r0); r < Math.min(BODY + 4, b.r1); r++)
@@ -754,10 +712,14 @@ uniform vec4 twin;
 uniform vec2 up;
 uniform float focus;
 uniform vec2 logo;
+uniform float grow;
+uniform float gap;
+uniform sampler2D fans;
+uniform vec4 lift;
 const float TAU = 6.28318531;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-// the cell's tone, its tone before any damage was done to it, how many rows out it
-// has jumped (16: a fault lies over it), and how many columns round, from 128
+// the cell's tone, its tone before any damage was done to it, whether a fault lies
+// over it, and how many columns round it has slipped, from 128
 vec2 grid(float u, float v) { return (vec2(floor(fract(u) * ${A}.), floor(v)) + .5) / vec2(${A}., ${R}.); }
 vec4 cell(float u, float v) { return floor(texture2D(cells, grid(u, v)) * 255. + .5); }
 float tone(float u, float v) { return cell(u, v).x; }
@@ -773,7 +735,6 @@ vec4 ink(float t, float u, float v) {
     float keep = hash(vec2(floor(u * 60.), floor(v / 3.)));
     return g.x > .3 && g.y > .34 && keep > .12 ? vec4(acid * .86, 1.) : vec4(acid * .1, 1.);
   }
-  if (t > 5.5) return t < 6.5 ? vec4(1., .18, .45, 1.) : vec4(.15, .77, .87, 1.);
   vec3 c = t < 4.5 ? acid : fac;
   // smeared lines that follow the curve, broken into dashes
   float line = floor(v * 3.2);
@@ -796,27 +757,47 @@ float word(vec2 p, float l) {
   if (p.x < 0. || p.x > 1. || p.y < 0. || p.y > 1.) return 0.;
   return smoothstep(.3, .7, texture2D(words, vec2(p.x, (clamp(p.y, .004, .996) + l) * .5)).r);
 }
+// how far the slab over this column of the wall has moved: columns round, rows out;
+// and whether there is one at all (fans.ts). The shells come a little later
+vec3 slab(float x, float late) {
+  vec4 m = floor(texture2D(fans, vec2(fract(x), .25 + late * .5)) * 255. + .5);
+  return m.x > 254.5 ? vec3(0.) : vec3((m.x * 256. + m.y) / 256. - 128., (m.z * 256. + m.w) / 256. - 96., 1.);
+}
 // the wall at (u, v) with the lyric on it: light on blue, dark on yellow. The
 // wall is lit from the rim; the words are thrown on it and keep their own light
 vec4 print(float u, float v, float spin, float lit) {
-  vec4 q = cell(u - spin, v);
   vec4 dim = vec4(vec3(lit), 1.);
-  if (q.z < 15.5) {
-    // the place this piece of the wall has jumped from: its words come along
-    vec2 home = vec2(u - (q.w - 128.) / ${A}., v - q.z);
-    vec2 p = lie(home.x, home.y, spot, up.x);
-    vec2 o = lie(home.x, home.y, twin, up.y);
+  if (v >= 52.) {
+    // the strays beyond the rim keep their place while the wall drifts
+    float t = tone(u, v);
+    if (t > .5) return ink(t, u, v) * dim;
+  }
+  vec3 f = slab(u - spin, 0.);
+  vec2 at = vec2(u - spin - f.x / ${A}., v - f.y);
+  vec4 q = f.z > .5 && at.y >= 0. && at.y < 52. ? cell(at.x, at.y) : vec4(0., 0., 0., 128.);
+  if (q.z < .5) {
+    // the words go where a hit has thrown them, and with what slips from under them
+    vec2 one = vec2(u - (q.w - 128. + lift.x) / ${A}., v - lift.y);
+    vec2 two = vec2(u - (q.w - 128. + lift.z) / ${A}., v - lift.w);
+    vec2 p = lie(one.x, one.y, spot, up.x);
+    vec2 o = lie(two.x, two.y, twin, up.y);
     vec2 on = vec2(onlane(p, span.x), onlane(o, span.y));
-    if (on.x + on.y > 0.) on *= texture2D(wear, grid(home.x, home.y)).ra;
+    if (on.x > 0.) on.x = texture2D(wear, grid(one.x, one.y)).r;
+    if (on.y > 0.) on.y = texture2D(wear, grid(two.x, two.y)).a;
     if (on.x + on.y > .5) {
       // under the words the slabs are whole, and their fine textures lie flat
       float t = q.y;
-      vec4 c = (t < 2.5 ? ink(t, u - spin, v) : vec4((t < 4.5 ? acid : fac) * .2, 1.)) * dim;
+      vec4 c = (t < 2.5 ? ink(t, at.x, at.y) : vec4((t < 4.5 ? acid : fac) * .2, 1.)) * dim;
       vec3 light = t > 1.5 && t < 2.5 ? vec3(.02, .02, .05) : vec3(.95, .96, .97);
       return mix(c, vec4(light, 1.), max(on.x * word(p, 0.), on.y * word(o, 1.)));
     }
   }
-  return ink(q.x, u - spin, v) * dim;
+  // far out, a slab's two round edges come apart in red and cyan
+  if (f.y > 11. && q.x > .5) {
+    if (at.y < 1.) return vec4(.15, .77, .87, 1.);
+    if (at.y > 30. && tone(at.x, at.y + 1.) < .5) return vec4(1., .18, .45, 1.);
+  }
+  return ink(q.x, at.x, at.y) * dim;
 }
 // where the eye's ray meets a shell that is rho wide at the far end: z = 1 there
 // and 0 at the eye; the wall row v, the column u, and how both change per unit
@@ -844,7 +825,7 @@ void wall(vec2 s, float rho) {
 // the title's slot is cut along the wall, all the way to the eye
 bool slot(vec2 o) {
   vec2 d = e * rad + o * z;
-  return d.x > 0. && abs(d.y) < ${f1(SLOT / 2)};
+  return d.x > 0. && abs(d.y) < gap;
 }
 // opposite, our logo stands on black at the window's edge: the cells round it
 // are missing, whole ones, so the hole has the ring's own broken outline
@@ -857,7 +838,7 @@ bool hole(float u, float v) {
 void main() {
   vec2 f = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y);
   vec2 room = vec2(size.x, size.y - top);
-  float m = min(room.x, room.y);
+  float m = min(room.x, room.y) * grow;
   vec2 s = (f - vec2(size.x * .5, top + room.y * .5)) / m;
   vec4 c = vec4(0.);
   float px = 1. / m;
@@ -871,12 +852,14 @@ void main() {
     float turn = soft > px * 1.2 ? fract(52.9829189 * fract(dot(f, vec2(.06711056, .00583715)))) * TAU : .4;
     // the wall is made of panels running towards the eye; light falls off
     // towards the cover in hard steps that differ from panel to panel
-    float at = fract(u - spin) * 30.;
+    vec3 f = slab(u - spin, 0.);
+    float at = fract(u - spin - f.x / ${A}.) * 30.;
     float panel = hash(vec2(floor(at), 7.));
     float near = clamp((1. - z) * ${f1(ROWS / BODY)}, 0., 1.);
     float lit = .7 + .3 * floor(near * 3. + panel) / 3.;
     float seam = fract(at) < .045 && panel > .45 ? .6 : 1.;
-    lit = min(lit, 1.) * (v < 52. ? seam : 1.);
+    // what has come out is nearer to the eye
+    lit = min(lit, 1.) * (v < 52. ? seam : 1.) * (.94 + .012 * clamp(f.y, 0., 16.));
     bool by = s.x < logo.x + .08;
     if (z < 1.1 && v < ${R}. + wide * vr) {
       for (int i = 0; i < 10; i++) {
@@ -886,8 +869,7 @@ void main() {
         if (w < 0. || w >= ${R}. || w + slide < 0. || slot(o)) continue;
         float col = u + dot(across, o);
         if (by && hole(col, w)) continue;
-        // the strays beyond the rim keep their place while the wall drifts
-        c += print(col, w, w < 52. ? spin : 0., lit);
+        c += print(col, w, spin, lit);
       }
       c *= .1;
     }
@@ -896,7 +878,7 @@ void main() {
       for (int k = 1; k <= ${SHELLS}; k++) {
         float rho = ${f1(RHO)} + float(k) * ${f1(STEP)};
         wall(s, rho);
-        if (z > 1. || v < -1. || v >= 53.) continue;
+        if (z > 1. || v < -1. || v >= ${R}.) continue;
         float n = 0.;
         float y = 0.;
         for (int i = 0; i < 4; i++) {
@@ -904,8 +886,11 @@ void main() {
           vec2 o = vec2(cos(a), sin(a)) * px * 1.1;
           float w = v + dot(e, o) * vr;
           float col = u + dot(across, o);
-          if (w < 0. || w >= 52. || slot(o) || (by && hole(col, w))) continue;
-          float t = tone(col - spin, w);
+          if (w < 0. || slot(o) || (by && hole(col, w))) continue;
+          vec3 f = slab(col - spin, 1.);
+          vec2 at = vec2(col - spin - f.x / ${A}., w - f.y);
+          if (f.z < .5 || at.y < 0. || at.y >= 52.) continue;
+          float t = tone(at.x, at.y);
           if (t > .5) n += .25;
           if (t > 1.5 && t < 4.5) y += .25;
         }
@@ -960,6 +945,7 @@ function painter(canvas: HTMLCanvasElement) {
     new Uint8Array(LANE.w * LANE.h * 2),
   )
   sheet.texture(2, gl.NEAREST)
+  sheet.texture(3, gl.NEAREST)
   sheet.texture(0, gl.NEAREST)
   const u = {
     size: at('size'),
@@ -978,9 +964,13 @@ function painter(canvas: HTMLCanvasElement) {
     up: at('up'),
     focus: at('focus'),
     logo: at('logo'),
+    grow: at('grow'),
+    gap: at('gap'),
+    lift: at('lift'),
   }
   gl.uniform1i(at('words'), 1)
   gl.uniform1i(at('wear'), 2)
+  gl.uniform1i(at('fans'), 3)
   const four = new Uint8Array(A * R * 4)
   gl.uniform3fv(u.fac, rgb(BLUE))
   gl.uniform3fv(u.acid, rgb(YELLOW))
@@ -1016,11 +1006,27 @@ function painter(canvas: HTMLCanvasElement) {
       )
       gl.activeTexture(gl.TEXTURE0)
     },
-    load({ tone, bare, push, slip, over }: Sheets) {
+    /** Puts in where the slabs are. */
+    fans(map: Uint8Array) {
+      gl.activeTexture(gl.TEXTURE3)
+      gl.texImage2D(
+        gl.TEXTURE_2D,
+        0,
+        gl.RGBA,
+        TURN,
+        2,
+        0,
+        gl.RGBA,
+        gl.UNSIGNED_BYTE,
+        map,
+      )
+      gl.activeTexture(gl.TEXTURE0)
+    },
+    load({ tone, bare, slip, over }: Sheets) {
       for (let i = 0, k = 0; i < tone.length; i++) {
         four[k++] = tone[i]
         four[k++] = bare[i]
-        four[k++] = over[i] ? 16 : push[i]
+        four[k++] = over[i]
         four[k++] = slip[i]
       }
       gl.texImage2D(
@@ -1035,7 +1041,7 @@ function painter(canvas: HTMLCanvasElement) {
         four,
       )
     },
-    draw(rot: number, top: number, view: View, over: Over) {
+    draw(rot: number, top: number, view: View, over: Over, lift: Fans['lift']) {
       gl.uniform2f(u.size, canvas.width, canvas.height)
       gl.uniform1f(u.top, top * devicePixelRatio)
       gl.uniform1f(u.dpr, devicePixelRatio)
@@ -1052,6 +1058,9 @@ function painter(canvas: HTMLCanvasElement) {
       }
       gl.uniform1f(u.focus, over.focus)
       gl.uniform2f(u.logo, ...over.logo)
+      gl.uniform4f(u.lift, lift[0].turn, lift[0].out, lift[1].turn, lift[1].out)
+      gl.uniform1f(u.grow, scaleOf('ring'))
+      gl.uniform1f(u.gap, (SLOT / 2) * scaleOf('ring-title'))
       sheet.paint()
     },
   }
@@ -1059,6 +1068,30 @@ function painter(canvas: HTMLCanvasElement) {
 
 /** the wall's row at a distance from the middle, seen from straight ahead */
 const row = (r: number) => (ROWS * (r - RHO)) / (FLARE + r)
+/** and the other way round */
+const radius = (v: number) => (RHO + (FLARE * v) / ROWS) / (1 - v / ROWS)
+
+/** How many rows out a line can be thrown before it leaves the window. */
+function slack(spot: Spot, part: number, room: Room) {
+  const half = (spot.arc * part) / 2
+  const fits = (rows: number) => {
+    const r = radius(row(spot.to) + rows)
+    for (let i = -8; i <= 8; i++) {
+      const a = spot.angle + (half * i) / 8
+      if (
+        Math.abs(Math.cos(a)) * r > room.x - 0.012 ||
+        Math.abs(Math.sin(a)) * r > room.y - 0.012
+      )
+        return false
+    }
+    return true
+  }
+  let rows = 0
+  while (rows < 14 && fits(rows + 1)) rows++
+  return rows
+}
+/** how much of a hit is to be seen (settings) */
+const strength: Record<string, number> = { s: 0.45, m: 1, l: 1.6 }
 
 /** What is printed over the wall: the position (below 0: none is known), and the
     lyric: which of the two lanes holds the line being sung, how wide each line is
@@ -1155,6 +1188,9 @@ export function Rings(props: {
     const canvas = ref.current!
     const cells = sheets()
     const wear = new Wear(rng(now.current.seed))
+    const fans = new Fans(rng(now.current.seed ^ 0x51ab))
+    /** rows that the line being sung can be thrown out by */
+    let free = 0
     const top = parseFloat(getComputedStyle(canvas).getPropertyValue('--top'))
     const orbit = canvas.parentElement!.querySelector<HTMLElement>('.orbit')!
     const camera = new Camera()
@@ -1189,7 +1225,8 @@ export function Rings(props: {
     /** What the words must stay inside of and clear of, as it is now. */
     const room = (): Room => {
       const b = canvas.getBoundingClientRect()
-      const unit = Math.min(b.width, b.height - top)
+      const unit = Math.min(b.width, b.height - top) * scaleOf('ring')
+      const slot = SLOT * scaleOf('ring-title') * 0.62
       const x = b.left + b.width / 2
       const y = b.top + top + (b.height - top) / 2
       // the block's own place at the window's edge, wherever it is right now
@@ -1200,7 +1237,7 @@ export function Rings(props: {
       const keep = [
         { left: edge, right: edge + side, top: -side / 2, bottom: side / 2 },
         // the title's slot grows a little towards the rim
-        { left: 0, right: 2, top: -SLOT * 0.62, bottom: SLOT * 0.62 },
+        { left: 0, right: 2, top: -slot, bottom: slot },
       ]
       const marks = [...orbit.querySelectorAll('.orbit-marks path')].map(
         (m) => {
@@ -1223,7 +1260,14 @@ export function Rings(props: {
     const settle = (last?: Spot) => {
       const { lane, span } = over
       if (span[lane])
-        over.spots[lane] = place(rng(hash(sung)), span[lane], room(), last)
+        over.spots[lane] = place(
+          rng(hash(sung)),
+          span[lane],
+          room(),
+          scaleOf('ring-lyrics'),
+          last,
+        )
+      free = span[lane] ? slack(over.spots[lane], span[lane], room()) : 0
     }
     /** A new line goes on the free lane and to a place of its own; the ring's
         faults take the old one away and leave the new one. */
@@ -1281,8 +1325,11 @@ export function Rings(props: {
       const view = camera.view()
       if (wear.fresh) gl?.wear(wear.left)
       wear.fresh = false
-      gl?.draw(rot, top, view, over)
-      const unit = Math.min(canvas.clientWidth, canvas.clientHeight - top)
+      gl?.fans(fans.write())
+      gl?.draw(rot, top, view, over, fans.lift)
+      const unit =
+        Math.min(canvas.clientWidth, canvas.clientHeight - top) *
+        scaleOf('ring')
       const at = (n: number) => `calc(50% + ${(n * unit).toFixed(2)}px)`
       orbit.style.perspectiveOrigin = at(view.x) + ' ' + at(view.y)
     }
@@ -1292,6 +1339,7 @@ export function Rings(props: {
       moving = motionOn()
       if (!scene || cut !== seed) {
         scene = new Scene(seed, !moving)
+        fans.cut(scene.sectors)
         cut = seed
         camera.pull()
         still = ''
@@ -1302,6 +1350,7 @@ export function Rings(props: {
         if (key === still) return false
         still = key
         for (let i = 0; i < 60; i++) scene.step(ratio, false)
+        fans.settle()
         camera.rest(ratio)
       } else {
         still = ''
@@ -1336,11 +1385,17 @@ export function Rings(props: {
         scene.words = part ? under(over.spots[over.lane], part) : undefined
         if (scene.words) scene.words.a -= Math.round(rot)
       }
+      const size = strength[choice('beat-size')]
+      const words = scene?.words
       if (beat?.low) {
         scene?.kick(beat.low)
+        fans.kick(beat.low, size, over.lane, words, free)
         wear.shake()
       }
-      if (beat?.high) scene?.crack(beat.high)
+      if (beat?.high) {
+        scene?.crack(beat.high)
+        fans.crack(beat.high, size, words)
+      }
       if (beat?.low || beat?.high) due = t
       if (t >= due) {
         due = t - due > 200 ? t + TICK : due + TICK
@@ -1355,8 +1410,10 @@ export function Rings(props: {
         turned = hand.turn
         fresh = true
       }
+      const thrown =
+        moving && fans.step(dt, on, !kept, size, over.lane, words, free)
       const going =
-        moving && (camera.step(dt, drift, now.current.ratio) || drift)
+        moving && (camera.step(dt, drift, now.current.ratio) || drift || thrown)
       last = t
       if (sing()) fresh = true
       // the last picture of a change is drawn before the ring goes to rest
@@ -1393,8 +1450,12 @@ export function Rings(props: {
         scene = null
         tick()
       }
-      // the words keep clear of the edges of the new shape; the title may run
-      // along the wall as far as the rim, or the window's edge
+      reset()
+      show()
+    })
+    /** The words keep clear of the edges of the new shape; the title may run
+        along the wall as far as the rim, or the window's edge. */
+    const reset = () => {
       const free = room()
       settle()
       wear.settle(over.lane)
@@ -1402,10 +1463,15 @@ export function Rings(props: {
         ((far - RHO) / (FLARE + far)) * Math.hypot(1, FLARE)
       const far = Math.min(0.76, free.x - 0.03)
       orbit.style.setProperty('--reach', (q(far) - 0.03).toFixed(4))
-      show()
-    })
+    }
     canvas.width = 0
     size.observe(canvas)
+    // somebody is trying out how large it should be
+    const resized = onSize(() => {
+      if (!canvas.width) return
+      reset()
+      show()
+    })
     const lost = (e: Event) => e.preventDefault()
     const back = () => {
       gl = painter(canvas)
@@ -1424,6 +1490,7 @@ export function Rings(props: {
       clearTimeout(nap)
       rest()
       size.disconnect()
+      resized()
       window.removeEventListener('pointermove', lean)
       hand.wake = undefined
       canvas.removeEventListener('webglcontextlost', lost)

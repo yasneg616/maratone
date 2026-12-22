@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { resetSizes } from './sizes'
 
 /* What is set once and then left alone. Every setting is one word in
    localStorage, so that any part of the player, and the window with the desktop
@@ -40,8 +41,8 @@ export const choices = {
   'data-quality': ['standard', 'same'],
   'mv-data': ['ask', 'never', 'always'],
   'mv-size': ['1080', '720', '480'],
-  'lyric-size': ['s', 'm', 'l'],
-  'desk-size': ['m', 's', 'l'],
+  /** how far the ring's slabs fly on a hit */
+  'beat-size': ['m', 's', 'l'],
   eq: [
     'flat',
     'bass',
@@ -123,6 +124,7 @@ export function reset() {
     known.delete(name)
   }
   window.dispatchEvent(new Event(CHANGED))
+  resetSizes()
 }
 
 export const useSetting = (name: Setting) =>

@@ -2,6 +2,7 @@ const { _electron } = require('playwright-core')
 const assert = require('node:assert/strict')
 const failed = require('./test-failed.cjs')
 const path = require('node:path')
+const chinese = require('./test-chinese.cjs')
 
 /** Half a minute of hits at random places, after `lead` seconds of silence. */
 function beats(lead) {
@@ -48,6 +49,7 @@ async function test() {
     const click = (name) => p.getByRole('button', { name, exact: true }).click()
     await p.waitForSelector('h1')
     await p.evaluate(() => localStorage.clear())
+    await chinese(p)
     // or what a broken run left behind is still in the page
     await p.reload()
     await p.waitForSelector('h1')

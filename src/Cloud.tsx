@@ -1,5 +1,5 @@
 import { tr } from './language'
-import { useEffect, useState, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import {
   ChevronLeft,
   Play,
@@ -9,7 +9,19 @@ import {
   Minus,
   ListPlus,
   ListStart,
+  Folder as FolderIcon,
+  FolderPlus,
+  Shuffle,
 } from 'lucide-react'
+import {
+  addFolder,
+  dropFolder,
+  EVERY,
+  hasFolders,
+  openFolder,
+  useFolders,
+  useReading,
+} from './folders'
 import { MvMark, Tall } from './frame'
 
 type Named = { id: number; name: string }
@@ -38,6 +50,22 @@ export type Song = {
   vip: boolean
   /** the platform's music video for this song, if there is one */
   mv?: number | string
+  /** where it lies on this computer (desktop/library.cjs): then its number is
+      below zero, and no platform knows anything of it */
+  file?: string
+}
+export type Folder = { id: number; name: string; path: string; count: number }
+export type LibraryApi = {
+  (action: 'folders' | 'add'): Promise<Folder[]>
+  (action: 'remove', id: number): Promise<Folder[]>
+  (
+    action: 'scan',
+    id: number,
+  ): Promise<{ songs: Song[]; refused: number; missing: boolean }>
+  (
+    action: 'lyrics',
+    id: number,
+  ): Promise<{ original: string; translated: string }>
 }
 const categories = {
   song: '歌曲',
@@ -70,6 +98,7 @@ export type Page =
   | Search
   | { type: 'artist' | 'album'; id: number | string }
   | { type: 'list'; list: List }
+  | { type: 'folder'; folder: Folder }
 export const qualities: Record<string, string> = {
   standard: '标准',
   higher: '较高',
@@ -81,6 +110,12 @@ export type CloudApi = {
   (action: 'account'): Promise<Named | null>
   (action: 'recommend'): Promise<{ songs: Song[]; lists: Named[] }>
   (action: 'recommendSongs', id: number): Promise<Song[]>
+  /** more songs like this one, as long as somebody listens */
+  (
+    action: 'radio',
+    id: number,
+    options: { list?: number },
+  ): Promise<{ songs: Song[]; kind: 'heart' | 'radio' | 'similar' }>
   (action: 'lists'): Promise<List[] | null>
   (action: 'songs', id: number): Promise<Song[]>
   (
@@ -171,6 +206,9 @@ export function Credits({
           {song.album.name}
         </button>
       )}
+      {!artistsOnly && song.file && song.album && (
+        <small title={song.album.name}>{song.album.name}</small>
+      )}
     </div>
   )
 }
@@ -195,6 +233,7 @@ function single(first: MouseEvent) {
 export function Cloud({
   source,
   play,
+  mixed,
   playOne,
   enqueue,
   local,
@@ -208,6 +247,8 @@ export function Cloud({
 }: {
   source: Source
   play: (songs: Song[], start?: number) => void
+  /** all of them, at random */
+  mixed: (songs: Song[]) => void
   playOne: (song: Song) => void
   enqueue: (song: Song, next: boolean) => void
   local: List[]
@@ -234,6 +275,9 @@ export function Cloud({
   const page = history.at(-1)
   const search = page?.type === 'search' ? page : undefined
   const selected = page?.type === 'list' ? page.list : undefined
+  const folder = page?.type === 'folder' ? page.folder : undefined
+  const folders = useFolders()
+  const reading = useReading()
   const [detail, setDetail] = useState<Detail>()
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
@@ -242,8 +286,15 @@ export function Cloud({
     save ? { kind: 'add', songs: [save], label: save.title } : undefined,
   )
   const [revision, refresh] = useState(0)
+  /** a folder can hold ten thousand songs: they are set as somebody gets there */
+  const [most, setMost] = useState(PART)
+  useEffect(() => setMost(PART), [page, query])
   const all = [...lists, ...local]
-  const owned = all.filter((l) => l.own && (!qq || l.songs || l.dirId))
+  // a file of this computer can only go on a list of this computer
+  const files = task?.kind === 'add' && task.songs.some((s) => s.file)
+  const owned = all.filter(
+    (l) => l.own && (l.songs || (!files && (!qq || l.dirId))),
+  )
   const editable =
     selected?.own && (!qq || !!selected.songs || !!selected.dirId)
   async function run(fn: () => Promise<void>) {
@@ -280,6 +331,7 @@ export function Cloud({
     if (!page) return
     const load = async () => {
       if (page.type === 'search') return cloud('search', page.keyword, page)
+      if (page.type === 'folder') return openFolder(page.folder)
       if (page.type !== 'list') return cloud(page.type, page.id)
       const list = page.list
       return {
@@ -303,7 +355,13 @@ export function Cloud({
     setMessage('')
     setHistory((h) => [...h, p])
   }
-  function resultPage(hit: Hit): Exclude<Page, Search> {
+  function newFolder() {
+    void run(async () => {
+      const [first] = await addFolder()
+      if (first) setHistory([{ type: 'folder', folder: first }])
+    })
+  }
+  function resultPage(hit: Hit): Exclude<Page, Search | { type: 'folder' }> {
     if (search?.kind === 'artist' || search?.kind === 'album')
       return { type: search.kind, id: hit.id }
     return {
@@ -443,12 +501,41 @@ export function Cloud({
       <nav>
         <div className="railhead">
           {tr('音乐库')}
-          <button title={tr('新建歌单')} onClick={() => setTask({ kind: 'create' })}>
+          <button
+            title={tr('新建歌单')}
+            onClick={() => setTask({ kind: 'create' })}
+          >
             <Plus />
             {tr('新建歌单')}
           </button>
         </div>
         <button onClick={() => show(hot)}>{tr('浏览公开歌单 · 热歌榜')}</button>
+        {hasFolders() && (
+          <div className="folders">
+            <h4>{tr('本机音乐')}</h4>
+            {[...(folders.length > 1 ? [EVERY] : []), ...folders].map((f) => (
+              <button
+                key={f.id}
+                className={folder?.id === f.id ? 'active' : ''}
+                title={f.path}
+                onClick={() => {
+                  setMessage('')
+                  setHistory([{ type: 'folder', folder: f }])
+                }}
+              >
+                <FolderIcon />
+                <b>{f.id ? f.name : tr(f.name)}</b>
+                <small>
+                  {f.id ? f.count : folders.reduce((n, x) => n + x.count, 0)}
+                </small>
+              </button>
+            ))}
+            <button disabled={busy} onClick={newFolder}>
+              <FolderPlus />
+              <b>{tr('添加音乐文件夹')}</b>
+            </button>
+          </div>
+        )}
         {[tr('本机歌单'), tr('我创建的'), tr('我收藏的')].map((label, i) => (
           <div key={label}>
             <h4>{label}</h4>
@@ -568,7 +655,7 @@ export function Cloud({
         {qq && !user && !search && (
           <small>{tr('请在官网点击登录，确认后关闭官网窗口返回。')}</small>
         )}
-        {detail?.note && <small>{tr(detail.note)}</small>}
+        {detail?.note && <small role="note">{tr(detail.note)}</small>}
         {!task && (message || busy) && (
           <p role="status">{tr(message) || tr('正在同步…')}</p>
         )}
@@ -584,7 +671,9 @@ export function Cloud({
                 {tr(categories[kind])}
               </button>
             ))}
-            <small>{detail?.total ?? '…'} {tr('条')}</small>
+            <small>
+              {detail?.total ?? '…'} {tr('条')}
+            </small>
             <button
               disabled={!search.offset}
               onClick={() =>
@@ -644,13 +733,17 @@ export function Cloud({
                       ? tr('专辑 / ALBUM')
                       : page.type === 'artist'
                         ? tr('歌手 / ARTIST')
-                        : selected?.songs
-                          ? tr('本机歌单')
-                          : tr(names[source])}
+                        : folder
+                          ? tr('本机音乐')
+                          : selected?.songs
+                            ? tr('本机歌单')
+                            : tr(names[source])}
                     　·　{detail.songs.length} {tr('首')}
                   </span>
                   <h2>
-                    <Tall text={selected?.id === 0 ? tr(detail.name) : detail.name} />
+                    <Tall
+                      text={selected?.id === 0 ? tr(detail.name) : detail.name}
+                    />
                   </h2>
                   {detail.description && <p>{detail.description}</p>}
                   <div className="tools">
@@ -662,7 +755,38 @@ export function Cloud({
                       <Play />
                       {query ? tr('播放筛选结果') : tr('播放全部')}
                     </button>
-                    {!selected?.songs && (
+                    <button
+                      disabled={rows.length < 2}
+                      onClick={() => mixed(rows)}
+                    >
+                      <Shuffle />
+                      {tr('随机播放')}
+                    </button>
+                    {folder && (
+                      <button
+                        onClick={() => {
+                          setMessage('')
+                          refresh(revision + 1)
+                        }}
+                      >
+                        <RefreshCw />
+                        {tr('重新扫描')}
+                      </button>
+                    )}
+                    {!!folder?.id && (
+                      <button
+                        title={tr('只从列表移除，电脑里的文件不会改动。')}
+                        onClick={() =>
+                          run(async () => {
+                            await dropFolder(folder.id)
+                            setHistory([])
+                          })
+                        }
+                      >
+                        {tr('移除文件夹')}
+                      </button>
+                    )}
+                    {!selected?.songs && !folder && (
                       <button onClick={() => setTask({ kind: 'copy' })}>
                         {tr('另存到本机')}
                       </button>
@@ -699,7 +823,9 @@ export function Cloud({
                       onClick={() => openResult(hit, 'play')}
                     >
                       <Play />
-                      {search.kind === 'artist' ? tr('播放热门') : tr('播放全部')}
+                      {search.kind === 'artist'
+                        ? tr('播放热门')
+                        : tr('播放全部')}
                     </button>
                     <button
                       aria-label={tr('添加') + ' ' + hit.name}
@@ -713,8 +839,14 @@ export function Cloud({
               </div>
             ) : (
               <div className="library" key={detail.name}>
-                {!rows.length && <p>{tr('没有匹配的歌曲')}</p>}
-                {rows.map((s, i) => (
+                {!rows.length && (
+                  <p>
+                    {folder && !detail.songs.length
+                      ? tr('这个文件夹里没有能播放的音乐。')
+                      : tr('没有匹配的歌曲')}
+                  </p>
+                )}
+                {rows.slice(0, most).map((s, i) => (
                   <div className="songrow with-queue" key={i}>
                     <button
                       onClick={(e) => {
@@ -772,12 +904,17 @@ export function Cloud({
                     )}
                   </div>
                 ))}
+                {rows.length > most && (
+                  <More key={most} show={() => setMost(most + PART)} />
+                )}
               </div>
             )}
           </>
         ) : (
           <p>
-            {message ? (
+            {folder && reading && !message ? (
+              tr('正在读取') + ' ' + reading.done + ' / ' + reading.total + '…'
+            ) : message ? (
               <button
                 onClick={() => {
                   setMessage('')
@@ -841,7 +978,8 @@ export function Cloud({
                 >
                   {owned.map((l) => (
                     <option key={l.id} value={l.id}>
-                      {l.songs ? tr('本机') : tr(names[source])} · {l.id === 0 && l.songs ? tr(l.name) : l.name}
+                      {l.songs ? tr('本机') : tr(names[source])} ·{' '}
+                      {l.id === 0 && l.songs ? tr(l.name) : l.name}
                     </option>
                   ))}
                   <option value="new">{tr('＋ 新建本机歌单并加入')}</option>
@@ -879,7 +1017,8 @@ export function Cloud({
                 {tr('取消')}
               </button>
               <button className="acid" disabled={busy}>
-                {tr('确认')}{labels[task.kind]}
+                {tr('确认')}
+                {labels[task.kind]}
               </button>
             </div>
           </form>
@@ -887,6 +1026,20 @@ export function Cloud({
       )}
     </section>
   )
+}
+const PART = 400
+/** The end of what is there: seen, or nearly, it brings some more. */
+function More({ show }: { show: () => void }) {
+  const ref = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    const watch = new IntersectionObserver(
+      ([entry]) => entry.isIntersecting && show(),
+      { rootMargin: '900px' },
+    )
+    watch.observe(ref.current!)
+    return () => watch.disconnect()
+  }, [])
+  return <p ref={ref}>…</p>
 }
 function Editor({
   children,

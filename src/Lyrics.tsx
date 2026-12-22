@@ -2,6 +2,12 @@ import { tr } from './language'
 import { useState, useEffect, useRef } from 'react'
 import { useSetting, useText } from './store'
 
+/** The words of a song: a file of this computer has its own, beside it or in it. */
+const words = (source: 'cloud' | 'qq', id: number) =>
+  id < 0
+    ? window.media.library!('lyrics', id)
+    : window.media[source]('lyrics', id)
+
 function parse(raw: string) {
   const offset = Number(raw.match(/\[offset:([+-]?\d+)\]/i)?.[1] || 0) / 1000
   return raw
@@ -41,7 +47,7 @@ export function useLyricLine(
     setLines([])
     if (!source || !id) return
     let stale = false
-    window.media[source]('lyrics', id)
+    words(source, id)
       .then(({ original, translated }) => {
         if (!stale) setLines(align(original, translated))
       })
@@ -72,7 +78,7 @@ export function Lyrics({
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     let stale = false
-    window.media[source]('lyrics', id)
+    words(source, id)
       .then(({ original, translated }) => {
         if (!stale) {
           setRaw(original)

@@ -58,6 +58,17 @@ jobs:
       - if: ${{ !cancelled() }}
         run: node settings-test.cjs
       - if: ${{ !cancelled() }}
+        run: node library-test.cjs
+      - if: ${{ !cancelled() }}
+        run: node sizes-test.cjs
+      # the packaged program, without a network and without a language, as the
+      # AppImage catalog starts it; the line in between is for the test itself
+      - if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: |
+          sudo unshare --net sh -c "ip link set lo up &&
+            sudo -H -u $(id -un) env PATH='$PATH' DISPLAY=$DISPLAY CI=true \
+              node start-test.cjs release/linux-unpacked/maratone offline"
+      - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: screens-${{ matrix.name }}

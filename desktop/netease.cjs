@@ -55,6 +55,54 @@ function connect(win, gate, partition) {
         lists: [],
       }
     },
+    /**
+     * More songs, for as long as somebody listens. With an account and a list of
+     * liked songs it is the platform's own 心动模式, which mixes them with songs
+     * like the one that is on (`id`, one of the list); else its private radio,
+     * which hands out a song or three at a time, to guests as well.
+     */
+    async radio(id, { list } = {}) {
+      const user = await account().catch(() => null)
+      const real = (n) => Number.isSafeInteger(n) && n > 0
+      if (user && real(id) && real(list))
+        try {
+          const { code, data } = await post('playmode/intelligence/list', {
+            songId: id,
+            type: 'fromPlayOne',
+            playlistId: list,
+            startMusicId: id,
+            count: 1,
+          })
+          const songs = (data || [])
+            .map((row) => row.songInfo)
+            .filter((t) => t?.id && t.name)
+          if (code === 200 && songs.length)
+            return { songs: songs.map((t) => songInfo(t)), kind: 'heart' }
+        } catch {
+          // the radio is there all the same
+        }
+      const found = new Map()
+      const rounds = await Promise.allSettled(
+        Array.from({ length: user ? 3 : 6 }, () => post('v1/radio/get')),
+      )
+      for (const { value } of rounds)
+        for (const t of value?.data || [])
+          if (t.id && t.name)
+            found.set(
+              t.id,
+              songInfo({
+                ...t,
+                ar: t.artists,
+                al: t.album,
+                dt: t.duration,
+                mv: t.mvid,
+              }),
+            )
+      // no guest is ever let at these
+      const songs = [...found.values()].filter((s) => user || !s.vip)
+      if (!songs.length) throw Error('Radio unavailable')
+      return { songs, kind: 'radio' }
+    },
     async login() {
       const popup = new BrowserWindow({
         parent: win,

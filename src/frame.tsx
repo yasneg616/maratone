@@ -11,6 +11,7 @@ import {
 } from 'react'
 import { Dial, Track, useAim, type Transport } from './dial'
 import { Rings, type Hand } from './rings'
+import { useScale } from './sizes'
 import type { Line } from './words'
 import { FindIcon, Logo, PlatformMark, SwapIcon } from './marks'
 
@@ -128,6 +129,8 @@ export function fitTitle(title: string) {
       '--em': Math.round(em * 100) / 100,
       '--cap': [24, 17.5, 13][lines - 1],
       '--rows': lines,
+      // and the longest word of it, that no line may break
+      '--word': Math.max(1, Math.round(longest * 104) / 100),
       textWrap: lines > 1 ? 'balance' : undefined,
     } as CSSProperties,
     // small type: the real bitrate stands beside the quality, not over it
@@ -205,6 +208,7 @@ export function Tally({
   recommend,
   recent,
   lyrics,
+  pulse,
 }: {
   seed: string
   no: string
@@ -214,6 +218,8 @@ export function Tally({
   recommend: { open: boolean; toggle: () => void }
   recent: ReactNode
   lyrics?: { open: boolean; toggle: () => void; disabled?: boolean }
+  /** 心动模式, where the platform's songs are ours to choose */
+  pulse?: { on: boolean; busy: boolean; toggle: () => void }
 }) {
   return (
     <div className="tally">
@@ -222,6 +228,7 @@ export function Tally({
       <Sprite name="dial" />
       <button
         className="tally-queue"
+        data-sheet="queue"
         aria-label={tr('播放队列')}
         aria-expanded={queue.open}
         title={queue.open ? tr('收起播放队列') : tr('展开播放队列')}
@@ -235,6 +242,7 @@ export function Tally({
       {lyrics && (
         <button
           className="tally-lyrics"
+          data-sheet="lyrics"
           aria-expanded={lyrics.open}
           disabled={lyrics.disabled}
           title={lyrics.open ? tr('收起歌词') : tr('展开歌词')}
@@ -250,6 +258,18 @@ export function Tally({
       >
         {tr('推荐')}
       </button>
+      {pulse && (
+        <button
+          className="tally-lyrics tally-pulse"
+          aria-label={tr('心动模式')}
+          aria-pressed={pulse.on}
+          disabled={pulse.busy}
+          title={tr('一直播放相似的歌')}
+          onClick={pulse.toggle}
+        >
+          {tr('心动')}
+        </button>
+      )}
       {recent}
       <span className={'status' + (playing ? ' on' : '')} aria-hidden="true">
         <Decode text={playing ? 'ON AIR' : 'STANDBY'} />
@@ -636,7 +656,11 @@ export function Seam({
       aria-pressed={ring.open}
       data-back={ring.open ? '' : undefined}
       disabled={disabled}
-      title={ring.open ? tr('向右拖动或按 O 收起环盘') : tr('向左拖动或按 O 打开环盘')}
+      title={
+        ring.open
+          ? tr('向右拖动或按 O 收起环盘')
+          : tr('向左拖动或按 O 打开环盘')
+      }
       onClick={ring.toggle}
       onPointerDown={(e) => {
         if (e.button !== 0 || disabled || matchMedia(TALL).matches) return
@@ -778,7 +802,9 @@ function Credit({
   artists?: Singer[]
 }) {
   const { all, longest } = tallWidth(title)
-  const two = all > 7.4 && longest < all * 0.8
+  const size = useScale('ring-title')
+  // drawn larger, it runs out of wall sooner
+  const two = all > 7.4 / Math.max(1, size) && longest < all * 0.8
   const em = Math.max(two ? Math.max(longest, all * 0.58) : all, 1)
   return (
     <span className="orbit-tag">

@@ -44,7 +44,7 @@ Screenshots from the v0.4.0 [test run](https://github.com/yasneg616/maratone/act
 
 Double-click `MARATONE.exe`. The unsigned portable app unpacks to a temporary folder each time it starts. It stores sign-in sessions and local playlists in your Windows user profile’s application data folder. Spotify and Apple Music require WebView2 Runtime and .NET Framework 4.8.
 
-Version **v0.4.0** can [update itself](#updating) and adds many [settings](#settings), including an equaliser, output device, lyrics timing and global shortcuts. In ring view, turn the ring like a record to seek, and click the artist to open their page. Playing a song from a list now queues the whole list. For videos and beat effects on Spotify and Apple Music, see [how these features work and their limits](#how-spotify-and-apple-music-integration-works).
+Version **v0.5.0** keeps your own music folders in the library, lets you [resize every part](#settings) of the interface, adds shuffle and Pulse mode, which keeps queueing similar songs, and builds the ring from slabs that jump out on the beat. The interface follows your system language. Since v0.4.0 the player can [update itself](#updating). In ring view, turn the ring like a record to seek, and click the artist to open their page. Playing a song from a list now queues the whole list. For videos and beat effects on Spotify and Apple Music, see [how these features work and their limits](#how-spotify-and-apple-music-integration-works).
 
 The interface starts in Simplified Chinese and can be switched to English under [Settings](#settings). This guide gives the Chinese labels of key controls. MARATONE is independent of all four services. Account permissions, region and website changes can affect playback and sync. The heart and playlist controls can modify your signed-in account. Check the service and look for the local label (本机) before confirming.
 
@@ -52,9 +52,10 @@ To run from source, install Node.js and npm. We tested with Node 24. Double-clic
 
 - Try three built-in synth tracks without signing in. Use Add audio (添加音频) to select multiple local files or enter a direct HTTPS audio URL. The first new track starts playing.
 - Local files and manually added URLs last for the session. Volume and repeat are remembered, unless you turn that off in Settings. External sources use default artwork. Seeking is unavailable for streams without a known duration, including live broadcasts.
+- To keep your own music in the library, click Add audio (添加音频) → Add a music folder, or choose folders in Settings › Music on this computer. You can add several, and folders inside them are read too. MP3, FLAC, WAV, OGG, OPUS and M4A work, with title, artist, album, cover and lyrics from an `.lrc` file of the same name. Files are only read, never changed, and removing a folder does not delete any music. New and deleted files are picked up when you open the folder again or click Scan again.
 - Audio source (音源通道) reads the current Windows media session through PowerShell and GSMTC. You can request a track change, play or pause if the target app supports it. Refresh first to check which app is active. It could be your browser or MARATONE itself.
 - Drag the square on the divider left or press `O` for **Orbit view**. Click the cover to play or pause. Swipe it sideways or press ← or → to change tracks. Grab the ring anywhere outside the cover and turn it to seek: once round is the whole song, and the music stops under your hand and scratches like a record (Spotify and Apple Music only seek, without the sound). Click the green line to jump there, or the artist to open their page. Repeat and volume are at the top. Each lyric line appears at a new point on the ring, with a glitch effect clearing the previous line. Spotify and Apple Music automatically open their lyrics pages for this.
-- The rings move to the beat. MARATONE analyzes audio in memory on your device without changing playback or saving audio.
+- The ring is made of separate fan-shaped slabs. The bass drum throws some of them out and lets them fall back, the snare strikes them from the side, and one slab is always missing, a different one every so often. Choose small, standard or large under Settings › Look › Ring movement. MARATONE analyzes audio in memory on your device without changing playback or saving audio.
 - Press `F` for **immersive mode**. When a music video is available, the curved wall shows it in purple at its original resolution. The video is muted so you hear the track. MARATONE skips the intro to align the video. Otherwise the usual visuals continue. Look for `MV` in lists or click the badge in the top bar to watch. Press `V` to toggle videos. Drag along the line between the headphones and the tower to seek.
 - A 1080p video typically uses 80–330 MB per song. If only 720p is available, expect 15–60 MB. The first sync reads another 10–25 MB. Press `V` to turn videos off and save data. The player remembers your choice.
 - The double arrow at the far right of the bottom bar switches services. Only one is active at a time. Switching stops playback, cancels pending requests and closes the previous background player. You stay signed in. Changes already sent to a server may still go through.
@@ -71,6 +72,8 @@ To run from source, install Node.js and npm. We tested with Node 24. Double-clic
 - Click the heart beside the artist to like or unlike a song on the current account when available. NetEase and QQ Music recheck the account list. Spotify and Apple Music read the official player controls. A heart marked 本机 saves locally. If a change is unconfirmed, check your account on the service. You can separately choose 收藏到本机 to save a local favorite.
 - Click **＋** to see editable account playlists first, choose a local playlist or create one (新建本机歌单并加入). Spotify and Apple Music use their website menus for confirmation. If unavailable, you can save locally. Local playlists stay in the library by service after sign-out. For web players they store only title and artist. Click an entry to search and choose a version.
 - NetEase and QQ Music offer Play next (下一首播放) and Add to end (加入队尾) in library and search rows. Play next turns off single-track repeat. Shuffle queue (打乱队列) keeps the current track and position, shuffles the rest and leaves the original playlist intact.
+- The repeat button cycles through repeat all, repeat one and **play at random**. Random play goes through the whole queue once before it starts over, Previous returns to the track you really heard before, and the order of the queue does not change.
+- Pulse (心动), next to the track number, starts **Pulse mode**: it keeps adding songs like the one that is playing until you click it again. When you are signed in it uses the Heartbeat mode of your NetEase account or the personal radio of your QQ Music account. Without a sign-in, or if the account returns nothing, it uses public similar-song suggestions. Spotify and Apple Music do not have this button.
 - The clock in the bottom bar pauses playback after 15, 30, 45, 60 or 90 minutes. Switching services or quitting cancels it. The web player must have a working pause control.
 - Clicking a song in a playlist, album or artist page queues the whole list and plays on from there. A song picked from search results goes in after the current one and plays at once, and the rest of your queue stays. When moving on by itself, the player skips songs without a source, up to 12 in a row. A song you click yourself tells you why it cannot play.
 
@@ -79,13 +82,16 @@ To run from source, install Node.js and npm. We tested with Node 24. Double-clic
 Click the slider icon in the top bar or press `,`.
 
 - **Play**: quality for NetEase and QQ Music, fade in and out (off by default), resume at start, remember volume and repeat.
+- **Music on this computer**: the folders shown in the library.
 - **Sound**: output device, and a ten-band equaliser with seven presets. These apply to NetEase, QQ Music and audio you add yourself. Spotify and Apple Music play through their own players.
 - **Lyrics**: translations, size, and timing in steps of 0.1 second. For desktop lyrics: size, lock, and open at start.
-- **Look**: five languages (简体中文, 繁體中文, English, 日本語, 한국어; playback continues while you switch), whether the ring follows the beat, and interface effects.
+- **Look**: five languages (简体中文, 繁體中文, English, 日本語, 한국어; playback continues while you switch; until you choose one, MARATONE follows the system language, or uses English if it is none of these), overall size, the size of each part, whether the ring follows the beat and how far it moves, and interface effects.
 - **Immersive mode**: whether to play music videos, the highest quality, and whether to look up videos for Spotify and Apple Music.
 - **System**: close to tray, start with the computer (Windows portable build only), always on top, and global shortcuts (`Ctrl + Alt + P / ← / →`). All off by default.
 - **Privacy and storage**: play history, temporary files, and resetting the settings. Clearing and resetting keep your sign-ins and playlists.
 - **About and updates**: see below.
+
+**Sizes**: Look › Open panel has a slider for the title, artist, lyrics, queue, navigation, progress line, play buttons, volume, cover, logo block, the ring and the text on it, and one for everything at once. While the panel is open, each part of the page has a frame. Drag its lower right corner or scroll over it to resize, and double-click to reset.
 
 The window can be as narrow as 420 pixels. On upright monitors and in narrow windows the cover sits above the controls. The curved screen in immersive mode follows the width, with the whole video in the middle.
 
@@ -101,12 +107,12 @@ By default the player asks GitHub once a day whether there is a new version, and
 
 **The versions for these three platforms are still being tested and are not stable.** They may fail to start, crash or lack features. Use the Windows version for everyday listening.
 
-| System | v0.4.0 | Installation |
+| System | v0.5.0 | Installation |
 | --- | --- | --- |
-| macOS · Apple Silicon | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.4.0/MARATONE-macos-arm64.dmg) | Open the `.dmg`, drag MARATONE to Applications and launch it. |
-| macOS · Intel | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.4.0/MARATONE-macos-x64.dmg) | Open the `.dmg`, drag MARATONE to Applications and launch it. |
-| Linux · x64 | [AppImage](https://github.com/yasneg616/maratone/releases/download/v0.4.0/MARATONE-linux-x86_64.AppImage) · [tar.gz](https://github.com/yasneg616/maratone/releases/download/v0.4.0/MARATONE-linux-x64.tar.gz) | In the download folder, run `chmod +x MARATONE-linux-x86_64.AppImage`, then double-click the AppImage. |
-| Android 8.0+ | [APK](https://github.com/yasneg616/maratone/releases/download/v0.4.0/MARATONE-android.apk) | Open the `.apk` on your phone and follow the prompts. If the signature changes, uninstall the old build first. This clears local app data. |
+| macOS · Apple Silicon | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.5.0/MARATONE-macos-arm64.dmg) | Open the `.dmg`, drag MARATONE to Applications and launch it. |
+| macOS · Intel | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.5.0/MARATONE-macos-x64.dmg) | Open the `.dmg`, drag MARATONE to Applications and launch it. |
+| Linux · x64 | [AppImage](https://github.com/yasneg616/maratone/releases/download/v0.5.0/MARATONE-linux-x86_64.AppImage) · [tar.gz](https://github.com/yasneg616/maratone/releases/download/v0.5.0/MARATONE-linux-x64.tar.gz) | In the download folder, run `chmod +x MARATONE-linux-x86_64.AppImage`, then double-click the AppImage. |
+| Android 8.0+ | [APK](https://github.com/yasneg616/maratone/releases/download/v0.5.0/MARATONE-android.apk) | Open the `.apk` on your phone and follow the prompts. If the signature changes, uninstall the old build first. This clears local app data. |
 
 - NetEase Cloud Music and QQ Music only. Spotify and Apple Music need WebView2, and Audio source needs the Windows media session.
 - The macOS app has no developer signature. Allow it under System Settings › Privacy & Security the first time you open it.
@@ -128,7 +134,7 @@ Click 推荐 beside the track number to open or close recommendations for the cu
 Selecting either service opens the MARATONE deck. Click the top-right search icon or press `/` and select a song or album below the title. Library (音乐库) scrolls through accessible playlists and loads tracks when you open one. Choose 登录 to sign in on the official site, then 返回播放台 if needed. No developer credentials are required.
 
 - The official web player runs in the background. MARATONE uses visible track details, search and playback controls. The bottom bar controls only the active service. Site layout, account permissions, region and loading state affect availability. The service controls playback and quality.
-- Repeat in the bottom bar or at the top of Orbit view cycles through off, repeat all and repeat one using the website’s own button. It disappears when the site has no such control.
+- Repeat and shuffle in the bottom bar and at the top of Orbit view press the website’s own buttons. They disappear when the site has no such control.
 - Playlist and track sync can exceed 90 items. Regular search and recommendations still show up to 90. Counts reflect what actually loaded and may omit collapsed or hidden items. Playlists load on demand and the app drops its copy when you switch. Picking a track stops scrolling. Click 重新同步 to restart.
 - Once signed in, use 新建歌单, 管理歌单 or **•••** beside a track where the site offers them. After editing a name, click 填入名称 and choose the site’s save action. Verify the destination, confirm, then sync to check the result. The app skips unavailable or unrecognized options.
 - Click 歌词 during playback, then 切换译文 if available. The site provides highlighting, line seeking and translation languages. MARATONE uses no external lyrics service or machine translation.

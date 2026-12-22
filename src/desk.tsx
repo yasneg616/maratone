@@ -8,7 +8,8 @@ import {
 } from 'react'
 import { Pause, Play, SkipBack, SkipForward } from 'lucide-react'
 import { Key } from './frame'
-import { put, setting, useChoice, useSetting } from './store'
+import { useScale } from './sizes'
+import { put, setting, useSetting } from './store'
 import './desk.css'
 
 /**
@@ -178,9 +179,8 @@ function fit(text: string, scale: number) {
   return Math.max(16, Math.min(32 * scale, Math.floor(900 / em)))
 }
 
-const scale = { s: 0.75, m: 1, l: 1.35 }
 function Run({ line, out }: { line: DeskLine; out: boolean }) {
-  const size = scale[useChoice('desk-size') as keyof typeof scale]
+  const size = useScale('desk')
   return (
     <div
       className={'run' + (out ? ' out' : '')}

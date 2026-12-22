@@ -9,6 +9,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const { chromium, _android } = require('playwright-core')
+const chinese = require('../test-chinese.cjs')
 
 const APP = 'local.maratone.player'
 const ORIGIN = 'https://appassets.androidplatform.net'
@@ -116,6 +117,7 @@ async function test(part) {
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.setDefaultTimeout(process.env.CI ? 60000 : device ? 30000 : 8000)
+  await chinese(page)
   const shot = async (name) => {
     const file = path.join(
       shots,

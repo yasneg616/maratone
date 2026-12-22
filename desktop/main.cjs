@@ -65,6 +65,7 @@ else
     require('./qq.cjs')(win, gate('qq'))
     require('./twin.cjs')(win, gate('spotify', 'apple'))
     require('./lyrics.cjs')(win)
+    require('./library.cjs')(win)
     require('./system.cjs')(win)
     require('./update.cjs')(win)
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))

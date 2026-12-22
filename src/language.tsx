@@ -3,7 +3,17 @@ import { Languages } from 'lucide-react'
 const languages = ['zh-CN', 'en', 'zh-TW', 'ja', 'ko'] as const
 const labels = ['简体中文', 'English', '繁體中文', '日本語', '한국어']
 const key = 'maratone-language'
-const read = () => Math.max(0, languages.findIndex(id => id === localStorage.getItem(key)))
+// Until somebody chooses, it is the system's own language, and English where that
+// is none of these. Taiwan, Hong Kong and Macau write traditional characters.
+const system = () => {
+  const own = navigator.language.toLowerCase()
+  if (/^zh\b/.test(own)) return /^(?!.*hans).*-(hant|tw|hk|mo)/.test(own) ? 'zh-TW' : 'zh-CN'
+  return languages.find(id => id === own.split('-')[0]) ?? 'en'
+}
+const read = () => {
+  const chosen = languages.findIndex(id => id === localStorage.getItem(key))
+  return chosen < 0 ? languages.indexOf(system()) : chosen
+}
 let index = read()
 
 // Simplified Chinese is the source text. Other columns follow the selector order.
@@ -162,6 +172,7 @@ const messages: Record<string, [string, string, string, string]> = {
   "添加音频": ["Add audio","新增音訊","音源追加","오디오 추가"],
   "本机喜欢": ["Local likes","本機喜歡","PC のお気に入り","로컬 좋아요"],
   "无法加载": ["Cannot load ","無法載入","読込失敗：","로드 실패 "],
+  "现在没有网络，只能播放本机的音乐。": ["You are offline. Only music on this device can be played.","現在沒有網路，只能播放本機的音樂。","オフラインです。この端末の音楽だけ再生できます。","오프라인입니다. 이 기기의 음악만 재생할 수 있습니다."],
   "首页，请检查网络或重新登录": [" home. Check connection or sign in again.","首頁，請檢查網路或重新登入","。接続またはログインを確認してください。"," 홈. 연결 또는 로그인을 확인하세요."],
   "播放失败，请检查音频格式或链接": ["Playback failed. Check format or link.","播放失敗，請檢查音訊格式或連結","再生できません。形式か URL を確認してください。","재생 실패. 형식이나 주소를 확인하세요."],
   "正在获取": ["Loading ","正在獲取","取得中：","로드 중 "],
@@ -352,6 +363,65 @@ const messages: Record<string, [string, string, string, string]> = {
   "外观": ["Look","外觀","外観","모양"],
   "圆环跟着鼓点跳": ["Ring follows the beat","圓環跟著鼓點跳","リングをビートに合わせる","링이 비트에 반응"],
   "关闭后，圆环按自己的节奏变化。": ["Off: the ring keeps its own time.","關閉後，圓環按自己的節奏變化。","オフにするとリングは独自のリズムで動きます。","끄면 링이 자기 리듬대로 움직입니다."],
+  "本机音乐": ["Music on this computer","本機音樂","このパソコンの音楽","이 컴퓨터의 음악"],
+  "全部本机音乐": ["All music on this computer","全部本機音樂","このパソコンの音楽すべて","이 컴퓨터의 모든 음악"],
+  "音乐文件夹": ["Music folders","音樂資料夾","音楽フォルダー","음악 폴더"],
+  "添加音乐文件夹": ["Add a music folder","新增音樂資料夾","音楽フォルダーを追加","음악 폴더 추가"],
+  "添加文件夹": ["Add folder","新增資料夾","フォルダーを追加","폴더 추가"],
+  "移除文件夹": ["Remove folder","移除資料夾","フォルダーを外す","폴더 제거"],
+  "只从列表移除，电脑里的文件不会改动。": ["Only takes it off the list. The files stay as they are.","只從清單移除，電腦裡的檔案不會更動。","一覧から外すだけで、ファイルはそのまま残ります。","목록에서만 제거하며 파일은 그대로 둡니다."],
+  "重新扫描": ["Scan again","重新掃描","再スキャン","다시 검색"],
+  "正在读取": ["Reading","正在讀取","読み込み中","읽는 중"],
+  "这个文件夹里没有能播放的音乐。": ["There is nothing to play in this folder.","這個資料夾裡沒有能播放的音樂。","このフォルダーに再生できる音楽はありません。","이 폴더에는 재생할 음악이 없습니다."],
+  "找不到这个文件夹。如果在移动硬盘上，请先接上再重新扫描。": ["This folder cannot be found. If it is on an external drive, connect it and scan again.","找不到這個資料夾。如果在行動硬碟上，請先接上再重新掃描。","フォルダーが見つかりません。外付けドライブの場合は接続して再スキャンしてください。","폴더를 찾을 수 없습니다. 외장 드라이브라면 연결한 뒤 다시 검색하세요."],
+  "有些文件的格式无法播放，没有列出：": ["Some files are in a format that cannot be played and are not listed: ","有些檔案的格式無法播放，沒有列出：","再生できない形式のファイルは表示していません：","재생할 수 없는 형식의 파일은 목록에 없습니다: "],
+  "会一直留在音乐库里，子文件夹也会读取。": ["Stays in the library, with the folders inside it.","會一直留在音樂庫裡，子資料夾也會讀取。","ライブラリに残り、サブフォルダーも読み込みます。","보관함에 계속 남으며 하위 폴더도 읽습니다."],
+  "选好的文件夹会出现在音乐库里。支持 MP3、FLAC、WAV、OGG、OPUS、M4A，只读取，不改动文件。": ["The folders you choose appear in the library. MP3, FLAC, WAV, OGG, OPUS and M4A; files are only read, never changed.","選好的資料夾會出現在音樂庫裡。支援 MP3、FLAC、WAV、OGG、OPUS、M4A，只讀取，不更動檔案。","選んだフォルダーがライブラリに表示されます。MP3・FLAC・WAV・OGG・OPUS・M4A に対応。読み取るだけで変更しません。","선택한 폴더가 보관함에 나타납니다. MP3, FLAC, WAV, OGG, OPUS, M4A 지원. 읽기만 하고 파일은 바꾸지 않습니다."],
+  "随机播放": ["Play at random","隨機播放","シャッフル再生","무작위 재생"],
+  "切换播放方式": ["Change the play mode","切換播放方式","再生方法を切り替え","재생 방식 전환"],
+  "心动": ["Pulse","心動","ときめき","설렘"],
+  "心动模式": ["Pulse mode","心動模式","ときめきモード","설렘 모드"],
+  "一直播放相似的歌": ["Keeps playing songs like this one","一直播放相似的歌","似た曲を流し続けます","비슷한 곡을 계속 재생"],
+  "喜欢的歌和相似推荐": ["Songs you like and others like them","喜歡的歌和相似推薦","お気に入りと似た曲","좋아하는 곡과 비슷한 추천"],
+  "私人推荐": ["Picked for you","私人推薦","あなたへのおすすめ","맞춤 추천"],
+  "相似歌曲": ["Similar songs","相似歌曲","似ている曲","비슷한 곡"],
+  "暂时没有找到推荐，请稍后再试": ["No suggestions right now, try again later","暫時沒有找到推薦，請稍後再試","おすすめが見つかりません。しばらくしてからお試しください","추천을 찾지 못했습니다. 잠시 후 다시 시도하세요"],
+  "圆环律动幅度": ["Ring movement","圓環律動幅度","リングの動きの大きさ","링 움직임 크기"],
+  "扇形弹出和摆动的大小。": ["How far its slabs jump and swing.","扇形彈出和擺動的大小。","扇形が飛び出し、揺れる大きさ。","조각이 튀어나오고 흔들리는 크기입니다."],
+  "界面大小": ["Sizes","介面大小","表示サイズ","화면 크기"],
+  "整体大小": ["Overall size","整體大小","全体の大きさ","전체 크기"],
+  "文字和按钮一起放大或缩小。": ["Text and buttons together, larger or smaller.","文字和按鈕一起放大或縮小。","文字とボタンをまとめて拡大・縮小します。","글자와 버튼을 함께 키우거나 줄입니다."],
+  "逐个调整大小": ["Size of each part","逐一調整大小","パーツごとの大きさ","부분별 크기"],
+  "歌名、歌词、按钮、封面、圆环，每一块都能单独调。": ["Title, lyrics, buttons, cover, ring: each on its own.","歌名、歌詞、按鈕、封面、圓環，每一塊都能單獨調。","曲名・歌詞・ボタン・カバー・リングを個別に調整。","제목, 가사, 버튼, 커버, 링을 따로 조절합니다."],
+  "打开调整面板": ["Open panel","開啟調整面板","パネルを開く","패널 열기"],
+  "恢复原来大小": ["Original size","恢復原來大小","元の大きさに戻す","원래 크기로"],
+  "全部恢复": ["Reset all","全部恢復","すべて戻す","모두 되돌리기"],
+  "紧凑": ["Compact","緊湊","小さめ","작게"],
+  "其他": ["Other","其他","その他","기타"],
+  "完成": ["Done","完成","完了","완료"],
+  "选择画面": ["Choose a view","選擇畫面","画面を選ぶ","화면 선택"],
+  "打开对应画面就能看到变化。": ["Open the view to see the change.","開啟對應畫面就能看到變化。","その画面を開くと変化が見えます。","해당 화면을 열면 변화를 볼 수 있습니다."],
+  "也可以直接拖动画面上的框，或在框上滚动滚轮；双击恢复。": ["You can also drag the frames on the page or scroll over them; double-click to reset.","也可以直接拖曳畫面上的框，或在框上滾動滾輪；按兩下恢復。","画面の枠をドラッグ、またはホイールでも調整できます。ダブルクリックで戻ります。","화면의 틀을 끌거나 휠로도 조절할 수 있습니다. 두 번 클릭하면 되돌립니다."],
+  "歌名": ["Title","歌名","曲名","제목"],
+  "歌手与喜欢": ["Artist and like","歌手與喜歡","アーティストとお気に入り","가수와 좋아요"],
+  "队列、歌词、心动按钮": ["Queue, lyrics and pulse keys","佇列、歌詞、心動按鈕","キュー・歌詞・ときめきボタン","대기열, 가사, 설렘 버튼"],
+  "播放队列与推荐": ["Queue and picks","播放佇列與推薦","再生キューとおすすめ","재생 대기열과 추천"],
+  "导航按钮": ["Navigation","導覽按鈕","ナビゲーション","탐색 버튼"],
+  "进度条": ["Progress line","進度條","シークバー","재생 바"],
+  "播放时间": ["Time","播放時間","再生時間","재생 시간"],
+  "播放按钮": ["Play buttons","播放按鈕","再生ボタン","재생 버튼"],
+  "循环与音量": ["Repeat and volume","循環與音量","リピートと音量","반복과 볼륨"],
+  "底部工具栏": ["Bottom bar","底部工具列","下部ツールバー","하단 도구 모음"],
+  "设置与搜索图标": ["Settings and search icons","設定與搜尋圖示","設定と検索のアイコン","설정과 검색 아이콘"],
+  "中间的标志方块": ["Logo block","中間的標誌方塊","中央のロゴブロック","가운데 로고 블록"],
+  "封面": ["Cover","封面","カバー","커버"],
+  "圆环": ["Ring","圓環","リング","링"],
+  "圆环上的歌名": ["Title on the ring","圓環上的歌名","リング上の曲名","링 위의 제목"],
+  "圆环上的歌词": ["Lyrics on the ring","圓環上的歌詞","リング上の歌詞","링 위의 가사"],
+  "圆环顶部按钮": ["Buttons above the ring","圓環頂部按鈕","リング上部のボタン","링 위쪽 버튼"],
+  "设置与弹窗": ["Settings and dialogs","設定與彈出視窗","設定とダイアログ","설정과 대화 상자"],
+  "沉浸模式文字": ["Immersive mode text","沉浸模式文字","没入モードの文字","몰입 모드 글자"],
+  "沉浸模式按钮": ["Immersive mode buttons","沉浸模式按鈕","没入モードのボタン","몰입 모드 버튼"],
   "MV 最高清晰度": ["Highest video quality","MV 最高畫質","MV の最高画質","MV 최고 화질"],
   "网速慢或想省流量时调低。下次打开 MV 时生效。": ["Lower it for slow or paid networks. Counts from the next video.","網速慢或想省流量時調低。下次開啟 MV 時生效。","回線が遅いときや通信量を抑えたいときに。次の MV から有効。","느리거나 데이터가 걱정되면 낮추세요. 다음 MV부터 적용됩니다."],
   "使用流量时播放 MV": ["Videos on mobile data","使用行動數據時播放 MV","モバイル通信時の MV","모바일 데이터에서 MV"],
@@ -415,6 +485,7 @@ export function watchLanguage(render: () => void) {
     if (e.key === key || e.key === null) update()
   })
   window.addEventListener('maratone-language', update)
+  window.addEventListener('languagechange', update)
   update()
 }
 
