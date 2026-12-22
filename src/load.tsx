@@ -1,6 +1,7 @@
 import { tr } from './language'
 import { useEffect, useRef } from 'react'
 import { channels, hex, rng, type Channel } from './frame'
+import { glow } from './tint'
 import { f1, surface } from './gl'
 import { LOGO } from './marks'
 
@@ -279,7 +280,7 @@ uniform float lens;
 uniform vec4 lines[3];
 const vec3 BLUE = vec3(.184, .361, 1.);
 const vec3 FACE = vec3(.141, .325, 1.);
-const vec3 ACID = vec3(.769, .937, .11);
+uniform vec3 ACID;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 vec3 sheet(vec2 w) {
   if (abs(w.x) > ${f1(HALF)} || abs(w.y) > .5) return vec3(0.);
@@ -461,6 +462,7 @@ export function Load({ seed, node }: { seed: number; node: Channel }) {
     gl.uniform2f(at('size'), w, h)
     gl.uniform1f(at('unit'), unit)
     gl.uniform4fv(at('lines'), flat.log)
+    gl.uniform3fv(at('ACID'), glow('accent'))
 
     // an empty animation is the clock, so it can be paused and sought like CSS
     const clock = canvas.animate(null, { duration: SPAN, fill: 'both' })

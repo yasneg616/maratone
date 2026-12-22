@@ -7,7 +7,7 @@ import {
   type CSSProperties,
 } from 'react'
 import { Pause, Play, SkipBack, SkipForward } from 'lucide-react'
-import { Key } from './frame'
+import { Key, motionOn } from './frame'
 import { useScale } from './sizes'
 import { put, setting, useSetting } from './store'
 import './desk.css'
@@ -31,6 +31,8 @@ export type DeskLine = {
   color: string
   on: string
   playing: boolean
+  /** Comes when it is sung, not a little earlier: shown at once. */
+  quick?: boolean
   /** Which transport keys the player can act on right now. */
   can: { prev: boolean; toggle: boolean; next: boolean }
 }
@@ -56,6 +58,12 @@ declare global {
 }
 const main = () =>
   (window.media as unknown as { lyrics?: MainBridge } | undefined)?.lyrics
+
+/** How long the old line takes to go, in ms (run-off in desk.css). */
+const LEAVE = 90
+/** Seconds that a line has to be sent early, to be read when it is sung: the old
+    one goes, the bar comes in, and half of the ink is there. */
+export const LEAD = 0.23
 
 /** it opens by itself once, and not again with every platform */
 let opened = false
@@ -211,8 +219,8 @@ export function DeskLyrics() {
     if (
       !shown ||
       shown.key === line.key ||
-      document.documentElement.dataset.fx === 'off' ||
-      matchMedia('(prefers-reduced-motion: reduce)').matches
+      line.quick ||
+      !motionOn()
     ) {
       setShown(line)
       setOut(false)
@@ -222,7 +230,7 @@ export function DeskLyrics() {
     const timer = setTimeout(() => {
       setShown(line)
       setOut(false)
-    }, 140)
+    }, LEAVE)
     return () => clearTimeout(timer)
   }, [line])
   const locked = useSetting('desk-lock')

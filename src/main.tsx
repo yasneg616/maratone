@@ -77,14 +77,15 @@ import {
   type WebEvent,
   type Platform,
 } from './WebPlayer'
-import { Lyrics, useLyricLine } from './Lyrics'
+import { Lyrics, useLyricLine, type Place } from './Lyrics'
 import { Arc, type ArcTrack } from './arc'
 import { ear, overhear } from './pulse'
 import { platter, type Platter } from './scratch'
 import { mix, Order, type Mode } from './order'
 import { addFolder, hasFolders } from './folders'
 import { Sizer } from './sizer'
-import { DeskLyrics, DeskSwitch, useDesk, useDeskFeed } from './desk'
+import { followTint } from './tint'
+import { DeskLyrics, DeskSwitch, LEAD, useDesk, useDeskFeed } from './desk'
 import {
   Cloud,
   names,
@@ -204,7 +205,12 @@ function LocalArc({
   next: () => void
   exit: () => void
 }) {
-  const line = useLyricLine(source, song, track.position)
+  const line = useLyricLine(
+    source,
+    song,
+    { time: track.position, clock: rest.time, playing: track.playing },
+    0.12,
+  )
   return (
     <Arc
       track={{ ...track, line: line?.text, sub: line?.translation }}
@@ -220,8 +226,7 @@ function LocalDesk({
   seed,
   title,
   artist,
-  position,
-  playing,
+  place,
   ready,
 }: {
   source: Source
@@ -229,11 +234,10 @@ function LocalDesk({
   seed: string
   title: string
   artist: string
-  position: number
-  playing: boolean
+  place: Place
   ready: boolean
 }) {
-  const line = useLyricLine(source, song, position)
+  const line = useLyricLine(source, song, place, LEAD)
   const station = channels[source]
   useDeskFeed(true, {
     key: seed + '|' + (line ? line.at : 'title'),
@@ -245,7 +249,7 @@ function LocalDesk({
     code: station.code,
     color: station.color,
     on: station.on,
-    playing,
+    playing: place.playing,
     can: { prev: ready, toggle: ready, next: ready },
   })
   return null
@@ -1234,11 +1238,19 @@ function Player({
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   })
+  const place: Place = {
+    time: position,
+    clock: () =>
+      audio.current?.readyState ? audio.current.currentTime : position,
+    playing,
+  }
   const ring = useRingView()
   const sung = useLyricLine(
     ring.open && track.song ? source : undefined,
     track.song,
-    position,
+    place,
+    // the faults that bring a line take about that long
+    0.25,
   )
   const station = channels[source]
   const cover = track.song
@@ -1535,7 +1547,7 @@ function Player({
                   source={source}
                   key={track.song.id}
                   song={track.song}
-                  time={position}
+                  place={place}
                   seek={(n) => {
                     if (audio.current!.readyState)
                       setPosition((audio.current!.currentTime = n))
@@ -1735,8 +1747,7 @@ function Player({
           seed={trackKey}
           title={track.title}
           artist={track.artist}
-          position={position}
-          playing={playing}
+          place={place}
           ready={!loadingHome}
         />
       )}
@@ -1771,11 +1782,7 @@ function Player({
                 }),
             },
           }}
-          time={() =>
-            audio.current?.hasAttribute('src')
-              ? audio.current.currentTime
-              : position
-          }
+          time={place.clock}
           seek={still ? undefined : jump}
           prev={() => step(-1)}
           toggle={toggle}
@@ -1896,6 +1903,7 @@ if (lyricsPage) {
   document.documentElement.classList.add('desk-page')
   document.body.style.background = 'transparent'
 }
+followTint()
 const root = createRoot(document.getElementById('root')!)
 watchLanguage(() => {
   if (lyricsPage) document.title = tr('MARATONE · 桌面歌词')

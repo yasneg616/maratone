@@ -191,7 +191,7 @@ class MusicView {
     static CoreWebView2Controller main, login;
     static string home, script, panels;
     static Rectangle bounds;
-    static bool visible, reading, failed, armed, muted, listening, fading;
+    static bool visible, reading, failed, armed, muted, listening, fading, singing;
     static DateTime asked;
     static int silences;
     static volatile bool deaf;
@@ -249,6 +249,21 @@ class MusicView {
                 finally { if (turn==asked) reading=false; }
             };
             timer.Start();
+            // the line that is sung must not wait for that: while there are words,
+            // one short question tells whether it is another one
+            var follow = new System.Windows.Forms.Timer {Interval=100};
+            var asking=false;
+            var last="";
+            follow.Tick += async (s,e) => {
+                if (!singing || asking || failed || login!=null) return;
+                asking=true;
+                try {
+                    var line=await main.CoreWebView2.ExecuteScriptAsync("window.__signalMusic&&window.__signalMusic.sung?window.__signalMusic.sung():-1");
+                    if (line!=last) { last=line; await Execute("sung",0); }
+                } catch (Exception) { }
+                finally { asking=false; }
+            };
+            follow.Start();
             using (var reader = new StreamReader(Console.OpenStandardInput())) {
                 string line;
                 while ((line = await reader.ReadLineAsync()) != null && line != "close") {
@@ -257,6 +272,7 @@ class MusicView {
                 }
             }
             timer.Stop();
+            follow.Stop();
             listening=false;
             Listen();
             if (login != null) login.Close();
@@ -391,6 +407,8 @@ class MusicView {
             return;
         }
         string state=await view.ExecuteScriptAsync("("+script+")('"+command+"',"+amount+","+(muted?"true":"false")+",'"+query+"',("+panels+"),"+(armed?"true":"false")+","+(fading?"true":"false")+")");
-        if(state.StartsWith("{")) Console.WriteLine(state);
+        if(!state.StartsWith("{")) return;
+        singing=state.Contains("\"lines\":[{");
+        Console.WriteLine(state);
     }
 }

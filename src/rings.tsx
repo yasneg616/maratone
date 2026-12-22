@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { hash, motionOn, rng } from './frame'
 import { onSize, scaleOf } from './sizes'
-import { choice, setting } from './store'
+import { choice, onSetting, setting } from './store'
+import { glow, tint } from './tint'
 import { bySoftware, f1, surface } from './gl'
 import { Fans, TURN, type Place } from './fans'
 import { feel, rest } from './pulse'
@@ -46,9 +47,6 @@ const WEAVE = 5
 const TICK = 1000 / 24
 /** columns a second: one turn in about two and a half minutes */
 const DRIFT = 5
-const BLUE = '#1233c4'
-const YELLOW = '#aec40f'
-const GREEN = '#c4ef1c'
 
 type Lane = { to: number; tone: number }
 type Sector = {
@@ -929,13 +927,6 @@ void main() {
   gl_FragColor = c;
 }`
 
-const rgb = (hex: string) =>
-  [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [
-    number,
-    number,
-    number,
-  ]
-
 type Effort = (typeof EFFORT)[number]
 /** The shader side: takes the cell grid, draws the bent picture. */
 function painter(canvas: HTMLCanvasElement, { taps, shells }: Effort) {
@@ -982,10 +973,15 @@ function painter(canvas: HTMLCanvasElement, { taps, shells }: Effort) {
   gl.uniform1i(at('wear'), 2)
   gl.uniform1i(at('fans'), 3)
   const four = new Uint8Array(A * R * 4)
-  gl.uniform3fv(u.fac, rgb(BLUE))
-  gl.uniform3fv(u.acid, rgb(YELLOW))
-  gl.uniform3fv(u.green, rgb(GREEN))
+  /** the two of the ring, and the one of the track's position */
+  const dye = () => {
+    gl.uniform3fv(u.fac, glow('ring'))
+    gl.uniform3fv(u.acid, glow('ring2'))
+    gl.uniform3fv(u.green, glow('accent'))
+  }
+  dye()
   return {
+    dye,
     drop: sheet.drop,
     /** Puts a drawn line of the lyric on one of the two lanes. */
     words(lane: number, line: HTMLCanvasElement) {
@@ -1498,6 +1494,14 @@ export function Rings(props: {
       cancelAnimationFrame(frame)
       run()
     }
+    // other colours: the picture that stands is drawn again in them
+    let dyed = tint()
+    const repaint = onSetting(() => {
+      if (tint() === dyed) return
+      dyed = tint()
+      gl?.dye()
+      if (canvas.width) show()
+    })
     const size = new ResizeObserver(() => {
       const shown = canvas.width > 0
       // opened again after a while: whatever kept the card busy may be over
@@ -1552,6 +1556,7 @@ export function Rings(props: {
       resized()
       window.removeEventListener('pointermove', lean)
       hand.wake = undefined
+      repaint()
       canvas.removeEventListener('webglcontextlost', lost)
       canvas.removeEventListener('webglcontextrestored', back)
     }

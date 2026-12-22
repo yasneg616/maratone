@@ -29,7 +29,7 @@
       var(--cover) max(var(--head), calc(44px * var(--z-top, 1)))
       minmax(0, 1fr) auto auto;
     grid-template-areas: "cover" "top" "body" "rail" "deck";
-    transition: grid-template-rows 240ms steps(6);
+    transition: grid-template-rows 260ms var(--slide);
   }
   /* the library, and a platform's own page, need the height: of the cover only
      its strip stays, to move the window by */

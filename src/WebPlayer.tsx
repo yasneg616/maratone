@@ -126,6 +126,8 @@ function WebDesk({
     color: station.color,
     on: station.on,
     playing: !!media?.playing,
+    // nobody can tell when the next one comes, so it must not wait for the old one
+    quick: true,
     can: {
       prev: !!media?.previous,
       toggle: !!media?.toggle,

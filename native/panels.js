@@ -60,6 +60,7 @@ function panels({
     lines: [],
     translation: false,
   }
+  state.sung = undefined
   if (state.lyrics && title) {
     const translate = buttons.find(
       (b) =>
@@ -77,32 +78,38 @@ function panels({
           '[data-testid=lyrics-line],[data-testid=lyrics-line-container],.lyrics__line,.lyrics-line,[data-lyrics-line]',
         ),
     )
+    const sung = (b) =>
+      b.getAttribute('aria-current') === 'true' ||
+      b.dataset.active === 'true' ||
+      b.dataset.isActive === 'true' ||
+      /(?:^|[ _-])(active|current|highlighted)(?:$| )/.test(b.className)
     out.lines = rows.map((b) => ({
       text: b.innerText.trim().slice(0, 700),
-      active:
-        b.getAttribute('aria-current') === 'true' ||
-        b.dataset.active === 'true' ||
-        b.dataset.isActive === 'true' ||
-        /(?:^|[ _-])(active|current|highlighted)(?:$| )/.test(b.className),
+      active: sung(b),
       seek:
         usable(b) &&
         (b.matches('button,[role=button]') ||
           getComputedStyle(b).cursor === 'pointer'),
     }))
     if (command === 'line' && out.lines[amount]?.seek) rows[amount].click()
+    // asked for ten times a second by MusicView.cs, which reads all of it again
+    // when another line is the one
+    if (rows.length) state.sung = () => rows.findIndex(sung)
     // Apple's lines are parts within parts, closed to a search from outside
     const parts = words?.querySelector(
       'amp-lyrics-display-time-synced,amp-lyrics-display-static',
     )?.shadowRoot
     if (parts) {
-      const sung = all('amp-lyrics-display-synced-line', parts)
+      const now = (el) => el.hasAttribute('is-current')
+      const lit = all('amp-lyrics-display-synced-line', parts)
         .map((el) => ({
+          el,
           button: (el.shadowRoot || el).querySelector('button.line'),
-          active: el.hasAttribute('is-current'),
+          active: now(el),
         }))
         // a line is there before its words are
         .filter(({ button }) => button?.textContent.trim())
-      out.lines = sung.map(({ button, active }) => ({
+      out.lines = lit.map(({ button, active }) => ({
         text: (button.querySelector('.primary-vocals') || button).textContent
           .replace(/\s+/g, ' ')
           .trim()
@@ -110,8 +117,9 @@ function panels({
         active,
         seek: true,
       }))
-      if (command === 'line') sung[amount]?.button.click()
-      if (!sung.length)
+      if (command === 'line') lit[amount]?.button.click()
+      if (lit.length) state.sung = () => lit.findIndex(({ el }) => now(el))
+      if (!lit.length)
         out.lines = [...parts.children]
           .filter((el) => el.tagName !== 'STYLE')
           .flatMap((el) => el.innerText.trim().split(/\n+/))

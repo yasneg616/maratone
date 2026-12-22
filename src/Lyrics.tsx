@@ -1,6 +1,7 @@
 import { tr } from './language'
 import { useState, useEffect, useRef } from 'react'
 import type { Song, Source } from './Cloud'
+import { motionOn } from './frame'
 import { useSetting, useText } from './store'
 
 type Sung = Pick<Song, 'id' | 'mid'>
@@ -39,11 +40,46 @@ function align(original: string, translated: string) {
     return { ...line, translation: '' }
   })
 }
+/** Where the player is. It says so four times a second (`time`); in between,
+    and to the millisecond, `clock` has to be asked. */
+export type Place = { time: number; clock: () => number; playing: boolean }
+/** Which line is sung. The next one gets a timer of its own: to wait until the
+    player says where it is would be up to a quarter of a second too late.
+    `lead`: seconds earlier, for a view whose animation takes that long until the
+    line can be read. */
+function useSung(
+  lines: { at: number }[],
+  { time, clock, playing }: Place,
+  lead = 0,
+) {
+  useSetting('fx')
+  const shift = (Number(useText('lyric-shift')) || 0) + (motionOn() ? lead : 0)
+  const find = (now: number) => {
+    const next = lines.findIndex((l) => l.at > now)
+    return (next < 0 ? lines.length : next) - 1
+  }
+  const [, turn] = useState(0)
+  const active = find(clock() + shift)
+  useEffect(() => {
+    const next = lines[active + 1]
+    if (!playing || !next) return
+    let timer = 0
+    const look = () => {
+      const left = next.at - shift - clock()
+      if (left <= 0) turn((n) => n + 1)
+      else timer = window.setTimeout(look, Math.max(8, left * 1000))
+    }
+    look()
+    return () => clearTimeout(timer)
+  }, [lines, active, time, playing, shift])
+  return active
+}
 /** The line being sung now, for views that show one line instead of the sheet. */
 export function useLyricLine(
   source: Source | undefined,
   song: Sung | undefined,
-  time: number,
+  place: Place,
+  lead = 0,
 ) {
   const [lines, setLines] = useState<ReturnType<typeof align>>([])
   useEffect(() => {
@@ -60,20 +96,18 @@ export function useLyricLine(
     }
   }, [song?.id, source])
   const both = useSetting('translate')
-  const shift = Number(useText('lyric-shift')) || 0
-  const current = lines.findIndex((l) => l.at > time + shift)
-  const line = lines[(current < 0 ? lines.length : current) - 1]
+  const line = lines[useSung(lines, place, lead)]
   return line && !both ? { ...line, translation: '' } : line
 }
 export function Lyrics({
   source,
   song,
-  time,
+  place,
   seek,
 }: {
   source: Source
   song: Sung
-  time: number
+  place: Place
   seek: (n: number) => void
 }) {
   const [raw, setRaw] = useState<string>()
@@ -97,8 +131,7 @@ export function Lyrics({
   }, [song.id, source])
   const both = useSetting('translate')
   const shift = Number(useText('lyric-shift')) || 0
-  const current = lines.findIndex((l) => l.at > time + shift)
-  const active = (current < 0 ? lines.length : current) - 1
+  const active = useSung(lines, place)
   useEffect(() => {
     const el = box.current?.children[active] as HTMLElement
     if (el && box.current)

@@ -34,7 +34,8 @@ import { choice, metered, put, setting } from './store'
 /* 沉浸模式 (immersive mode). The track plays on a curved wall: the cover is
    posterised into six bands and cut into scenes (sky with a flock, block
    wall, target zoom, code rain), then bent onto an arch column by column.
-   The link HUD sits in front. Everything moves at 12 fps, in steps. A song
+   The link HUD sits in front. Everything changes at 12 fps, in steps; only what
+   flies, falls and streams is drawn at 31. A song
    that has a music video plays it on the arch instead (film.ts), at the video's
    own rate and full sharpness, in step with the song and tinted violet.
    Rules: design/RELAY.md § 沉浸模式. */
@@ -85,6 +86,8 @@ function recall(key: string, value?: Cut[] | null): Cut[] | null | undefined {
 const PAL = ['#07051a', '#170d5e', '#3720c9', '#7b37ea', '#27c3dd', '#86f0ee']
 const VOID = '#050409'
 const FRAME = 1000 / 12
+/** what flies, falls and streams is drawn more often than it changes */
+const FINE = 1000 / 31
 const FADE = 8
 const SCENE = 7.5
 
@@ -207,6 +210,9 @@ function createWall(
   let sceneAt = 0
   let playing = false
   let last = 0
+  let beat = 0
+  let seen = 0
+  let late = 0
   let raf = 0
   let checks: CanvasPattern[] = []
   /** the film is on the wall, not the scenes */
@@ -582,7 +588,11 @@ function createWall(
       last = 0
     }
     if (film.state !== said) report((said = film.state) as typeof film.state)
-    const due = now - last >= FRAME
+    // a computer that cannot keep up is left at twelve
+    if (seen && now - seen > 45) late += 1
+    else late = Math.max(0, late - 0.05)
+    seen = now
+    const due = now - last >= (filming || late > 12 ? FRAME : FINE) - 2
     if (filming && !due && film.fresh) show(now)
     if (!due) return
     const dt = last ? Math.min(0.25, (now - last) / 1000) : 0
@@ -592,7 +602,11 @@ function createWall(
       return
     }
     if (playing) t += dt
-    frame++
+    const step = now - beat >= FRAME - 2
+    if (step) {
+      beat = now
+      frame++
+    }
     if (!filming && t - sceneAt > SCENE) {
       cut()
       scene++
@@ -600,7 +614,7 @@ function createWall(
     }
     draw()
     if (filming && (film.fresh || film.canvas.hidden)) show(now)
-    if (fade > 0) fade--
+    if (step && fade > 0) fade--
   }
   function resize() {
     size()
@@ -874,8 +888,7 @@ export function Arc({
   const [spend, setSpend] = useState(
     () =>
       ({ always: true, never: false })[choice('mv-data')] as
-        | boolean
-        | undefined,
+        boolean | undefined,
   )
   const costly = useMemo(() => !!own && metered(), [own])
   const asking = costly && spend === undefined
@@ -1118,8 +1131,14 @@ export function Arc({
             </div>
             <div className="arc-bar" aria-hidden="true">
               <span className="arc-keys">
-                <Key>ESC</Key>{tr('退出沉浸')}<Key>H</Key>{tr('隐藏界面')}<Key>SPACE</Key>{tr('播放 / 暂停')}
-                <Key>← →</Key>{tr('切歌')}
+                <Key>ESC</Key>
+                {tr('退出沉浸')}
+                <Key>H</Key>
+                {tr('隐藏界面')}
+                <Key>SPACE</Key>
+                {tr('播放 / 暂停')}
+                <Key>← →</Key>
+                {tr('切歌')}
                 {track.film && (
                   <>
                     <Key>V</Key>
@@ -1149,7 +1168,9 @@ export function Arc({
             aria-label={tr('正在使用流量')}
           >
             <b>{tr('正在使用流量')}</b>
-            <p>{tr('播放 MV 一首约用 80–330 MB。不播放时，沉浸模式照常显示。')}</p>
+            <p>
+              {tr('播放 MV 一首约用 80–330 MB。不播放时，沉浸模式照常显示。')}
+            </p>
             <span>
               <button onMouseDown={hold} onClick={() => setSpend(false)}>
                 {tr('不播放 MV')}
@@ -1166,7 +1187,8 @@ export function Arc({
         )}
         {!hud && phase === 'on' && (
           <span className="arc-ghost" aria-hidden="true">
-            <Key>H</Key>{tr('显示界面')}
+            <Key>H</Key>
+            {tr('显示界面')}
           </span>
         )}
       </dialog>

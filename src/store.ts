@@ -65,6 +65,8 @@ const texts = {
   'lyric-shift': '0',
   /** a loudspeaker: how the system calls it for this page, and for people */
   output: '',
+  /** the colours that somebody chose, as tint.ts writes them down */
+  tint: '',
   'output-name': '',
 }
 export type Setting = keyof typeof switches

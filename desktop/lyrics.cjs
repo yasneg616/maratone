@@ -24,6 +24,7 @@ function clean(line) {
     color: colour(line.color, '#c4ef1c'),
     on: colour(line.on, '#151517'),
     playing: line.playing === true,
+    quick: line.quick === true,
     can: {
       prev: line.can?.prev === true,
       toggle: line.can?.toggle === true,

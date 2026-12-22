@@ -66,6 +66,8 @@ jobs:
         run: node ring-test.cjs
       - if: ${{ !cancelled() }}
         run: node quality-test.cjs
+      - if: ${{ !cancelled() }}
+        run: node tint-test.cjs
       # Apple Music itself is for Windows only; this is the script for its page
       - if: ${{ !cancelled() && runner.os == 'Linux' }}
         run: node apple-test.cjs

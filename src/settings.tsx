@@ -21,6 +21,7 @@ import { Key } from './frame'
 import { openSizer, SizeSlider } from './sizer'
 import { applySizes } from './sizes'
 import { TuneIcon } from './marks'
+import { Colours } from './swatches'
 import { bands, canFilter, canRoute, curve, MOST, own, speakers } from './sound'
 import {
   choices,
@@ -626,6 +627,7 @@ function Sheet() {
         />
       </>,
     ],
+    ['tint', tr('配色'), <Colours phone={phone} />],
     [
       'film',
       tr('沉浸模式'),
@@ -758,7 +760,7 @@ function Sheet() {
               setHere(id)
             }}
           >
-            <small aria-hidden="true">{'0' + (i + 1)}</small>
+            <small aria-hidden="true">{String(i + 1).padStart(2, '0')}</small>
             {name}
           </button>
         ))}

@@ -21,6 +21,9 @@ html.desk-page #root {
 .desk {
   --c: #c4ef1c;
   --on: #151517;
+  /* the bar and the type on it, as chosen in the settings (tint.ts) */
+  --paper: var(--bar, #c4ef1c);
+  --type: var(--bar-ink, #151517);
   --crop: #8b8e96;
   display: flex;
   align-items: flex-end;
@@ -104,7 +107,7 @@ html.desk-page #root {
 }
 .desk-bar button:hover:not(:disabled),
 .desk-unlock:hover {
-  background: #c4ef1c;
+  background: var(--a, #c4ef1c);
   color: #151517;
 }
 /* transport: three keys in a row, play in acid */
@@ -124,14 +127,14 @@ html.desk-page #root {
 }
 .desk-keys .desk-play {
   width: 44px;
-  background: #c4ef1c;
+  background: var(--a, #c4ef1c);
   color: #151517;
 }
 .desk-keys .desk-play svg {
   fill: currentColor;
 }
 .desk-keys .desk-play:hover:not(:disabled) {
-  background: #d4ff2c;
+  background: var(--a-hi, #d4ff2c);
 }
 .desk-keys button:disabled {
   opacity: 0.4;
@@ -180,53 +183,54 @@ html.desk-page #root {
   display: block;
   max-width: 100%;
   padding: 0.2em 0.5em 0.16em;
-  background: #c4ef1c;
+  background: var(--paper);
   transform-origin: 0 50%;
 }
 .run-text {
   display: block;
   overflow: hidden;
   font:
-    700 var(--size, 30px) / 1.15 'Bahnschrift',
-    'Microsoft YaHei UI',
-    'Microsoft YaHei',
+    700 var(--size, 30px) / 1.15 "Bahnschrift",
+    "Microsoft YaHei UI",
+    "Microsoft YaHei",
     sans-serif;
   letter-spacing: 0.02em;
   text-transform: uppercase;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: #151517;
+  color: var(--type);
 }
 .run-sub {
   display: block;
   margin-top: 0.3em;
   padding: 0.32em 0 0.04em;
   overflow: hidden;
-  border-top: 1px solid rgba(21, 21, 23, 0.4);
+  border-top: 1px solid color-mix(in srgb, var(--type) 40%, transparent);
   font:
-    600 calc(var(--size, 30px) * 0.48) / 1.25 'Bahnschrift',
-    'Microsoft YaHei UI',
+    600 calc(var(--size, 30px) * 0.48) / 1.25 "Bahnschrift",
+    "Microsoft YaHei UI",
     sans-serif;
   letter-spacing: 0.04em;
-  color: #151517;
+  color: var(--type);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* the entrance; FX off or reduced motion shows the end state */
+/* the entrance: the words can be read after 110 ms, and the player sends them that
+   much early (LEAD in desk.tsx); FX off or reduced motion shows the end state */
 .run-crop {
   animation: run-marks 66ms steps(2) both;
 }
 .run-bar {
   animation:
-    run-out 170ms steps(5) both,
-    run-settle 130ms steps(4) 200ms both;
+    run-out 130ms steps(5) both,
+    run-settle 110ms steps(4) 150ms both;
 }
 .run-text {
-  animation: run-ink 110ms steps(3) 135ms both;
+  animation: run-ink 80ms steps(3) 70ms both;
 }
 .run-sub {
-  animation: run-sub 160ms steps(4) 260ms both;
+  animation: run-sub 130ms steps(4) 130ms both;
 }
 @keyframes run-marks {
   from {
@@ -236,10 +240,10 @@ html.desk-page #root {
 @keyframes run-out {
   from {
     clip-path: inset(0 100% 0 0);
-    background: #3b4808;
+    background: color-mix(in srgb, var(--paper) 30%, #000);
   }
   60% {
-    background: #93b414;
+    background: color-mix(in srgb, var(--paper) 75%, #000);
   }
   to {
     clip-path: inset(0 0 0 0);
@@ -252,15 +256,15 @@ html.desk-page #root {
 }
 @keyframes run-ink {
   from {
-    color: rgba(21, 21, 23, 0);
+    color: transparent;
   }
   50% {
-    color: rgba(21, 21, 23, 0.45);
+    color: color-mix(in srgb, var(--type) 45%, transparent);
   }
 }
 @keyframes run-sub {
   from {
-    color: rgba(21, 21, 23, 0);
+    color: transparent;
     border-top-color: transparent;
   }
 }
@@ -269,18 +273,18 @@ html.desk-page #root {
   visibility: hidden;
 }
 .run.out .run-bar {
-  animation: run-off 120ms steps(3) forwards;
+  animation: run-off 80ms steps(3) forwards;
 }
 .run.out .run-crop {
-  animation: run-marks 120ms steps(2) reverse forwards;
+  animation: run-marks 80ms steps(2) reverse forwards;
 }
 @keyframes run-off {
   to {
     clip-path: inset(0 0 0 100%);
   }
 }
-html[data-fx='off'] .desk *,
-html[data-fx='off'] .desk *::before {
+html[data-fx="off"] .desk *,
+html[data-fx="off"] .desk *::before {
   animation: none !important;
 }
 @media (prefers-reduced-motion: reduce) {

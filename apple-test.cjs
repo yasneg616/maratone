@@ -192,6 +192,17 @@ const parts = {
         ['Four', false, true],
       ],
     )
+    // the short question between two readings
+    const sung = () => page.evaluate(() => window.__signalMusic.sung())
+    assert.equal(await sung(), 1)
+    await page.evaluate(() => {
+      const [now] = document
+        .querySelector('amp-lyrics')
+        .shadowRoot.querySelector('amp-lyrics-display-time-synced')
+        .shadowRoot.querySelectorAll('[is-current]')
+      now.removeAttribute('is-current')
+    })
+    assert.equal(await sung(), -1)
     await read(page, 'line', 2)
     assert.equal(await page.evaluate(() => pressed), 'Four')
     assert.equal(await page.evaluate(() => window.full), undefined)

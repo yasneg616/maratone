@@ -43,8 +43,8 @@
   --text: #e4e5e8;
   --chalk: #d7d9dd;
   --chalk-dim: #55585f;
-  --acid: #c4ef1c;
-  --acid-hi: #d4ff2c;
+  --acid: var(--a, #c4ef1c);
+  --acid-hi: var(--a-hi, #d4ff2c);
   --cyan: #34e6e0;
   --pink: #ff2f6e;
   --fac: #ff5a1f;
@@ -74,6 +74,9 @@
   --seek: 12px;
   --deckrow: 62px;
   --cmd: 26px;
+  /* small things change in steps, like a print that jumps; what crosses half the
+     window slides, as every step of it would be seen */
+  --slide: cubic-bezier(0.22, 0.72, 0.18, 1);
   /* native caption buttons (Window Controls Overlay) own the top-right corner */
   --wco: clamp(
     138px,
@@ -85,7 +88,10 @@
   --dots: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4'%3E%3Crect width='2' height='2'/%3E%3C/svg%3E");
   --grid-plus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72'%3E%3Cpath d='M36 31v11M30.5 36.5h11' stroke='%233A3C43' stroke-width='1'/%3E%3C/svg%3E");
   /* hover glitch: blocks of chalk and one acid cell, tiled across the slab */
-  --glitch: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 8' preserveAspectRatio='none'%3E%3Cg fill='%23D7D9DD'%3E%3Crect x='0' y='0' width='4' height='3' opacity='.5'/%3E%3Crect x='6' y='5' width='6' height='3' opacity='.35'/%3E%3Crect x='14' y='1' width='3' height='4' opacity='.55'/%3E%3Crect x='19' y='4' width='5' height='2' opacity='.4'/%3E%3C/g%3E%3Crect x='10' y='1' width='2' height='2' fill='%23C4EF1C'/%3E%3C/svg%3E");
+  --glitch: var(
+    --a-glitch,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 8' preserveAspectRatio='none'%3E%3Cg fill='%23D7D9DD'%3E%3Crect x='0' y='0' width='4' height='3' opacity='.5'/%3E%3Crect x='6' y='5' width='6' height='3' opacity='.35'/%3E%3Crect x='14' y='1' width='3' height='4' opacity='.55'/%3E%3Crect x='19' y='4' width='5' height='2' opacity='.4'/%3E%3C/g%3E%3Crect x='10' y='1' width='2' height='2' fill='%23C4EF1C'/%3E%3C/svg%3E")
+  );
   --chev-a: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='5'%3E%3Cpath d='M0 0h9L4.5 5z' fill='%23C4EF1C'/%3E%3C/svg%3E");
   --chev-k: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='5'%3E%3Cpath d='M0 0h9L4.5 5z' fill='%23151517'/%3E%3C/svg%3E");
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256'%3E%3Cfilter id='n' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.62 .74' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.6 1.6 0 0 -1.1'/%3E%3C/filter%3E%3Cfilter id='w' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.7 .58' numOctaves='2' seed='31' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1.6 1.6 0 0 -1.15'/%3E%3C/filter%3E%3Crect width='256' height='256' filter='url(%23n)'/%3E%3Crect width='256' height='256' filter='url(%23w)'/%3E%3C/svg%3E");
@@ -181,7 +187,8 @@ kbd.key {
 }
 
 /* ───────── two papers ─────────
-   The console half is acid stock printed in black. The cover half, dialogs
+   The console half is acid stock printed in black, or whatever colour is chosen
+   for it (tint.ts: --c-*, and --a-* for the accent). The cover half, dialogs
    (even one opened from inside the console) and the immersive wall stay on
    charcoal. Each scope restates its inks; --fac stays inherited from html. */
 dialog,
@@ -197,8 +204,8 @@ dialog,
   --text: #e4e5e8;
   --chalk: #d7d9dd;
   --chalk-dim: #55585f;
-  --acid: #c4ef1c;
-  --acid-hi: #d4ff2c;
+  --acid: var(--a, #c4ef1c);
+  --acid-hi: var(--a-hi, #d4ff2c);
   --cyan: #34e6e0;
   color-scheme: dark;
   color: var(--text);
@@ -210,30 +217,38 @@ dialog,
 .waiting:not(.boot-wait),
 .web-slot,
 .deck {
-  --ink: #c4ef1c;
-  --void: #b9e313;
-  --panel: #b9e313;
-  --slab: rgba(21, 21, 23, 0.07);
-  --slab-hi: rgba(21, 21, 23, 0.16);
-  --line: #151517;
-  --dim: #55650e;
-  --text: #151517;
-  --chalk: #151517;
-  --chalk-dim: #a9cf17;
-  --acid: #151517;
-  --acid-hi: #34373d;
-  --cyan: #151517;
-  --x-c: #151517;
+  --ink: var(--c-ink, #c4ef1c);
+  --void: var(--c-void, #b9e313);
+  --panel: var(--c-void, #b9e313);
+  --slab: var(--c-slab, rgba(21, 21, 23, 0.07));
+  --slab-hi: var(--c-slab-hi, rgba(21, 21, 23, 0.16));
+  --line: var(--c-text, #151517);
+  --dim: var(--c-dim, #55650e);
+  --text: var(--c-text, #151517);
+  --chalk: var(--c-text, #151517);
+  --chalk-dim: var(--c-chalk-dim, #a9cf17);
+  --acid: var(--c-acid, #151517);
+  --acid-hi: var(--c-acid-hi, #34373d);
+  --cyan: var(--c-text, #151517);
+  --x-c: var(--c-text, #151517);
   /* one left margin for the whole console, and a soft rule between rows */
   --m0: clamp(34px, 4vw, 84px);
   --m: var(--m0);
   /* on the right the seam block's half lies over the console */
   --mr0: max(var(--m0), calc(var(--block) / 2 + 12px));
   --mr: var(--mr0);
-  --rule: rgba(21, 21, 23, 0.24);
+  --rule: var(--c-rule, rgba(21, 21, 23, 0.24));
+  --pink: var(--c-alert, #ff2f6e);
   /* hover glitch on acid: black blocks and one chalk cell */
-  --glitch: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 8' preserveAspectRatio='none'%3E%3Cg fill='%23151517'%3E%3Crect x='0' y='0' width='4' height='3' opacity='.55'/%3E%3Crect x='6' y='5' width='6' height='3' opacity='.4'/%3E%3Crect x='14' y='1' width='3' height='4' opacity='.6'/%3E%3Crect x='19' y='4' width='5' height='2' opacity='.45'/%3E%3C/g%3E%3Crect x='10' y='1' width='2' height='2' fill='%23F2F3F5'/%3E%3C/svg%3E");
-  color-scheme: light;
+  --glitch: var(
+    --c-glitch,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 8' preserveAspectRatio='none'%3E%3Cg fill='%23151517'%3E%3Crect x='0' y='0' width='4' height='3' opacity='.55'/%3E%3Crect x='6' y='5' width='6' height='3' opacity='.4'/%3E%3Crect x='14' y='1' width='3' height='4' opacity='.6'/%3E%3Crect x='19' y='4' width='5' height='2' opacity='.45'/%3E%3C/g%3E%3Crect x='10' y='1' width='2' height='2' fill='%23F2F3F5'/%3E%3C/svg%3E")
+  );
+  --chev-a: var(
+    --c-chev,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='5'%3E%3Cpath d='M0 0h9L4.5 5z' fill='%23C4EF1C'/%3E%3C/svg%3E")
+  );
+  color-scheme: var(--c-scheme, light);
   color: var(--text);
 }
 
@@ -299,7 +314,7 @@ dialog,
     "deck cover";
   overflow: clip;
   background: #050409;
-  transition: grid-template-columns 240ms steps(6);
+  transition: grid-template-columns 260ms var(--slide);
 }
 /* the library needs the room: the seam slides right */
 #root:has(> .cloud) {
@@ -348,7 +363,7 @@ dialog,
   margin-left: calc(-1 * var(--pull, 0px));
 }
 .ring-snap #root .plate {
-  transition: margin-left 160ms steps(4);
+  transition: margin-left 170ms var(--slide);
 }
 .ring-view #root:has(.plate) {
   & .plate {
@@ -373,7 +388,7 @@ dialog,
   }
 }
 .ring-view.ring-snap #root .plate {
-  transition: clip-path 160ms steps(4);
+  transition: clip-path 170ms var(--slide);
 }
 /* pulled back, springing back or sliding shut: the console shows again */
 .ring-view:is(.ring-drag, .ring-snap, .ring-closing) #root:has(.plate) {
@@ -388,14 +403,14 @@ dialog,
 }
 .ring-view.ring-closing #root:has(.plate) {
   & .plate {
-    animation: ring-close 240ms steps(6) forwards;
+    animation: ring-close 240ms var(--slide) forwards;
   }
   & .seam {
     left: var(--lw);
   }
 }
 .ring-opening #root .plate {
-  animation: ring-open 240ms steps(6);
+  animation: ring-open 260ms var(--slide);
 }
 @keyframes ring-open {
   from {
@@ -455,7 +470,7 @@ dialog,
   height: 40px;
   margin: 0 -8px 0 auto;
   overflow: hidden;
-  transition: width 200ms steps(7);
+  transition: width 200ms var(--slide);
 }
 .global.open {
   width: min(440px, 100%);
@@ -495,7 +510,7 @@ dialog,
 .global.open button,
 .global button:hover {
   background: var(--chalk);
-  color: #c4ef1c;
+  color: var(--ink);
 }
 .find-icon {
   width: 24px;
@@ -836,7 +851,7 @@ dialog,
   /* as wide as the slot in the shader */
   --t: var(--z-ring-title, 1);
   height: calc(var(--u) * 0.124 * var(--t));
-  color: #c4ef1c;
+  color: var(--acid);
   white-space: nowrap;
 }
 .credit b {
@@ -911,7 +926,7 @@ html:not(.ring-view) .plate-head .codes {
   margin-left: calc(var(--pull, 0px) - var(--lw));
 }
 .ring-snap:not(.ring-view) .plate-head .codes {
-  transition: margin-left 160ms steps(4);
+  transition: margin-left 170ms var(--slide);
 }
 /* a narrow cover half: first the time goes, then the codes */
 @container (max-width: 460px) {
@@ -1114,7 +1129,7 @@ html:not(.ring-view) .plate-head .codes {
 }
 .rail > .swap:hover {
   background: var(--chalk);
-  color: #c4ef1c;
+  color: var(--ink);
 }
 .rail > .swap:hover::before {
   visibility: hidden;
@@ -1162,13 +1177,14 @@ html:not(.ring-view) .plate-head .codes {
   width: var(--block);
   height: var(--block);
   padding: 0;
-  background: linear-gradient(#c4ef1c, #c4ef1c) 0 0 / 100% 100% no-repeat;
-  color: #151517;
+  background: linear-gradient(var(--c-ink, #c4ef1c) 0 0) 0 0 / 100% 100%
+    no-repeat;
+  color: var(--c-text, #151517);
   translate: -50% -50%;
   transition:
-    left 240ms steps(6),
-    top 240ms steps(6),
-    translate 240ms steps(6),
+    left 260ms var(--slide),
+    top 260ms var(--slide),
+    translate 260ms var(--slide),
     background-size 120ms steps(4),
     color 0s 40ms;
   touch-action: none;
@@ -1193,7 +1209,7 @@ html:not(.ring-view) .plate-head .codes {
 .ring-view:not(.ring-drag, .ring-snap, .ring-opening, .ring-closing)
   .seam:not(:active) {
   background-size: 0% 100%;
-  color: #c4ef1c;
+  color: var(--a, #c4ef1c);
 }
 .ring-view.ring-closing .seam {
   top: 50%;
@@ -1215,8 +1231,8 @@ html:not(.ring-view) .plate-head .codes {
 }
 /* printed marks: the dots close up into solid shapes */
 .tally .sprite rect {
-  fill: #151517;
-  stroke: #151517;
+  fill: var(--text);
+  stroke: var(--text);
   stroke-width: 0.29;
 }
 
@@ -1306,7 +1322,7 @@ html:not(.ring-view) .plate-head .codes {
   margin-left: -0.015em;
   font: 400 clamp(26px, var(--size), 300px) / 1 var(--tall);
   overflow-wrap: anywhere;
-  transition: font-size 200ms steps(5);
+  transition: font-size 200ms var(--slide);
 }
 .title h1 {
   display: inline;
@@ -1379,11 +1395,11 @@ html:not(.ring-view) .plate-head .codes {
 }
 .tally button:hover:not(:disabled) {
   background: var(--chalk);
-  color: #c4ef1c;
+  color: var(--ink);
 }
 .tally button:hover:not(:disabled) .sprite rect {
-  fill: #c4ef1c;
-  stroke: #c4ef1c;
+  fill: var(--ink);
+  stroke: var(--ink);
 }
 .tally-queue[aria-expanded="true"] .sprite {
   rotate: 180deg;
@@ -1405,6 +1421,7 @@ html:not(.ring-view) .plate-head .codes {
 }
 .recent-tracks button:hover,
 .recent-tracks button:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--c-text, transparent);
   background: var(--fac);
   color: var(--on-fac);
 }
@@ -1508,7 +1525,7 @@ html:not(.ring-view) .plate-head .codes {
   border-radius: 0;
   background: var(--chalk) var(--chev-a) right 9px center no-repeat;
   font: inherit;
-  color: #c4ef1c;
+  color: var(--ink);
   cursor: pointer;
 }
 .quality select:hover {
@@ -1539,7 +1556,7 @@ html:not(.ring-view) .plate-head .codes {
 }
 .keep:hover {
   background: var(--chalk);
-  color: #c4ef1c;
+  color: var(--ink);
 }
 .keep svg.lucide {
   width: 18px;

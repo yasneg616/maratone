@@ -86,6 +86,13 @@ async function checkPanels(page) {
      run('dismiss')
      const l=run('lyrics',1)
      run('translate')
+     const lines=[...root.querySelectorAll('[data-testid=lyrics-line]')]
+     if(window.__signalMusic.sung()!==0)throw Error('The line that is sung')
+     lines[0].removeAttribute('aria-current')
+     lines[0].dataset.active='false'
+     lines[0].className=''
+     if(window.__signalMusic.sung()!==-1)throw Error('No line is sung')
+     lines[0].dataset.active='true'
      const widget=document.createElement('div')
      widget.dataset.testid='now-playing-widget'
      widget.innerHTML='<button data-testid="control-button-heart" aria-pressed="false"></button><button data-testid="more-button"></button>'
