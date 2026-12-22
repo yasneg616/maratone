@@ -2,6 +2,19 @@ const VERT = `attribute vec2 p; void main() { gl_Position = vec4(p, 0., 1.); }`
 
 export const f1 = (n: number) => n.toFixed(4)
 
+/** Whether the processor has to do what a graphics card is for: then every point
+    of a picture is dear. */
+export function bySoftware() {
+  if (software !== undefined) return software
+  const gl = document.createElement('canvas').getContext('webgl')
+  const info = gl?.getExtension('WEBGL_debug_renderer_info')
+  const name = info && gl?.getParameter(info.UNMASKED_RENDERER_WEBGL)
+  gl?.getExtension('WEBGL_lose_context')?.loseContext()
+  const known = /swiftshader|llvmpipe|softpipe|software|basic render/i
+  return (software = known.test(String(name)))
+}
+let software: boolean | undefined
+
 /** One fragment shader over the whole canvas: the ring and the loader wall. */
 export function surface(canvas: HTMLCanvasElement, frag: string) {
   const gl = canvas.getContext('webgl', {
@@ -23,7 +36,9 @@ export function surface(canvas: HTMLCanvasElement, frag: string) {
   gl.linkProgram(program)
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null
   gl.useProgram(program)
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
+  const corners = gl.createBuffer()
+  const textures: WebGLTexture[] = []
+  gl.bindBuffer(gl.ARRAY_BUFFER, corners)
   gl.bufferData(
     gl.ARRAY_BUFFER,
     new Float32Array([-1, -1, 3, -1, -1, 3]),
@@ -38,7 +53,9 @@ export function surface(canvas: HTMLCanvasElement, frag: string) {
     /** Binds a new texture to a unit: hard cells, or smooth for pictures. */
     texture(unit: number, filter: number) {
       gl.activeTexture(gl.TEXTURE0 + unit)
-      gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
+      const made = gl.createTexture()
+      textures.push(made)
+      gl.bindTexture(gl.TEXTURE_2D, made)
       for (const key of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER])
         gl.texParameteri(gl.TEXTURE_2D, key, filter)
       for (const key of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
@@ -47,6 +64,12 @@ export function surface(canvas: HTMLCanvasElement, frag: string) {
     paint() {
       gl.viewport(0, 0, canvas.width, canvas.height)
       gl.drawArrays(gl.TRIANGLES, 0, 3)
+    },
+    /** Another one takes its place on the same canvas. */
+    drop() {
+      for (const made of textures) gl.deleteTexture(made)
+      gl.deleteBuffer(corners)
+      gl.deleteProgram(program)
     },
   }
 }

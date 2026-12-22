@@ -1,8 +1,12 @@
 // How the slabs of the ring move (src/fans.ts), without drawing anything: one is
 // always missing, a line being sung is never torn, and everything comes to rest.
+// Then the ring itself on a computer without a graphics card (src/rings.tsx).
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
+const path = require('node:path')
 const ts = require('typescript')
+const { _electron } = require('playwright-core')
+const chinese = require('./test-chinese.cjs')
 
 const code = ts.transpileModule(fs.readFileSync('src/fans.ts', 'utf8'), {
   compilerOptions: { module: 'CommonJS', target: 'ES2022' },
@@ -91,3 +95,76 @@ for (let i = 0; i < 1200; i++) {
 }
 assert.ok(moved > 20)
 console.log('PASS: slabs of the ring')
+
+/** The processor draws what a graphics card is for. `known`: the name of the card
+    says so; if not, the ring has to notice how slow it is by itself. */
+async function slow(known) {
+  fs.mkdirSync('test-output', { recursive: true })
+  const profile = fs.mkdtempSync(path.resolve('test-output/ring-'))
+  const app = await _electron.launch({
+    args: [
+      '.',
+      '--mute-audio',
+      '--use-angle=swiftshader',
+      '--enable-unsafe-swiftshader',
+      '--user-data-dir=' + profile,
+    ],
+  })
+  try {
+    const page = await app.firstWindow()
+    page.setDefaultTimeout(process.env.CI ? 60000 : 30000)
+    await chinese(page)
+    if (!known)
+      await page.addInitScript(() => {
+        const { prototype } = WebGLRenderingContext
+        const read = prototype.getParameter
+        prototype.getParameter = function (what) {
+          // 37446: UNMASKED_RENDERER_WEBGL
+          return what === 37446 ? 'Some card' : read.call(this, what)
+        }
+      })
+    await page.reload()
+    await page.waitForSelector('.rail')
+    await page.waitForSelector('.handshake', { state: 'detached' })
+    const points = () =>
+      page.evaluate(() => {
+        const { width, height } = document.querySelector('.plate-ring')
+        return width * height
+      })
+    await page.keyboard.press('Space')
+    await page.keyboard.press('o')
+    await page.waitForSelector('html.ring-view:not(.ring-opening)')
+    if (known) assert.ok((await points()) < 91e3, 'a small picture at once')
+    else
+      await page.waitForFunction(() => {
+        const { width, height, clientWidth, clientHeight } =
+          document.querySelector('.plate-ring')
+        const all = clientWidth * clientHeight * devicePixelRatio ** 2
+        return width && width * height < all * 0.7
+      })
+    // the window answers while the ring turns
+    const start = Date.now()
+    await page.keyboard.press('o')
+    await page.waitForSelector('html:not(.ring-view)', { state: 'attached' })
+    const took = Date.now() - start
+    assert.ok(took < 4000, 'closes after ' + took)
+    console.log(known ? 'Known' : 'Found out', '· closes after', took, 'ms')
+  } finally {
+    await app.close()
+    fs.rmSync(profile, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 200,
+    })
+  }
+}
+slow(true)
+  .then(() => slow(false))
+  .then(
+    () => console.log('PASS: the ring without a graphics card'),
+    (error) => {
+      console.error(error)
+      process.exit(1)
+    },
+  )

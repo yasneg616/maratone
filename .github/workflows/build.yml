@@ -61,6 +61,8 @@ jobs:
         run: node library-test.cjs
       - if: ${{ !cancelled() }}
         run: node sizes-test.cjs
+      - if: ${{ !cancelled() }}
+        run: node ring-test.cjs
       # the packaged program, without a network and without a language, as the
       # AppImage catalog starts it; the line in between is for the test itself
       - if: ${{ !cancelled() && runner.os == 'Linux' }}

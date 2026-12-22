@@ -59,7 +59,8 @@ async function run() {
         .locator(at)
         .first()
         .evaluate((e) => e.getBoundingClientRect().height)
-    const own = await places()
+    const inner = () => page.evaluate(() => innerWidth + '×' + innerHeight)
+    const [own, first] = [await places(), await inner()]
     assert.equal(await page.locator('html[data-sized]').count(), 0)
 
     // all of it, from the settings
@@ -213,7 +214,13 @@ async function run() {
       [null, null],
     )
     await page.keyboard.press('Escape')
-    assert.deepEqual(await places(), own)
+    // everything is where it is without any sizes. On a small screen the window
+    // may not be quite as high again as it was in the beginning
+    const now = await places()
+    await page.reload()
+    await ready()
+    assert.deepEqual(now, await places())
+    if ((await inner()) === first) assert.deepEqual(now, own)
     assert.deepEqual(errors, [])
     console.log('PASS: sizes')
   } catch (error) {

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react'
 import { hash, motionOn, rng } from './frame'
 import { onSize, scaleOf } from './sizes'
 import { choice, setting } from './store'
-import { f1, surface } from './gl'
+import { bySoftware, f1, surface } from './gl'
 import { Fans, TURN, type Place } from './fans'
 import { feel, rest } from './pulse'
 import { LANE, place, setLine, type Line, type Room, type Spot } from './words'
@@ -688,11 +688,20 @@ const FLARE = 1.5
 const SLOT = 0.124
 /** wall rows from the far end to the eye */
 const ROWS = 245
-/** the shells behind the wall: how many, and how much wider each one is */
-const SHELLS = 4
+/** how much wider each of the shells behind the wall is */
 const STEP = 0.0075
+/** How much work a picture may be. `taps`: looks at the wall for every point,
+    which make it soft out of focus; `shells` behind it; `points`: how many a
+    picture has at most; `rest`: milliseconds between two pictures.
+    A graphics card does the first without noticing. Without one the processor
+    needs a second or two for such a picture, and the whole window waits. */
+const EFFORT = [
+  { taps: 10, shells: 4, points: Infinity, rest: 11 },
+  { taps: 4, shells: 2, points: 400e3, rest: 30 },
+  { taps: 3, shells: 1, points: 90e3, rest: 90 },
+]
 
-const FRAG = `precision highp float;
+const frag = (taps: number, shells: number) => `precision highp float;
 uniform sampler2D cells;
 uniform vec2 size;
 uniform float top;
@@ -845,7 +854,7 @@ void main() {
   float spin = rot / ${A}.;
   if (length(s) > .2) {
     wall(s, ${f1(RHO)});
-    // out of focus towards both ends; the blur is a disc of ten taps, turned
+    // out of focus towards both ends; the blur is a disc of taps, turned
     // from pixel to pixel, which leaves a fine grain
     float soft = abs(1. / z - focus) * .0115;
     float wide = max(soft, px * .62);
@@ -862,20 +871,20 @@ void main() {
     lit = min(lit, 1.) * (v < 52. ? seam : 1.) * (.94 + .012 * clamp(f.y, 0., 16.));
     bool by = s.x < logo.x + .08;
     if (z < 1.1 && v < ${R}. + wide * vr) {
-      for (int i = 0; i < 10; i++) {
+      for (int i = 0; i < ${taps}; i++) {
         float a = turn + float(i) * 2.39996;
-        vec2 o = vec2(cos(a), sin(a)) * sqrt((float(i) + .5) / 10.) * wide;
+        vec2 o = vec2(cos(a), sin(a)) * sqrt((float(i) + .5) / ${taps}.) * wide;
         float w = v + dot(e, o) * vr;
         if (w < 0. || w >= ${R}. || w + slide < 0. || slot(o)) continue;
         float col = u + dot(across, o);
         if (by && hole(col, w)) continue;
         c += print(col, w, spin, lit);
       }
-      c *= .1;
+      c /= ${taps}.;
     }
     // behind the wall: the same shapes as outlines, each shell dimmer
     if (c.a < .99) {
-      for (int k = 1; k <= ${SHELLS}; k++) {
+      for (int k = 1; k <= ${shells}; k++) {
         float rho = ${f1(RHO)} + float(k) * ${f1(STEP)};
         wall(s, rho);
         if (z > 1. || v < -1. || v >= ${R}.) continue;
@@ -927,9 +936,10 @@ const rgb = (hex: string) =>
     number,
   ]
 
+type Effort = (typeof EFFORT)[number]
 /** The shader side: takes the cell grid, draws the bent picture. */
-function painter(canvas: HTMLCanvasElement) {
-  const sheet = surface(canvas, FRAG)
+function painter(canvas: HTMLCanvasElement, { taps, shells }: Effort) {
+  const sheet = surface(canvas, frag(taps, shells))
   if (!sheet) return null
   const { gl, at } = sheet
   sheet.texture(1, gl.LINEAR)
@@ -976,6 +986,7 @@ function painter(canvas: HTMLCanvasElement) {
   gl.uniform3fv(u.acid, rgb(YELLOW))
   gl.uniform3fv(u.green, rgb(GREEN))
   return {
+    drop: sheet.drop,
     /** Puts a drawn line of the lyric on one of the two lanes. */
     words(lane: number, line: HTMLCanvasElement) {
       gl.activeTexture(gl.TEXTURE1)
@@ -1042,9 +1053,10 @@ function painter(canvas: HTMLCanvasElement) {
       )
     },
     draw(rot: number, top: number, view: View, over: Over, lift: Fans['lift']) {
+      const scale = canvas.width / canvas.clientWidth
       gl.uniform2f(u.size, canvas.width, canvas.height)
-      gl.uniform1f(u.top, top * devicePixelRatio)
-      gl.uniform1f(u.dpr, devicePixelRatio)
+      gl.uniform1f(u.top, top * scale)
+      gl.uniform1f(u.dpr, scale)
       gl.uniform1f(u.rot, rot)
       gl.uniform2f(u.eye, view.x, view.y)
       gl.uniform1f(u.slide, view.slide)
@@ -1196,7 +1208,48 @@ export function Rings(props: {
     const camera = new Camera()
     const { hand } = now.current
     let turned = hand.turn
-    let gl = painter(canvas)
+    let level = bySoftware() ? EFFORT.length - 1 : 0
+    let gl = painter(canvas, EFFORT[level])
+    /** The canvas has the window's own points, or as many as are allowed. */
+    const fit = () => {
+      const { clientWidth: w, clientHeight: h } = canvas
+      const most = Math.sqrt(EFFORT[level].points / (w * h || 1))
+      const scale = Math.min(devicePixelRatio, most)
+      canvas.width = Math.round(w * scale)
+      canvas.height = Math.round(h * scale)
+    }
+    /** Draws with less effort from now on, or with more again. */
+    const effort = (next: number) => {
+      gl?.drop()
+      level = next
+      gl = painter(canvas, EFFORT[level])
+      gl?.load(cells)
+      wear.fresh = true
+      lanes.forEach((c, i) => c.width === LANE.w && gl?.words(i, c))
+    }
+    /** pictures since the last look at how it goes, and how many of them kept the
+        window waiting (a very long wait counts for three); when that led to less
+        effort */
+    let count = 0
+    let late = 0
+    let eased = 0
+    /** A picture came this much later than it should have. Again and again: a weak
+        or a very busy graphics card. */
+    const strain = (wait: number) => {
+      if (wait > 50) late += wait > 400 ? 3 : 1
+      if (++count < 12 && late < 9) return
+      if (late > 8 && level < EFFORT.length - 1) {
+        effort(level + 1)
+        fit()
+        owed = true
+        eased = performance.now()
+      }
+      count = late = 0
+    }
+    /** there has been something to draw ever since the last picture */
+    let steady = false
+    /** something has changed that no picture shows yet */
+    let owed = false
     let scene: Scene | null = null
     let cut = -1
     let still = ''
@@ -1423,11 +1476,17 @@ export function Rings(props: {
         idle = false
       }
       // the camera is slow: 60–80 pictures a second are smooth on any screen
-      if (fresh || (going && t - drawn > 11)) {
+      owed ||= fresh
+      const { rest: pause } = EFFORT[level]
+      if (!owed && !going) steady = false
+      if ((owed && !level) || ((owed || going) && t - drawn > pause)) {
+        if (steady) strain(t - drawn - pause)
         show()
         drawn = t
+        owed = false
+        steady = true
       }
-      return idle && !going && !fresh && !wear.busy && !hand.held
+      return idle && !going && !owed && !wear.busy && !hand.held
     }
     const run = () => {
       if (turn(performance.now())) nap = window.setTimeout(run, 100)
@@ -1440,11 +1499,14 @@ export function Rings(props: {
       run()
     }
     const size = new ResizeObserver(() => {
-      const { clientWidth: w, clientHeight: h } = canvas
       const shown = canvas.width > 0
-      canvas.width = Math.round(w * devicePixelRatio)
-      canvas.height = Math.round(h * devicePixelRatio)
-      if (!w) return
+      // opened again after a while: whatever kept the card busy may be over
+      if (!shown && eased && performance.now() - eased > 300000) {
+        effort(0)
+        eased = 0
+      }
+      fit()
+      if (!canvas.width) return
       // a ring that has just come on screen builds itself up again
       if (!shown) {
         scene = null
@@ -1474,10 +1536,7 @@ export function Rings(props: {
     })
     const lost = (e: Event) => e.preventDefault()
     const back = () => {
-      gl = painter(canvas)
-      gl?.load(cells)
-      wear.fresh = true
-      lanes.forEach((c, i) => c.width === LANE.w && gl?.words(i, c))
+      effort(level)
       show()
     }
     // held, the ring moves with the hand and with nothing else
