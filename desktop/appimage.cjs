@@ -60,10 +60,12 @@ async function pack() {
     execFileSync(file, ['--appimage-extract'], { cwd: work, stdio: 'ignore' })
     const dir = path.join(work, 'squashfs-root')
     // the desktop file, the description and the ID in it carry the same name
-    fs.renameSync(
-      path.join(dir, 'maratone.desktop'),
-      path.join(dir, ID + '.desktop'),
-    )
+    const entry = path.join(dir, ID + '.desktop')
+    fs.renameSync(path.join(dir, 'maratone.desktop'), entry)
+    // the AppImage is known by the one on top, app stores look for the other one
+    const apps = path.join(dir, 'usr/share/applications')
+    fs.mkdirSync(apps, { recursive: true })
+    fs.copyFileSync(entry, path.join(apps, ID + '.desktop'))
     const info = path.join(dir, 'usr/share/metainfo')
     fs.mkdirSync(info, { recursive: true })
     fs.writeFileSync(
