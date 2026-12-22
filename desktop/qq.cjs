@@ -433,11 +433,14 @@ function connect(win, gate, store) {
         Buffer.from(text || '', 'base64').toString('utf8')
       return { original: decode(r.lyric), translated: decode(r.trans) }
     },
+    /** Every quality is a file of its own here, and many songs do not have, or do
+        not give, all of them. So the lower ones are asked for in the same breath,
+        and the best one that is there is played. */
     async stream(id, level, info) {
       const formats = {
-        standard: ['M500', 'mp3', 128000],
-        exhigh: ['M800', 'mp3', 320000],
         lossless: ['F000', 'flac'],
+        exhigh: ['M800', 'mp3', 320000],
+        standard: ['M500', 'mp3', 128000],
       }
       if (
         !Object.hasOwn(formats, level) ||
@@ -445,27 +448,35 @@ function connect(win, gate, store) {
         !midOK(info.mediaMid)
       )
         throw Error('Invalid track')
-      const [prefix, ext, br] = formats[level]
+      const all = Object.keys(formats)
+      const files = all.slice(all.indexOf(level)).map((level) => {
+        const [prefix, ext, br] = formats[level]
+        return { level, br, name: prefix + info.mediaMid + '.' + ext }
+      })
       const user = await account()
       const r = await rpc('vkey.GetVkeyServer', 'CgiGetVkey', {
         guid,
-        songmid: [info.mid],
-        filename: [prefix + info.mediaMid + '.' + ext],
-        songtype: [0],
+        songmid: files.map(() => info.mid),
+        filename: files.map((f) => f.name),
+        songtype: files.map(() => 0),
         uin: String(user?.id || 0),
         loginflag: user ? 1 : 0,
         platform: '20',
       })
-      const item = r.midurlinfo?.[0]
-      if (!item?.purl || item.result !== 0)
-        return {
-          error: 'QQ 音乐未授权该音质或曲目，请检查登录、会员或切换标准音质',
-        }
-      const url = new URL(item.purl, r.sip[0])
-      if (!url.hostname.endsWith('.qq.com') || !url.pathname.includes(prefix))
+      const given = (file) =>
+        r.midurlinfo?.find(
+          (i) => i.filename === file.name && i.purl && i.result === 0,
+        )
+      const best = files.find(given)
+      if (!best) return { error: 'QQ 音乐未授权这首歌，请检查登录或会员状态' }
+      const url = new URL(given(best).purl, r.sip[0])
+      if (
+        !url.hostname.endsWith('.qq.com') ||
+        !url.pathname.includes(best.name.slice(0, 4))
+      )
         throw Error('Unexpected audio')
       url.protocol = 'https:'
-      return { url: url.href, level, br }
+      return { url: url.href, level: best.level, br: best.br }
     },
     /** The music video as one file, no larger than `height` lines. */
     async mv(id, height = 1080) {

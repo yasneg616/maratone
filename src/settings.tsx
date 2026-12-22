@@ -509,9 +509,14 @@ function Sheet() {
           name="quality"
           names={qualities}
           label={tr('网易云音质')}
-          hint={tr('没有权限时，平台会给较低的音质。')}
+          hint={tr('歌曲没有这个音质时，自动改用能播放的最高音质。')}
         />
-        <Pick name="qq-quality" names={qualities} label={tr('QQ 音乐音质')} />
+        <Pick
+          name="qq-quality"
+          names={qualities}
+          label={tr('QQ 音乐音质')}
+          hint={tr('歌曲没有这个音质时，自动改用能播放的最高音质。')}
+        />
         {phone && (
           <Pick
             name="data-quality"

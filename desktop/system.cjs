@@ -30,6 +30,7 @@ module.exports = function system(win) {
       0,
     )
 
+  let onTop = false
   const actions = {
     /** null where it cannot be had */
     login(on) {
@@ -38,8 +39,17 @@ module.exports = function system(win) {
         app.setLoginItemSettings({ openAtLogin: on, ...entry })
       return app.getLoginItemSettings(entry).openAtLogin
     },
+    /** Windows does not hear this while another window is just coming up, so it
+        is said again until it has been heard. */
     top(on) {
-      win.setAlwaysOnTop(on === true)
+      onTop = on === true
+      const put = (left) => {
+        if (win.isDestroyed()) return
+        win.setAlwaysOnTop(onTop)
+        if (left && win.isAlwaysOnTop() !== onTop)
+          setTimeout(put, 150, left - 1)
+      }
+      put(10)
       return win.isAlwaysOnTop()
     },
     /** How many of the keys another program has already taken. */

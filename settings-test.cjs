@@ -318,13 +318,14 @@ async function settings() {
       await page.waitForTimeout(200)
       console.log('Global keys:', await keys())
       await flip('窗口置顶')
-      await page.waitForTimeout(200)
-      assert.equal(
-        await app.evaluate(({ BrowserWindow }) =>
+      const top = () =>
+        app.evaluate(({ BrowserWindow }) =>
           BrowserWindow.getAllWindows()[0].isAlwaysOnTop(),
-        ),
-        true,
-      )
+        )
+      // the other parts open their windows at the same time (see system.cjs)
+      for (let i = 0; i < 20 && !(await top()); i++)
+        await page.waitForTimeout(100)
+      assert.equal(await top(), true)
     }
     await flip('全局快捷键')
     await page.waitForTimeout(200)

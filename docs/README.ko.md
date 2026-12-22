@@ -24,7 +24,7 @@ MARATONE은 독립 음악 플레이어입니다. Windows x64에서는 NetEase Cl
 
 하단 바 오른쪽 끝의 양방향 화살표에서 NetEase나 QQ Music을 선택하세요. **보관함 → 인기 차트 보기**에서 재생 가능한 곡을 누르면 다음 곡들도 대기열에 들어갑니다. 내 재생 목록을 들으려면 보관함에서 해당 서비스의 공식 페이지에 로그인한 뒤 재생 목록을 동기화하세요.
 
-QQ Music에서 곡이나 음질에 대한 권한 오류가 뜨면 표준 음질로 바꾸고 로그인 상태와 이용권을 확인하세요.
+선택한 음질이 없는 곡은 재생할 수 있는 가장 높은 음질로 자동 전환되고, 실제 음질이 곡 제목 옆에 표시됩니다. 곡 재생이 허용되지 않는다고 나오면 로그인 상태와 이용권을 확인하세요.
 
 | macOS · 설정 → 소리 → 이퀄라이저 | Linux · 대기열(예시 곡) |
 | --- | --- |
@@ -44,7 +44,7 @@ QQ Music에서 곡이나 음질에 대한 권한 오류가 뜨면 표준 음질�
 
 `MARATONE.exe`를 더블 클릭하세요. 서명되지 않은 포터블 버전은 실행할 때마다 임시 폴더에 압축을 풉니다. 로그인 상태와 로컬 플레이리스트는 현재 Windows 사용자의 앱 데이터 폴더에 저장합니다. Spotify와 Apple Music에는 WebView2 Runtime과 .NET Framework 4.8이 필요합니다.
 
-**v0.5.0**에서는 내 음악 폴더를 보관함에 넣고, 화면의 각 부분 [크기를 따로 조절](#설정)할 수 있습니다. 셔플 재생과 비슷한 곡을 계속 이어 주는 설렘 모드가 추가됐고, 링은 박자에 맞춰 튀어나오는 부채꼴 조각으로 이루어져 있습니다. v0.4.0부터는 앱 안에서 바로 [업데이트](#업데이트)할 수 있습니다. 링 화면에서는 레코드처럼 링을 돌려 재생 위치를 바꾸고, 아티스트를 눌러 아티스트 페이지를 열 수 있습니다. 목록에서 곡을 고르면 목록 전체가 이어서 재생됩니다. Spotify와 Apple Music의 뮤직비디오와 비트 효과는 [작동 방식과 제약](#spotify와-apple-music의-작동-방식과-제약)을 확인하세요.
+**v0.5.1**에서는 선택한 음질이 없는 곡도 재생할 수 있는 음질로 자동 전환됩니다. 내 음악 폴더를 보관함에 넣고, 화면의 각 부분 [크기를 따로 조절](#설정)할 수 있습니다. 셔플 재생과 비슷한 곡을 계속 이어 주는 설렘 모드가 추가됐고, 링은 박자에 맞춰 튀어나오는 부채꼴 조각으로 이루어져 있습니다. v0.4.0부터는 앱 안에서 바로 [업데이트](#업데이트)할 수 있습니다. 링 화면에서는 레코드처럼 링을 돌려 재생 위치를 바꾸고, 아티스트를 눌러 아티스트 페이지를 열 수 있습니다. 목록에서 곡을 고르면 목록 전체가 이어서 재생됩니다. Spotify와 Apple Music의 뮤직비디오와 비트 효과는 [작동 방식과 제약](#spotify와-apple-music의-작동-방식과-제약)을 확인하세요.
 
 앱 화면은 처음에 중국어 간체로 표시되며 [설정](#설정)에서 한국어로 바꿀 수 있습니다. 이 문서에서는 주요 버튼의 중국어 표기를 함께 안내합니다. MARATONE은 각 음악 서비스의 공식 앱이 아닙니다. 계정 권한, 지역, 웹사이트 변경에 따라 재생과 동기화가 제한될 수 있습니다. 하트와 플레이리스트 조작은 로그인한 계정에 반영될 수 있으므로 대상 서비스와 로컬 표시(本机)를 확인하세요.
 
@@ -107,12 +107,12 @@ v0.4.0부터 Windows 포터블 버전은 ‘설정 › 정보와 업데이트’
 
 **이 세 플랫폼 버전은 아직 테스트 중이며 안정 버전이 아닙니다.** 실행되지 않거나 갑자기 종료되거나 기능이 빠져 있을 수 있습니다. 평소에는 Windows 버전을 사용하세요.
 
-| 운영체제 | v0.5.0 | 설치 방법 |
+| 운영체제 | v0.5.1 | 설치 방법 |
 | --- | --- | --- |
-| macOS · Apple Silicon | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.5.0/MARATONE-macos-arm64.dmg) | `.dmg`를 열고 MARATONE을 응용 프로그램 폴더로 끌어다 놓은 뒤 실행하세요. |
-| macOS · Intel | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.5.0/MARATONE-macos-x64.dmg) | `.dmg`를 열고 MARATONE을 응용 프로그램 폴더로 끌어다 놓은 뒤 실행하세요. |
-| Linux · x64 | [AppImage](https://github.com/yasneg616/maratone/releases/download/v0.5.0/MARATONE-linux-x86_64.AppImage) · [tar.gz](https://github.com/yasneg616/maratone/releases/download/v0.5.0/MARATONE-linux-x64.tar.gz) | 파일이 있는 폴더에서 `chmod +x MARATONE-linux-x86_64.AppImage` 명령을 실행한 뒤 AppImage를 두 번 클릭하세요. |
-| Android 8.0+ | [APK](https://github.com/yasneg616/maratone/releases/download/v0.5.0/MARATONE-android.apk) | 휴대폰에서 `.apk`를 열고 안내에 따라 설치하세요. 서명이 바뀌면 먼저 이전 버전을 삭제해야 합니다. 이때 기기에 저장된 앱 데이터도 삭제됩니다. |
+| macOS · Apple Silicon | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.5.1/MARATONE-macos-arm64.dmg) | `.dmg`를 열고 MARATONE을 응용 프로그램 폴더로 끌어다 놓은 뒤 실행하세요. |
+| macOS · Intel | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.5.1/MARATONE-macos-x64.dmg) | `.dmg`를 열고 MARATONE을 응용 프로그램 폴더로 끌어다 놓은 뒤 실행하세요. |
+| Linux · x64 | [AppImage](https://github.com/yasneg616/maratone/releases/download/v0.5.1/MARATONE-x86_64.AppImage) · [tar.gz](https://github.com/yasneg616/maratone/releases/download/v0.5.1/MARATONE-linux-x64.tar.gz) | 파일이 있는 폴더에서 `chmod +x MARATONE-x86_64.AppImage` 명령을 실행한 뒤 AppImage를 두 번 클릭하세요. |
+| Android 8.0+ | [APK](https://github.com/yasneg616/maratone/releases/download/v0.5.1/MARATONE-android.apk) | 휴대폰에서 `.apk`를 열고 안내에 따라 설치하세요. 서명이 바뀌면 먼저 이전 버전을 삭제해야 합니다. 이때 기기에 저장된 앱 데이터도 삭제됩니다. |
 
 - NetEase Cloud Music과 QQ Music만 지원합니다. Spotify와 Apple Music은 Windows의 WebView2가, 音源通道는 Windows 미디어 세션이 필요합니다.
 - macOS 버전에는 개발자 서명이 없습니다. 처음 열 때 시스템 설정 › 개인정보 보호 및 보안에서 허용하세요.
@@ -197,7 +197,7 @@ Apple Music은 공식 사이트에서 게스트 미리 듣기를 확인했습니
 - 新建歌单은 기본적으로 로컬 목록을 만들며 비공개 NetEase 목록도 선택할 수 있습니다. 另存到本机는 목록, 앨범, 아티스트 인기곡을 복사합니다. 곡 ID와 표시 정보만 저장하며 재생에는 네트워크 연결이 필요합니다. 음원, 인증 정보, 임시 재생 주소는 저장하지 않습니다.
 - **＋** 로 추가하고 **−** 로 삭제합니다. 확정 전 대상을 확인하세요. 로컬 목록과 직접 만든 일반 목록은 이름 변경과 삭제가 가능합니다. 저장한 목록은 읽기 전용이며 좋아요 목록은 이름을 바꾸거나 삭제할 수 없습니다. 변경 후 다시 읽어 확인합니다. 실패하면 계정에서 확인하세요.
 - 아티스트나 앨범을 누르면 상세 화면이 열립니다. 재생 화면에서 가사와 대기열을 전환하고 시간 정보가 있는 줄을 누르면 해당 위치로 이동합니다. 커버나 가사가 없으면 대체 이미지나 안내를 보여 줍니다.
-- 음질 설정은 PC에 저장하며 표준, 고음질, 초고음질, 무손실, Hi-Res를 지원합니다. 실제 음질과 비트레이트는 응답에 따라 요청보다 낮을 수 있습니다. 미리 듣기만 가능하거나 권한이 없으면 재생을 멈추고 안내합니다.
+- 음질 설정은 PC에 저장하며 표준, 고음질, 초고음질, 무손실, Hi-Res를 지원합니다. 곡에 선택한 음질이 없거나 계정에 권한이 없으면 재생할 수 있는 가장 높은 음질로 자동으로 낮추며 설정은 바뀌지 않습니다. 미리 듣기만 가능하거나 권한이 전혀 없으면 재생을 멈추고 안내합니다.
 - 사이트 인터페이스는 바뀔 수 있습니다. 회원 전용 음원과 계정 변경은 서비스 권한에 따릅니다. 이 절의 클라우드 변경은 NetEase 곡에만 적용됩니다.
 
 ## 개발 및 테스트

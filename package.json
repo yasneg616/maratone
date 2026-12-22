@@ -1,20 +1,20 @@
 {
   "name": "signal-fm",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "private": true,
   "main": "desktop/main.cjs",
   "scripts": {
     "build": "node native/build.cjs && tsc --noEmit && vite build --base=./",
     "dist": "npm run build && electron-builder --win portable --x64 --publish never",
     "dist:mac": "npm run build && electron-builder --mac --publish never",
-    "dist:linux": "npm run build && electron-builder --linux --x64 --publish never",
+    "dist:linux": "npm run build && electron-builder --linux --x64 --publish never && node desktop/appimage.cjs",
     "build:android": "tsc --noEmit && vite build --config android/vite.config.mjs",
     "start": "npm run build && electron .",
     "test:players": "npm run build && node connections-test.cjs",
     "test:qq": "npm run build && node qq-test.cjs",
     "test:android": "npm run build:android && node android/test.cjs",
-    "test": "npm run build && node test.cjs && node cloud-test.cjs && node listening-test.cjs && node settings-test.cjs && node library-test.cjs && node sizes-test.cjs && node ring-test.cjs && node twin-test.cjs",
-    "test:offline": "node test.cjs && node cloud-test.cjs && node listening-test.cjs && node settings-test.cjs && node library-test.cjs && node sizes-test.cjs && node ring-test.cjs"
+    "test": "npm run build && node test.cjs && node cloud-test.cjs && node listening-test.cjs && node settings-test.cjs && node library-test.cjs && node sizes-test.cjs && node ring-test.cjs && node quality-test.cjs && node appimage-test.cjs && node twin-test.cjs",
+    "test:offline": "node test.cjs && node cloud-test.cjs && node listening-test.cjs && node settings-test.cjs && node library-test.cjs && node sizes-test.cjs && node ring-test.cjs && node quality-test.cjs && node appimage-test.cjs"
   },
   "build": {
     "appId": "local.maratone.player",
@@ -28,6 +28,8 @@
       "dist/**/*",
       "desktop/**/*",
       "!desktop/sign.cjs",
+      "!desktop/appimage.cjs",
+      "!desktop/appdata.xml",
       "!node_modules/**/*"
     ],
     "win": {
@@ -65,6 +67,9 @@
       ],
       "artifactName": "MARATONE-linux-${arch}.${ext}",
       "executableName": "maratone"
+    },
+    "appImage": {
+      "artifactName": "MARATONE-${arch}.${ext}"
     }
   },
   "dependencies": {

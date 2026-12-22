@@ -24,7 +24,7 @@ MARATONE is an independent music player. Windows x64 supports NetEase Cloud Musi
 
 Use the double arrows at the right end of the bottom bar to select NetEase or QQ Music. Open **Library → Browse top tracks** and pick a playable song. The rest of the list follows in the queue. For your own playlists, sign in through the service’s official login in Library, then sync your playlists.
 
-If QQ Music reports that a track or quality level is unavailable, try standard quality and check your sign-in and membership.
+If a song does not come in the quality you chose, the best one that can be played is used, and the quality you hear is shown beside the title. If a song is reported as unavailable, check your sign-in and membership.
 
 | macOS · Settings → Sound → Equalizer | Linux · Queue (sample tracks) |
 | --- | --- |
@@ -44,7 +44,7 @@ Screenshots from the v0.4.0 [test run](https://github.com/yasneg616/maratone/act
 
 Double-click `MARATONE.exe`. The unsigned portable app unpacks to a temporary folder each time it starts. It stores sign-in sessions and local playlists in your Windows user profile’s application data folder. Spotify and Apple Music require WebView2 Runtime and .NET Framework 4.8.
 
-Version **v0.5.0** keeps your own music folders in the library, lets you [resize every part](#settings) of the interface, adds shuffle and Pulse mode, which keeps queueing similar songs, and builds the ring from slabs that jump out on the beat. The interface follows your system language. Since v0.4.0 the player can [update itself](#updating). In ring view, turn the ring like a record to seek, and click the artist to open their page. Playing a song from a list now queues the whole list. For videos and beat effects on Spotify and Apple Music, see [how these features work and their limits](#how-spotify-and-apple-music-integration-works).
+Version **v0.5.1** switches to a quality that plays when a song does not have the one you chose. It keeps your own music folders in the library, lets you [resize every part](#settings) of the interface, adds shuffle and Pulse mode, which keeps queueing similar songs, and builds the ring from slabs that jump out on the beat. The interface follows your system language. Since v0.4.0 the player can [update itself](#updating). In ring view, turn the ring like a record to seek, and click the artist to open their page. Playing a song from a list now queues the whole list. For videos and beat effects on Spotify and Apple Music, see [how these features work and their limits](#how-spotify-and-apple-music-integration-works).
 
 The interface starts in Simplified Chinese and can be switched to English under [Settings](#settings). This guide gives the Chinese labels of key controls. MARATONE is independent of all four services. Account permissions, region and website changes can affect playback and sync. The heart and playlist controls can modify your signed-in account. Check the service and look for the local label (本机) before confirming.
 
@@ -107,12 +107,12 @@ By default the player asks GitHub once a day whether there is a new version, and
 
 **The versions for these three platforms are still being tested and are not stable.** They may fail to start, crash or lack features. Use the Windows version for everyday listening.
 
-| System | v0.5.0 | Installation |
+| System | v0.5.1 | Installation |
 | --- | --- | --- |
-| macOS · Apple Silicon | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.5.0/MARATONE-macos-arm64.dmg) | Open the `.dmg`, drag MARATONE to Applications and launch it. |
-| macOS · Intel | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.5.0/MARATONE-macos-x64.dmg) | Open the `.dmg`, drag MARATONE to Applications and launch it. |
-| Linux · x64 | [AppImage](https://github.com/yasneg616/maratone/releases/download/v0.5.0/MARATONE-linux-x86_64.AppImage) · [tar.gz](https://github.com/yasneg616/maratone/releases/download/v0.5.0/MARATONE-linux-x64.tar.gz) | In the download folder, run `chmod +x MARATONE-linux-x86_64.AppImage`, then double-click the AppImage. |
-| Android 8.0+ | [APK](https://github.com/yasneg616/maratone/releases/download/v0.5.0/MARATONE-android.apk) | Open the `.apk` on your phone and follow the prompts. If the signature changes, uninstall the old build first. This clears local app data. |
+| macOS · Apple Silicon | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.5.1/MARATONE-macos-arm64.dmg) | Open the `.dmg`, drag MARATONE to Applications and launch it. |
+| macOS · Intel | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.5.1/MARATONE-macos-x64.dmg) | Open the `.dmg`, drag MARATONE to Applications and launch it. |
+| Linux · x64 | [AppImage](https://github.com/yasneg616/maratone/releases/download/v0.5.1/MARATONE-x86_64.AppImage) · [tar.gz](https://github.com/yasneg616/maratone/releases/download/v0.5.1/MARATONE-linux-x64.tar.gz) | In the download folder, run `chmod +x MARATONE-x86_64.AppImage`, then double-click the AppImage. |
+| Android 8.0+ | [APK](https://github.com/yasneg616/maratone/releases/download/v0.5.1/MARATONE-android.apk) | Open the `.apk` on your phone and follow the prompts. If the signature changes, uninstall the old build first. This clears local app data. |
 
 - NetEase Cloud Music and QQ Music only. Spotify and Apple Music need WebView2, and Audio source needs the Windows media session.
 - The macOS app has no developer signature. Allow it under System Settings › Privacy & Security the first time you open it.
@@ -197,7 +197,7 @@ Select 网易云, open 音乐库 → 网易云官网登录 and confirm in the se
 - 新建歌单 defaults to local storage and also offers a private NetEase playlist. 另存到本机 copies a playlist, album or artist’s top tracks. Local copies store track IDs and display metadata only. Playback needs a connection. Audio, credentials and temporary stream links are excluded.
 - Use **＋** to add and **−** to remove. Check the destination before confirming. Rename or delete local and ordinary self-created NetEase playlists. Saved playlists are read-only. The liked list cannot be renamed or deleted. The app reads back cloud changes. Check your account if they fail.
 - Click artists or albums for details. Switch between lyrics and queue on the deck. Click timed lyrics to seek. Missing artwork or lyrics get a placeholder or message.
-- Quality preferences are local. Choose standard, higher, extra-high, lossless or Hi-Res. The actual quality and bitrate may be lower. Preview-only or unauthorized playback stops with a message.
+- Quality preferences are local. Choose standard, higher, extra-high, lossless or Hi-Res. Where a song does not have the chosen quality, or the account has no right to it, the best one below it is played and the setting stays as it is. Songs with a preview only, or with no rights at all, stop with a message.
 - Website interfaces can change. Subscriber playback and account edits depend on permissions. Cloud edits in this section apply only to NetEase tracks.
 
 ## Development and testing

@@ -328,12 +328,22 @@ function connect(win, gate, partition) {
         !['standard', 'higher', 'exhigh', 'lossless', 'hires'].includes(level)
       )
         throw Error('Invalid quality')
-      const { data } = await post('song/enhance/player/url/v1', {
-        ids: JSON.stringify([id]),
-        level,
-        encodeType: ['hires', 'lossless'].includes(level) ? 'flac' : 'mp3',
-      })
-      const song = data?.[0]
+      const ask = async (level) => {
+        const { data } = await post('song/enhance/player/url/v1', {
+          ids: JSON.stringify([id]),
+          level,
+          encodeType: ['hires', 'lossless'].includes(level) ? 'flac' : 'mp3',
+        })
+        return data?.[0]
+      }
+      // it sends the best it has up to this one; where that is nothing, or only a
+      // part of the song, the plain one may still be there as a whole
+      const whole = (song) => song?.url && !song.freeTrialInfo
+      let song = await ask(level)
+      if (!whole(song) && level !== 'standard') {
+        const plain = await ask('standard')
+        if (whole(plain)) song = plain
+      }
       if (song?.freeTrialInfo)
         return { error: '当前仅可试听，请确认会员权益或单曲购买状态' }
       if (!song?.url || song.code !== 200 || song.id !== id)

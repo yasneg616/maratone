@@ -24,7 +24,7 @@ MARATONE 是一款獨立音樂播放器。Windows x64 支援網易雲音樂、QQ
 
 點底部導覽列最右側的雙箭頭，選擇網易雲或 QQ 音樂。開啟「音樂庫」→「瀏覽公開歌單 · 熱歌榜」，點選可播放的歌曲，後續曲目會依序加入佇列。要聽自己的歌單，請在音樂庫透過平台官網登入，再點「同步歌單」。
 
-若 QQ 音樂提示曲目或音質未授權，請先切換至標準音質，再確認登入狀態與會員權限。
+歌曲沒有你選的音質時，會自動改用能播放的最高音質，歌名旁邊寫著實際播放的音質。若提示歌曲未授權，請確認登入狀態與會員權限。
 
 | macOS · 設定 → 聲音 → 等化器 | Linux · 播放佇列（範例曲目） |
 | --- | --- |
@@ -46,7 +46,7 @@ MARATONE 是一款獨立音樂播放器。Windows x64 支援網易雲音樂、QQ
 
 下載 `MARATONE.exe`，連按兩下即可啟動。免安裝版未經數位簽署，每次啟動會先解壓到暫時目錄。登入狀態和本機歌單儲存在目前 Windows 使用者的應用程式資料目錄中。Spotify 和 Apple Music 需要 WebView2 Runtime 和 .NET Framework 4.8。
 
-目前版本是 v0.5.0：可以把自己的音樂資料夾放進音樂庫，[逐個調整](#設定)介面上每個部分的大小，隨機播放，也可以打開心動模式一直聽相似的歌；圓環由一片片扇形拼成，跟著鼓點彈出。從 v0.4.0 起可以在程式裡直接[更新](#更新)。環盤視圖可以像刷碟一樣轉動圓環來定位，點歌手進入歌手頁；在清單裡點歌會接著播完整張清單。Spotify 和 Apple Music 的 MV 與律動見「[限制和解決辦法](#spotify-與-apple-music限制和解決辦法)」。
+目前版本是 v0.5.1：歌曲沒有所選音質時，會自動改用能播放的音質。可以把自己的音樂資料夾放進音樂庫，[逐個調整](#設定)介面上每個部分的大小，隨機播放，也可以打開心動模式一直聽相似的歌；圓環由一片片扇形拼成，跟著鼓點彈出。從 v0.4.0 起可以在程式裡直接[更新](#更新)。環盤視圖可以像刷碟一樣轉動圓環來定位，點歌手進入歌手頁；在清單裡點歌會接著播完整張清單。Spotify 和 Apple Music 的 MV 與律動見「[限制和解決辦法](#spotify-與-apple-music限制和解決辦法)」。
 
 本專案與各音樂平台無官方關聯。帳號權限、地區和平台頁面變化會影響播放與同步。紅心和歌單操作可能修改已登入的帳號，操作前請留意目標平台和「本機」（本机）標記。
 
@@ -108,12 +108,12 @@ MARATONE 是一款獨立音樂播放器。Windows x64 支援網易雲音樂、QQ
 
 **這三個平台的版本都還在測試，不是穩定版。** 可能無法啟動、閃退或缺少功能，日常使用請選 Windows 版。
 
-| 系統 | v0.5.0 | 安裝方法 |
+| 系統 | v0.5.1 | 安裝方法 |
 | --- | --- | --- |
-| macOS · Apple Silicon | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.5.0/MARATONE-macos-arm64.dmg) | 開啟 `.dmg`，將 MARATONE 拖入「應用程式」並啟動。 |
-| macOS · Intel | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.5.0/MARATONE-macos-x64.dmg) | 開啟 `.dmg`，將 MARATONE 拖入「應用程式」並啟動。 |
-| Linux · x64 | [AppImage](https://github.com/yasneg616/maratone/releases/download/v0.5.0/MARATONE-linux-x86_64.AppImage) · [tar.gz](https://github.com/yasneg616/maratone/releases/download/v0.5.0/MARATONE-linux-x64.tar.gz) | 在檔案所在目錄執行 `chmod +x MARATONE-linux-x86_64.AppImage`，再按兩下啟動。 |
-| Android 8.0+ | [APK](https://github.com/yasneg616/maratone/releases/download/v0.5.0/MARATONE-android.apk) | 在手機上開啟 `.apk`，依提示安裝。簽章變更時須先解除安裝舊版，這會清除本機資料。 |
+| macOS · Apple Silicon | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.5.1/MARATONE-macos-arm64.dmg) | 開啟 `.dmg`，將 MARATONE 拖入「應用程式」並啟動。 |
+| macOS · Intel | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.5.1/MARATONE-macos-x64.dmg) | 開啟 `.dmg`，將 MARATONE 拖入「應用程式」並啟動。 |
+| Linux · x64 | [AppImage](https://github.com/yasneg616/maratone/releases/download/v0.5.1/MARATONE-x86_64.AppImage) · [tar.gz](https://github.com/yasneg616/maratone/releases/download/v0.5.1/MARATONE-linux-x64.tar.gz) | 在檔案所在目錄執行 `chmod +x MARATONE-x86_64.AppImage`，再按兩下啟動。 |
+| Android 8.0+ | [APK](https://github.com/yasneg616/maratone/releases/download/v0.5.1/MARATONE-android.apk) | 在手機上開啟 `.apk`，依提示安裝。簽章變更時須先解除安裝舊版，這會清除本機資料。 |
 
 - 只有網易雲音樂和 QQ 音樂。Spotify 和 Apple Music 依賴 Windows 的 WebView2，「音源通道」依賴 Windows 的媒體工作階段。
 - macOS 版沒有開發者簽章，第一次開啟需要在「系統設定 › 隱私權與安全性」裡允許。
@@ -200,7 +200,7 @@ MARATONE 直接播放網易雲音樂和 QQ 音樂的音源，因此能控制 MV�
 - 「新建歌單」預設在本機建立，也可以選擇網易雲私密歌單。「另存到本機」複製目前歌單、專輯或歌手熱門歌曲。本機僅儲存網易雲曲目識別碼和展示資訊，仍需連線播放，不存音訊、登入憑證或暫時播放連結。
 - 用 + 新增歌曲，用 − 移除。確認前請看清目標。本機歌單和自己建立的普通網易雲歌單均支援改名、刪除。收藏的歌單只讀，「我喜歡的音樂」不提供改名與刪除。雲端修改會要求網易雲寫入後重新讀取，失敗請核對原帳號。
 - 點擊歌手或專輯進入詳情。播放台可切換歌詞和佇列，有時間戳的歌詞支援點擊定位。封面或歌詞缺失時使用預留圖片或文字提示。
-- 音質偏好在本機儲存，可選標準、較高、極高、無損和 Hi-Res。實際音質及位元率依據網易雲響應，可能低於所選檔位。僅允許試聽或無權限時停止並提示。
+- 音質偏好在本機儲存，可選標準、較高、極高、無損和 Hi-Res。歌曲沒有所選音質，或帳號沒有權限時，自動降到能播放的最高一檔，設定不變。僅允許試聽或完全無權限時停止並提示。
 - 網站 API 可能變化。實際會員音源和帳號寫入均取決於平台權限。本節所述雲端寫入僅針對網易雲曲目。
 
 ## 開發和驗證

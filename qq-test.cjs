@@ -18,6 +18,8 @@ async function test() {
     await p.evaluate(() => {
       localStorage.clear()
       localStorage.setItem('source', 'cloud')
+      // a guest gets no song in this quality, but has to hear it all the same
+      localStorage.setItem('qq-quality', 'lossless')
     })
     await chinese(p)
     await p.reload()
@@ -62,6 +64,13 @@ async function test() {
         document.querySelector('output')?.textContent.includes('失败'),
     )
     assert.ok(await p.locator('audio').evaluate((a) => a.currentTime > 0))
+    assert.equal(
+      await p.locator('select[aria-label=音质]').inputValue(),
+      'lossless',
+    )
+    const actual = await p.locator('.quality small').textContent()
+    assert.match(actual, /^实际 (标准 · 128|极高 · 320) kbps$/)
+    console.log('Lossless was chosen,', actual)
     await click('歌词')
     await p.waitForSelector('.lyrics button')
     await p.waitForFunction(

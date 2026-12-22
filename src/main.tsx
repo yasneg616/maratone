@@ -701,7 +701,8 @@ function Player({
     if (track?.cloudId && audio.current?.hasAttribute('src'))
       void select(index, tracks, quality, true)
   }, [quality])
-  const [actual, setActual] = useState('')
+  /** what the platform has sent, which may be less than what was asked for */
+  const [actual, setActual] = useState<{ level?: string; br?: number }>()
   const request = useRef(0)
   const [searchId, nextSearch] = useState(0)
   const [keyword, setKeyword] = useState('')
@@ -878,7 +879,7 @@ function Player({
     setIndex(next)
     if (!changing) {
       setPosition(start)
-      setActual('')
+      setActual(undefined)
     }
     const item = list[next]
     const player = audio.current!
@@ -912,14 +913,7 @@ function Player({
         const at = resume ? player.currentTime : start
         player.src = result.url
         if (at) player.currentTime = at
-        setActual(
-          [
-            result.level && qualities[result.level],
-            result.br && Math.round(result.br / 1000) + ' kbps',
-          ]
-            .filter(Boolean)
-            .join(' · '),
-        )
+        setActual({ level: result.level, br: result.br })
         setError('')
         if (paused) return
       } catch {
@@ -1107,7 +1101,7 @@ function Player({
     player.load()
     setPlaying(false)
     setPosition(0)
-    setActual('')
+    setActual(undefined)
     setError('')
     endHeart()
     setTracks(cloudTracks(songs))
@@ -1241,7 +1235,7 @@ function Player({
       : './1.jpg'
     : './' + track.cover + '.jpg'
   const grade = track.cloudId
-    ? codes[quality] || 'STD'
+    ? codes[actual?.level || quality] || 'STD'
     : kinds[track.source] || 'LOCAL'
   // two controls that stand in the deck, and in the ring's strip while that is
   // open (the deck is gone then)
@@ -1442,7 +1436,12 @@ function Player({
                     {actual &&
                       tr('实际') +
                         ' ' +
-                        actual.split(' · ').map(tr).join(' · ')}
+                        [
+                          actual.level && tr(qualities[actual.level]),
+                          actual.br && Math.round(actual.br / 1000) + ' kbps',
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
                   </small>
                 </span>
               )}

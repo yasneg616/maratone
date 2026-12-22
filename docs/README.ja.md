@@ -24,7 +24,7 @@ MARATONE は独立系の音楽プレーヤーです。Windows x64 では NetEase
 
 下部バー右端の二重矢印で NetEase または QQ Music を選びます。「ライブラリ」→「人気曲を見る」で再生できる曲を選ぶと、続きの曲もキューに入ります。自分のプレイリストを聴くには、ライブラリから各サービスの公式ページでログインし、プレイリストを同期します。
 
-QQ Music で楽曲や音質の利用権限に関するエラーが出たら、標準音質に切り替え、ログイン状態と会員資格を確認してください。
+選んだ音質がない曲は、再生できる最も高い音質に自動で切り替わり、実際の音質が曲名の横に表示されます。曲の再生が許可されていないと表示されたら、ログイン状態と会員資格を確認してください。
 
 | macOS · 設定 → サウンド → イコライザー | Linux · キュー（サンプル曲） |
 | --- | --- |
@@ -44,7 +44,7 @@ QQ Music で楽曲や音質の利用権限に関するエラーが出たら、�
 
 `MARATONE.exe` をダブルクリックします。ポータブル版は未署名で、起動時に毎回一時フォルダーへ展開されます。ログイン状態とローカルのプレイリストは、現在の Windows ユーザーのアプリデータフォルダーに保存されます。Spotify と Apple Music には WebView2 Runtime と .NET Framework 4.8 が必要です。
 
-**v0.5.0** では、手持ちの音楽フォルダーをライブラリに登録でき、画面の各部分の[大きさを個別に調整](#設定)できます。シャッフル再生と、似た曲を流し続けるときめきモードも加わり、リングは拍に合わせて飛び出す扇形の板で組み立てられています。v0.4.0 からはアプリ内で[更新](#アプリの更新)できます。リング表示では、レコードのようにリングを回して再生位置を変えられ、アーティスト名からアーティストページを開けます。リストの曲を選ぶと、リスト全体が続けて再生されます。Spotify と Apple Music の MV とリズム表示については[仕組みと制限](#spotify-と-apple-music-の仕組みと制限)をご覧ください。
+**v0.5.1** では、選んだ音質がない曲も、再生できる音質に自動で切り替わります。手持ちの音楽フォルダーをライブラリに登録でき、画面の各部分の[大きさを個別に調整](#設定)できます。シャッフル再生と、似た曲を流し続けるときめきモードも加わり、リングは拍に合わせて飛び出す扇形の板で組み立てられています。v0.4.0 からはアプリ内で[更新](#アプリの更新)できます。リング表示では、レコードのようにリングを回して再生位置を変えられ、アーティスト名からアーティストページを開けます。リストの曲を選ぶと、リスト全体が続けて再生されます。Spotify と Apple Music の MV とリズム表示については[仕組みと制限](#spotify-と-apple-music-の仕組みと制限)をご覧ください。
 
 画面の表示言語は初期状態では簡体字中国語で、[設定](#設定)で日本語に切り替えられます。以下では主なボタンの中国語表記を併記します。MARATONE は各サービスの非公式アプリです。アカウント権限、地域、サイトの変更により再生や同期が制限される場合があります。ハートやプレイリストの操作はログイン中のアカウントに反映されることがあります。操作先と「本机」（この PC）の表示をご確認ください。
 
@@ -107,12 +107,12 @@ v0.4.0 以降の Windows ポータブル版は「設定 › 情報と更新」�
 
 **この 3 つのプラットフォーム版はまだテスト中で、安定版ではありません。** 起動しない、途中で落ちる、機能が足りないことがあります。普段使いには Windows 版をお使いください。
 
-| OS | v0.5.0 | インストール方法 |
+| OS | v0.5.1 | インストール方法 |
 | --- | --- | --- |
-| macOS · Apple Silicon | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.5.0/MARATONE-macos-arm64.dmg) | `.dmg` を開き、MARATONE を「アプリケーション」にドラッグして起動します。 |
-| macOS · Intel | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.5.0/MARATONE-macos-x64.dmg) | `.dmg` を開き、MARATONE を「アプリケーション」にドラッグして起動します。 |
-| Linux · x64 | [AppImage](https://github.com/yasneg616/maratone/releases/download/v0.5.0/MARATONE-linux-x86_64.AppImage) · [tar.gz](https://github.com/yasneg616/maratone/releases/download/v0.5.0/MARATONE-linux-x64.tar.gz) | ファイルのある場所で `chmod +x MARATONE-linux-x86_64.AppImage` を実行し、AppImage をダブルクリックします。 |
-| Android 8.0+ | [APK](https://github.com/yasneg616/maratone/releases/download/v0.5.0/MARATONE-android.apk) | スマートフォンで `.apk` を開いてインストールします。署名が変わった場合は先に旧版をアンインストールしてください。端末内のアプリデータは削除されます。 |
+| macOS · Apple Silicon | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.5.1/MARATONE-macos-arm64.dmg) | `.dmg` を開き、MARATONE を「アプリケーション」にドラッグして起動します。 |
+| macOS · Intel | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.5.1/MARATONE-macos-x64.dmg) | `.dmg` を開き、MARATONE を「アプリケーション」にドラッグして起動します。 |
+| Linux · x64 | [AppImage](https://github.com/yasneg616/maratone/releases/download/v0.5.1/MARATONE-x86_64.AppImage) · [tar.gz](https://github.com/yasneg616/maratone/releases/download/v0.5.1/MARATONE-linux-x64.tar.gz) | ファイルのある場所で `chmod +x MARATONE-x86_64.AppImage` を実行し、AppImage をダブルクリックします。 |
+| Android 8.0+ | [APK](https://github.com/yasneg616/maratone/releases/download/v0.5.1/MARATONE-android.apk) | スマートフォンで `.apk` を開いてインストールします。署名が変わった場合は先に旧版をアンインストールしてください。端末内のアプリデータは削除されます。 |
 
 - 使えるのは NetEase Cloud Music と QQ Music だけです。Spotify と Apple Music は Windows の WebView2、「音源通道」は Windows のメディアセッションが必要です。
 - macOS 版には開発者署名がありません。初回は「システム設定 › プライバシーとセキュリティ」で許可してください。
@@ -197,7 +197,7 @@ Apple Music は公式サイトでゲスト試聴を確認しました。Spotify 
 - 「新建歌单」は標準でローカルに作成し、非公開の NetEase リストも選べます。「另存到本机」はリスト、アルバム、人気曲をコピーします。保存するのは曲 ID と表示情報のみです。再生には接続が必要で、音声、認証情報、一時 URL は保存しません。
 - 「＋」 で追加、「−」 で削除します。確定前に対象を確認してください。ローカルと通常の自作リストは改名・削除できます。保存済みリストは読み取り専用で、お気に入りは改名・削除できません。変更後に再取得し、失敗した場合はアカウント側で確認してください。
 - アーティスト名やアルバム名で詳細を開きます。再生画面で歌詞とキューを切り替え、時刻付き歌詞を押すと移動します。ジャケットや歌詞がないときは代替画像や案内を表示します。
-- 音質は標準、高音質、最高音質、ロスレス、Hi-Res から選び PC に保存します。実際の音質とビットレートは応答次第で指定値を下回る場合があります。試聴限定または権限がない場合は再生を止めて案内します。
+- 音質は標準、高音質、最高音質、ロスレス、Hi-Res から選び PC に保存します。選んだ音質が曲にない場合や権限がない場合は、再生できる最も高い音質に自動で下げ、設定は変えません。試聴のみの曲や権限がまったくない曲は、再生を止めて案内します。
 - サイトの仕様は変わる場合があります。会員向け音源やアカウントの変更には権限が必要です。この節のクラウドへの変更は NetEase 曲だけが対象です。
 
 ## 開発とテスト

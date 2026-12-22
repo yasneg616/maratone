@@ -24,7 +24,7 @@ MARATONE 是一款独立音乐播放器。Windows x64 支持网易云音乐、QQ
 
 点击底栏最右侧的双箭头，选择网易云或 QQ 音乐。打开「音乐库」→「浏览公开歌单 · 热歌榜」，点一首可播放的歌，后面的曲目会依次加入队列。想听自己的歌单，在音乐库点对应平台的官网登录按钮，登录后点「同步歌单」。
 
-如果 QQ 音乐提示曲目或音质未授权，先切换到标准音质，再检查登录状态和会员权限。
+歌曲没有你选的音质时，会自动改用能播放的最高音质，歌名旁边写着实际播放的音质。如果提示歌曲未授权，检查登录状态和会员权限。
 
 | macOS · 设置 → 声音 → 均衡器 | Linux · 播放队列（示例曲目） |
 | --- | --- |
@@ -44,7 +44,7 @@ MARATONE 是一款独立音乐播放器。Windows x64 支持网易云音乐、QQ
 
 下载 `MARATONE.exe`，双击即可启动。便携版未签名，每次启动会先解压到临时目录。登录状态和本机歌单保存在当前 Windows 用户的应用数据目录中。Spotify 和 Apple Music 需要 WebView2 Runtime 和 .NET Framework 4.8。
 
-当前版本是 v0.5.0：可以把自己的音乐文件夹放进音乐库，[逐个调整](#设置)界面上每个部分的大小，随机播放，也可以打开心动模式一直听相似的歌；圆环由一片片扇形拼成，跟着鼓点弹出。从 v0.4.0 起可以在程序里直接[更新](#更新)。环盘视图可以像打碟一样转动圆环来定位，点歌手进入歌手页；在清单里点歌会接着播完整张清单。Spotify 和 Apple Music 的 MV 与律动见「[限制和解决办法](#spotify-与-apple-music限制和解决办法)」。
+当前版本是 v0.5.1：歌曲没有所选音质时，会自动改用能播放的音质。可以把自己的音乐文件夹放进音乐库，[逐个调整](#设置)界面上每个部分的大小，随机播放，也可以打开心动模式一直听相似的歌；圆环由一片片扇形拼成，跟着鼓点弹出。从 v0.4.0 起可以在程序里直接[更新](#更新)。环盘视图可以像打碟一样转动圆环来定位，点歌手进入歌手页；在清单里点歌会接着播完整张清单。Spotify 和 Apple Music 的 MV 与律动见「[限制和解决办法](#spotify-与-apple-music限制和解决办法)」。
 
 本项目与各音乐平台无官方关联。账号权限、地区和平台页面变化会影响播放与同步。红心和歌单操作可能修改已登录的账号，操作前请留意目标平台和「本机」标记。
 
@@ -106,12 +106,12 @@ MARATONE 是一款独立音乐播放器。Windows x64 支持网易云音乐、QQ
 
 **这三个平台的版本都还在测试，不是稳定版。** 可能无法启动、闪退或缺少功能，日常使用请选 Windows 版。
 
-| 系统 | v0.5.0 | 安装方法 |
+| 系统 | v0.5.1 | 安装方法 |
 | --- | --- | --- |
-| macOS · Apple Silicon | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.5.0/MARATONE-macos-arm64.dmg) | 打开 `.dmg`，将 MARATONE 拖入「应用程序」并启动。 |
-| macOS · Intel | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.5.0/MARATONE-macos-x64.dmg) | 打开 `.dmg`，将 MARATONE 拖入「应用程序」并启动。 |
-| Linux · x64 | [AppImage](https://github.com/yasneg616/maratone/releases/download/v0.5.0/MARATONE-linux-x86_64.AppImage) · [tar.gz](https://github.com/yasneg616/maratone/releases/download/v0.5.0/MARATONE-linux-x64.tar.gz) | 在文件所在目录执行 `chmod +x MARATONE-linux-x86_64.AppImage`，再双击运行。 |
-| Android 8.0+ | [APK](https://github.com/yasneg616/maratone/releases/download/v0.5.0/MARATONE-android.apk) | 在手机上打开 `.apk`，按提示安装。更换签名时需先卸载旧版，卸载会清除本机数据。 |
+| macOS · Apple Silicon | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.5.1/MARATONE-macos-arm64.dmg) | 打开 `.dmg`，将 MARATONE 拖入「应用程序」并启动。 |
+| macOS · Intel | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.5.1/MARATONE-macos-x64.dmg) | 打开 `.dmg`，将 MARATONE 拖入「应用程序」并启动。 |
+| Linux · x64 | [AppImage](https://github.com/yasneg616/maratone/releases/download/v0.5.1/MARATONE-x86_64.AppImage) · [tar.gz](https://github.com/yasneg616/maratone/releases/download/v0.5.1/MARATONE-linux-x64.tar.gz) | 在文件所在目录执行 `chmod +x MARATONE-x86_64.AppImage`，再双击运行。 |
+| Android 8.0+ | [APK](https://github.com/yasneg616/maratone/releases/download/v0.5.1/MARATONE-android.apk) | 在手机上打开 `.apk`，按提示安装。更换签名时需先卸载旧版，卸载会清除本机数据。 |
 
 - 只有网易云音乐和 QQ 音乐。Spotify 和 Apple Music 依赖 Windows 的 WebView2，「音源通道」依赖 Windows 的媒体会话。
 - macOS 版没有开发者签名，第一次打开需要在「系统设置 › 隐私与安全性」里允许。
@@ -200,7 +200,7 @@ MARATONE 是一款独立音乐播放器。Windows x64 支持网易云音乐、QQ
 - 「新建歌单」默认在本机创建，也可以选择网易云私密歌单。「另存到本机」复制当前歌单、专辑或歌手热门歌曲。本机仅保存网易云曲目标识和展示信息，仍需联网播放，不存音频、登录凭据或临时播放链接。
 - 用 + 添加歌曲，用 − 移除。确认前请看清目标。本机歌单和自己创建的普通网易云歌单均支持改名、删除。收藏的歌单只读，「我喜欢的音乐」不提供改名与删除。云端修改会请求网易云写入后重新读取，失败请核对原账号。
 - 点击歌手或专辑进入详情。播放台可切换歌词和队列，有时间戳的歌词支持点击定位。封面或歌词缺失时使用占位图或文字提示。
-- 音质偏好在本机保存，可选标准、较高、极高、无损和 Hi-Res。实际音质及码率依据网易云响应，可能低于所选档位。仅允许试听或无权限时停止并提示。
+- 音质偏好在本机保存，可选标准、较高、极高、无损和 Hi-Res。歌曲没有所选音质，或者账号没有权限时，自动降到能播放的最高一档，设置不变。仅允许试听或完全无权限时停止并提示。
 - 网站接口可能变化。实际会员音源和账号写入均取决于平台权限。本节所述云端写入仅针对网易云曲目。
 
 ## 开发和验证
