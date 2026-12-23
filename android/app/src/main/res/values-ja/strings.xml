@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="elsewhere">ここでは %s を開けません。電話番号など、別の方法でログインしてください</string>
+</resources>

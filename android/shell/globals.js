@@ -14,3 +14,14 @@ globalThis.Buffer = {
     return whole
   },
 }
+
+// Web views before version 116 cannot listen to several signals at once.
+AbortSignal.any ||= (signals) => {
+  const any = new AbortController()
+  for (const signal of signals) {
+    const end = () => any.abort(signal.reason)
+    if (signal.aborted) end()
+    else signal.addEventListener('abort', end, { signal: any.signal })
+  }
+  return any.signal
+}

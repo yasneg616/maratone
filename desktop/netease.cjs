@@ -1,5 +1,6 @@
-const { ipcMain, session, BrowserWindow } = require('electron')
+const { ipcMain, session } = require('electron')
 const sounds = require('./sound.cjs')
+const website = require('./website.cjs')
 
 function connect(win, gate, partition) {
   const origin = 'https://music.163.com'
@@ -28,6 +29,11 @@ function connect(win, gate, partition) {
     const { code, profile } = await post('nuser/account/get')
     if (code !== 200) throw Error('Account')
     return profile && { id: profile.userId, name: profile.nickname }
+  }
+  /** An old cookie may still lie there, so the server has the last word. */
+  async function entered() {
+    const [mark] = await partition.cookies.get({ url: origin, name: 'MUSIC_U' })
+    return !!mark && !!(await account())
   }
   function songInfo(t, id = t.id) {
     const artists = (t?.ar || []).map(({ id, name }) => ({ id, name }))
@@ -103,54 +109,14 @@ function connect(win, gate, partition) {
       if (!songs.length) throw Error('Radio unavailable')
       return { songs, kind: 'radio' }
     },
-    async login() {
-      const popup = new BrowserWindow({
-        parent: win,
-        modal: true,
-        width: 1060,
-        height: 760,
-        autoHideMenuBar: true,
-        webPreferences: {
-          session: partition,
-          sandbox: true,
-          contextIsolation: true,
-          nodeIntegration: false,
-        },
-      })
-      popup.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-      const restrict = (event, url) => {
-        if (new URL(url).origin !== origin) event.preventDefault()
-      }
-      popup.webContents.on('will-navigate', restrict)
-      popup.webContents.on('will-redirect', restrict)
-      const closed = new Promise((resolve) =>
-        popup.once('closed', () => resolve()),
-      )
-      let checking = false
-      const timer = setInterval(async () => {
-        if (checking || popup.isDestroyed()) return
-        checking = true
-        try {
-          if ((await account()) && !popup.isDestroyed()) popup.close()
-        } catch {
-          /* A failed account check should not interrupt the login page. */
-        } finally {
-          checking = false
-        }
-      }, 3500)
-      try {
-        // Closing while subresources load can reject loadURL even after the QR is visible.
-        void popup.loadURL(origin + '/#/login').catch(() => {
-          if (!popup.isDestroyed())
-            popup.setTitle('网易云登录页加载中断，请关闭后重试')
-        })
-        await closed
-        await partition.cookies.flushStore()
-      } finally {
-        clearInterval(timer)
-        if (!popup.isDestroyed()) popup.close()
-      }
-    },
+    login: () =>
+      website(win, partition, {
+        url: origin + '/#/login',
+        own: '163.com',
+        through: ['qq.com', 'weibo.com', 'sina.com.cn'],
+        name: '网易云音乐',
+        done: entered,
+      }),
     async logout() {
       await partition.clearStorageData()
       await partition.cookies.flushStore()

@@ -32,6 +32,7 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -181,8 +182,11 @@ public class MainActivity extends Activity {
                 : ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT);
     }
 
-    /** A platform's own sign-in page over the player. It never sees the bridge. */
-    private void visit(String url, String domain) {
+    /**
+     * A platform's own sign-in page over the player, which may lead to these hosts and
+     * nowhere else. It never sees the bridge.
+     */
+    private void visit(String url, String[] hosts) {
         shut();
         int unit = Math.round(getResources().getDisplayMetrics().density * 48);
         TextView close = new TextView(this);
@@ -212,12 +216,25 @@ public class MainActivity extends Activity {
         settings.setBuiltInZoomControls(true);
         settings.setDisplayZoomControls(false);
         CookieManager.getInstance().setAcceptThirdPartyCookies(site, true);
+        // without one, what the page says in a box of its own never shows
+        site.setWebChromeClient(new WebChromeClient());
         site.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri to = request.getUrl();
-                if (!"https".equals(to.getScheme())) return true;
-                return request.isForMainFrame() && !within(to.getHost(), domain);
+                String scheme = String.valueOf(to.getScheme());
+                boolean web = scheme.equals("https") || scheme.equals("http");
+                boolean known = false;
+                for (String host : hosts) known |= within(to.getHost(), host);
+                if (!request.isForMainFrame() && web) return !scheme.equals("https");
+                if (web && known) {
+                    if (scheme.equals("https")) return false;
+                    // NetEase names its own page by http on the way back from Weibo
+                    view.loadUrl(to.buildUpon().scheme("https").build().toString());
+                } else if (web) refuse(to.getHost());
+                // another app; a page may try for one by itself, and then nobody asked
+                else if (request.hasGesture() || scheme.equals("wtloginmqq")) refuse(scheme + "://");
+                return true;
             }
 
             @Override
@@ -238,6 +255,11 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         root.addView(visit, fill());
         site.loadUrl(url);
+    }
+
+    /** A button that leads nowhere has to say so. */
+    private void refuse(String what) {
+        Toast.makeText(this, getString(R.string.elsewhere, what), Toast.LENGTH_LONG).show();
     }
 
     private void shut() {
@@ -291,8 +313,8 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void open(String url, String domain) {
-            main.post(() -> visit(url, domain));
+        public void open(String url, String hosts) {
+            main.post(() -> visit(url, hosts.split(" ")));
         }
 
         @JavascriptInterface

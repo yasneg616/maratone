@@ -84,13 +84,20 @@ export class BrowserWindow {
   }
   async loadURL(url) {
     // what a phone gets at these addresses has no way to sign in, or only a code
-    // to scan, which it cannot do to itself
+    // to scan, which it cannot do to itself; NetEase would first ask the phone
+    // company who this is, and only goes on to a text message when that fails
     const phone = {
-      '163.com': 'https://music.163.com/m/login',
+      '163.com': 'https://music.163.com/m/login?forceCaptchaLogin=1',
       'kugou.com':
         'https://login-user.kugou.com/login/?appid=1014&ref=https://www.kugou.com/reg/web/&redirect_uri=https://staticssl.kugou.com/common/html/login/regok.htm',
     }
-    Native.open(phone[this.#site] || url, this.#site)
+    // where the sign-in may lead to. NetEase's by QQ is left out: on a phone it
+    // needs the QQ app, and its cookies would pass for an account of QQ Music.
+    const through = { '163.com': ['weibo.com', 'weibo.cn', 'sina.com.cn'] }
+    Native.open(
+      phone[this.#site] || url,
+      [this.#site, ...(through[this.#site] || [])].join(' '),
+    )
   }
   setTitle() {}
   isDestroyed() {

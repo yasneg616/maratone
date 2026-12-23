@@ -55,6 +55,8 @@ jobs:
       - if: ${{ !cancelled() }}
         run: node cloud-test.cjs
       - if: ${{ !cancelled() }}
+        run: node cloud-login-test.cjs
+      - if: ${{ !cancelled() }}
         run: node listening-test.cjs
       - if: ${{ !cancelled() }}
         run: node settings-test.cjs

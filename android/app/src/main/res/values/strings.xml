@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="elsewhere">%s can’t be opened here. Please sign in another way, for example with your phone number.</string>
+</resources>

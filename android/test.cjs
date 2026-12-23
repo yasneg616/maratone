@@ -27,7 +27,7 @@ const types = {
 }
 
 // Somebody who came to QQ Music by WeChat. Nothing made up is sent to a server:
-// what is asked in this name is answered here.
+// what is asked in this name, or in that of NetEase's Tester, is answered here.
 const MEMBER = '1152921500000000123'
 const wanted = []
 
@@ -36,6 +36,22 @@ async function answer(route) {
   const asked = route.request().headers()
   const ask = (name) => decodeURIComponent(asked[name] || '')
   const { pathname, searchParams } = new URL(ask('x-url'))
+  const netease = {
+    '/api/nuser/account/get': (signed) => ({
+      code: 200,
+      profile: signed ? { userId: 1, nickname: 'Tester' } : null,
+    }),
+    '/api/user/playlist': () => ({ code: 200, playlist: [], more: false }),
+  }[pathname]
+  if (netease) {
+    const signed = route.request().frame()
+    return route.fulfill({
+      contentType: 'application/octet-stream',
+      body: JSON.stringify(
+        netease(await signed.evaluate(() => !!told.netease)),
+      ),
+    })
+  }
   if (/fcg_user_created_diss|fcg_get_profile_order_asset/.test(pathname)) {
     wanted.push(searchParams.get('hostuin') || searchParams.get('userid'))
     return route.fulfill({
@@ -78,15 +94,19 @@ async function browser() {
       'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/140.0.0.0 Mobile Safari/537.36',
   })
   await phone.addInitScript(() => {
+    // as in a web view that was not brought up to date
+    delete AbortSignal.any
     window.told = {}
     window.Native = {
-      cookies: (url) => (/qq\.com/.test(url) && told.member) || '',
+      cookies: (url) =>
+        (/qq\.com/.test(url) ? told.member : /163/.test(url) && told.netease) ||
+        '',
       flush() {},
       forget: (domain) => {
         told.forget = domain
-        told.member = ''
+        told.member = told.netease = ''
       },
-      open: (url, domain) => (told.open = [url, domain]),
+      open: (url, hosts) => (told.open = [url, hosts]),
       shut: () => shell.closed(),
       immersive: (on) => (told.immersive = on),
       now: (song) => (told.now = JSON.parse(song)),
@@ -393,6 +413,7 @@ async function test(part) {
     await page.waitForTimeout(1200)
     await shot(name)
     if (!device) await signIn(name)
+    else if (name === 'cloud') await wayBack()
     // a song of the chart plays, and the rest of the chart comes after it
     const free = page.locator('.songrow').filter({ hasNotText: 'VIP' })
     const filmed = free.filter({ has: page.locator('.mv') })
@@ -495,36 +516,77 @@ async function test(part) {
     if (device) await shell('svc wifi enable')
     console.log('Asked before a video over mobile data')
   }
+  /** The real web view: the way back from Weibo is written with http, which it
+      may not go, and it does not go to a host that was not named. */
+  async function wayBack() {
+    const site = () =>
+      page
+        .context()
+        .pages()
+        .find((other) => other !== page)
+    await page.evaluate(() =>
+      Native.open('https://music.163.com/back/weibo', '163.com weibo.com'),
+    )
+    let at = ''
+    for (let i = 0; i < 40 && !at.includes('/back/sns'); i++) {
+      await page.waitForTimeout(500)
+      at = site()?.url() || ''
+    }
+    console.log('The way back from Weibo:', at)
+    assert.match(at, /^https:\/\/music\.163\.com\/back\/sns\?/)
+    await site().evaluate(() => void (location.href = 'https://example.com/'))
+    await page.waitForTimeout(1500)
+    await shot('refused')
+    assert.match(site().url(), /^https:\/\/music\.163\.com\//)
+    await page.evaluate(() => Native.shut())
+    await page.waitForTimeout(500)
+  }
   async function signIn(name) {
     await page
       .getByRole('button', { name: /官网登录/ })
       .first()
       .tap()
     await page.waitForFunction(() => told.open)
-    const [url, domain] = await page.evaluate(() => told.open)
-    assert.ok(new URL(url).hostname.endsWith(domain), url)
-    console.log(name, 'signs in at', url)
-    if (name !== 'qq') return page.evaluate(() => shell.closed())
+    const [url, hosts] = await page.evaluate(() => told.open)
+    const [own, ...through] = hosts.split(' ')
+    assert.ok(new URL(url).hostname.endsWith(own), url)
+    // a cookie of qq.com would pass for an account of QQ Music
+    assert.ok(!through.includes('qq.com'))
+    console.log(name, 'signs in at', url, 'through', through.join(', ') || '-')
+    if (name === 'cloud') assert.ok(through.includes('weibo.com'))
+    if (name === 'kugou') return page.evaluate(() => shell.closed())
     // the page over the player closes by itself, and the player knows who it is
-    await page.evaluate((id) => {
-      told.member = `wxopenid=openid; wxuin=${id}; qm_keyst=made-up`
-    }, MEMBER)
+    await page.evaluate(
+      (id) => {
+        if (id) told.member = `wxopenid=openid; wxuin=${id}; qm_keyst=made-up`
+        else told.netease = 'MUSIC_U=made-up'
+      },
+      name === 'qq' && MEMBER,
+    )
     await page.waitForSelector('.rail button.active:not([aria-label])')
-    const user = await page.evaluate(() => window.media.qq('account'))
-    assert.equal(user.id, MEMBER)
-    assert.ok(wanted.length >= 2)
-    assert.deepEqual([...new Set(wanted)], [MEMBER])
+    if (name === 'qq') {
+      const user = await page.evaluate(() => window.media.qq('account'))
+      assert.equal(user.id, MEMBER)
+      assert.ok(wanted.length >= 2)
+      assert.deepEqual([...new Set(wanted)], [MEMBER])
+    }
     await tap(page.locator('.rail button').nth(1))
-    await page.getByText('QQ 音乐 · ' + MEMBER.slice(-4)).waitFor()
+    await page
+      .getByText(name === 'qq' ? 'QQ 音乐 · ' + MEMBER.slice(-4) : 'Tester')
+      .first()
+      .waitFor()
     await page.waitForTimeout(500)
     await fits()
-    await shot('qq-signed-in')
+    await shot(name + '-signed-in')
     await press('退出登录')
     await page
       .getByRole('button', { name: /官网登录/ })
       .first()
       .waitFor()
-    assert.equal(await page.evaluate(() => told.forget), 'qq.com')
+    assert.equal(
+      await page.evaluate(() => told.forget),
+      name === 'qq' ? 'qq.com' : '163.com',
+    )
     await tap(page.getByRole('button', { name: /^浏览公开歌单/ }))
     await page.locator('.songrow').nth(3).waitFor({ timeout: 30000 })
   }
