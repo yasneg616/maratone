@@ -3638,7 +3638,11 @@ dialog.arc.idle {
     min-height: 0;
     max-width: 100%;
     margin-top: 0;
+    /* the characters of a phone are higher than their line: the dark behind them may
+       stand out by that much, and takes no room */
     overflow: hidden;
+    overflow: clip;
+    overflow-clip-margin: 0.16em;
     font-size: clamp(20px, 5vw, 48px);
     line-height: 1.36;
     text-wrap: balance;
