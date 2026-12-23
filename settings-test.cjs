@@ -38,8 +38,12 @@ async function launch(profile) {
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   const open = async (part) => {
-    if (!(await page.locator('dialog.settings').count()))
+    // a slow computer may not listen yet when the page is already there
+    const settings = page.locator('dialog.settings')
+    while (!(await settings.count())) {
       await page.keyboard.press(',')
+      await settings.waitFor({ timeout: 3000 }).catch(() => {})
+    }
     await page.locator('.setup nav').getByRole('button', { name: part }).click()
   }
   const close = async () => {
