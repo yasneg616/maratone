@@ -31,6 +31,24 @@ ipcMain.handle('session', async (_, action) => {
   })
 })
 
+/** Windows answers a pointer over minimise and maximise with a grey that cannot be
+    seen on graphite. The page puts a block of its own under the one that is meant;
+    what it is told here is which one that is. */
+function caption(win) {
+  const keys = { 8: 'min', 9: 'max' }
+  let over = ''
+  const tell = (key) => {
+    if (key === over || win.isDestroyed()) return
+    over = key
+    win.webContents.send('caption', key)
+  }
+  // the pointer moves over the window's frame, and leaves it
+  win.hookWindowMessage(0xa0, (place) => tell(keys[place.readUInt32LE()] || ''))
+  win.hookWindowMessage(0x2a2, () => tell(''))
+  win.on('minimize', () => tell(''))
+}
+
+const windows = process.platform === 'win32'
 if (!app.requestSingleInstanceLock()) app.quit()
 else
   app.whenReady().then(() => {
@@ -41,15 +59,16 @@ else
       minWidth: 420,
       minHeight: 680,
       backgroundColor: '#151517',
-      icon: path.join(
-        __dirname,
-        process.platform === 'win32' ? 'icon.ico' : 'icon.png',
-      ),
+      icon: path.join(__dirname, windows ? 'icon.ico' : 'icon.png'),
       autoHideMenuBar: true,
       // Marathon HUD runs to the top edge; the native caption buttons sit on its graphite corner.
       titleBarStyle: 'hidden',
       trafficLightPosition: { x: 16, y: 17 },
-      titleBarOverlay: { color: '#151517', symbolColor: '#E4E5E8', height: 48 },
+      titleBarOverlay: {
+        color: windows ? '#00000000' : '#151517',
+        symbolColor: '#E4E5E8',
+        height: 48,
+      },
       webPreferences: {
         preload: path.join(__dirname, 'preload.cjs'),
         sandbox: true,
@@ -59,6 +78,7 @@ else
     })
     // first of those that listen to the close button
     const { show } = require('./tray.cjs')(win)
+    if (windows) caption(win)
     app.on('second-instance', show)
     const gate = require('./connections.cjs')(win)
     require('./netease.cjs')(win, gate('cloud'))

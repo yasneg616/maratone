@@ -1,4 +1,8 @@
 const { contextBridge, ipcRenderer } = require('electron')
+// which of the window's own buttons the pointer is over; relay.css shows it
+ipcRenderer.on('caption', (_, key) => {
+  document.documentElement.dataset.caption = key
+})
 contextBridge.exposeInMainWorld('media', {
   os: process.platform,
   connection: (action, next) => ipcRenderer.invoke('connection', action, next),

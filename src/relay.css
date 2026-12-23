@@ -103,6 +103,32 @@
   font-synthesis: none;
   font-variant-numeric: tabular-nums;
 }
+/* The pointer over minimise or maximise: Windows only draws the signs there, the
+   block under them is ours (desktop/main.cjs says which). An open dialog covers the
+   page, so its backdrop shows the block as well. */
+:root:is([data-caption="min"], [data-caption="max"]) {
+  --key: calc(var(--wco) / 3);
+  --key-at: right var(--key) top;
+  --keys:
+    linear-gradient(var(--a, #c4ef1c) 0 0) var(--key-at)
+      calc(var(--top) - 3px) / var(--key) 3px no-repeat,
+    linear-gradient(#55585f 0 0) var(--key-at) 0 / var(--key) var(--top)
+      no-repeat;
+}
+:root[data-caption="min"] {
+  --key-at: right calc(var(--key) * 2) top;
+}
+:root:is([data-caption="min"], [data-caption="max"])::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  background: var(--keys);
+  pointer-events: none;
+}
+:root:is([data-caption="min"], [data-caption="max"]) dialog::backdrop {
+  background: var(--keys), rgba(8, 8, 12, 0.76);
+}
 /* macOS has its three lights on the left instead, a phone has nothing */
 :root:is([data-os="darwin"], [data-os="android"]) {
   --wco: 0px;

@@ -232,6 +232,58 @@ async function updates() {
   }
 }
 
+/** Minimise and maximise answer the pointer. Windows is told that it is there,
+    the real one stays where it is. */
+async function caption({ app, page }) {
+  const block = () =>
+    page.evaluate(() => {
+      const after = getComputedStyle(document.documentElement, '::after')
+      return after.content !== 'none' && after.backgroundPosition
+    })
+  await page.evaluate(() => {
+    window.over = []
+    new MutationObserver((all) => {
+      for (const { oldValue } of all) window.over.push(oldValue)
+    }).observe(document.documentElement, {
+      attributeFilter: ['data-caption'],
+      attributeOldValue: true,
+    })
+  })
+  const handle = await app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0]
+      .getNativeWindowHandle()
+      .readBigUInt64LE()
+      .toString(),
+  )
+  // 8 and 9 are the two keys, 20 the one that closes, 0x2a2 the pointer gone
+  const script = `Add-Type -Name User -Namespace Win -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);'
+    foreach ($key in 8, 9, 20) { [void][Win.User]::SendMessage([IntPtr]${handle}, 0xa0, [IntPtr]$key, [IntPtr]0) }
+    [void][Win.User]::SendMessage([IntPtr]${handle}, 0x2a2, [IntPtr]0, [IntPtr]0)`
+  const done = spawn('powershell.exe', ['-NoProfile', '-Command', script])
+  assert.equal(await new Promise((end) => done.on('close', end)), 0)
+  await page.waitForFunction(
+    () =>
+      window.over.includes('min') &&
+      window.over.includes('max') &&
+      document.documentElement.dataset.caption === '',
+  )
+  assert.equal(await block(), false)
+  const seen = []
+  for (const key of ['min', 'max']) {
+    await app.evaluate(
+      ({ BrowserWindow }, key) =>
+        BrowserWindow.getAllWindows()[0].webContents.send('caption', key),
+      key,
+    )
+    await page.waitForSelector(`html[data-caption=${key}]`)
+    seen.push(await block())
+  }
+  assert.ok(seen[0] && seen[1] && seen[0] !== seen[1], seen.join(' | '))
+  await app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0].webContents.send('caption', ''),
+  )
+}
+
 async function settings() {
   const one = await launch('settings')
   const { app, page, errors, open, close, flip, press } = one
@@ -256,6 +308,8 @@ async function settings() {
     await page.waitForFunction(
       () => document.querySelector('audio').currentTime > 0.3,
     )
+
+    if (windows) await caption(one)
 
     // no filter until one is asked for
     assert.equal(await page.evaluate(() => !!window.out), false)
