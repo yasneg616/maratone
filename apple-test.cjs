@@ -254,6 +254,76 @@ const parts = {
     )
   },
 
+  /** A playlist of one's own comes a hundred songs at a time: the next ones are
+      asked for when a sign at the end comes into view, and can take their time. */
+  async long({ open, read }) {
+    const page = await open('/cn/library/playlist/p.made-up')
+    await page.evaluate(() => {
+      document.body.innerHTML =
+        '<div id="scrollable-page" style="height:600px;overflow-y:auto">' +
+        '<div class="rows"></div>' +
+        '<div data-testid="infinite-scroll-spinner" style="height:52px"></div>' +
+        '<footer style="height:120px"></footer></div>'
+      const rows = document.querySelector('.rows')
+      const sign = document.querySelector('[data-testid]')
+      const more = () => {
+        const from = rows.children.length
+        for (let i = from; i < Math.min(from + 100, 230); i++) {
+          const row = rows.appendChild(document.createElement('div'))
+          row.className = 'songs-list-row'
+          row.dataset.row = i
+          row.style.height = '50px'
+          row.innerHTML =
+            '<picture><source srcset="https://a.mzstatic.com/40.webp 40w,https://a.mzstatic.com/80.webp 80w">' +
+            '<img loading="lazy" src="https://music.apple.com/assets/artwork/1x1.gif"></picture>' +
+            '<button class="play-button"></button><span class="songs-list-row__song-name"></span>'
+          row.querySelector('span').textContent = 'Song ' + i
+          row.querySelector('button').onclick = () => (window.played = i)
+        }
+        if (rows.children.length === 230) sign.remove()
+      }
+      more()
+      window.asks = []
+      new IntersectionObserver(
+        async ([{ isIntersecting }]) => {
+          if (!isIntersecting) return
+          asks.push(rows.children.length)
+          // slower than the end of a list is waited for, and once not at all
+          await new Promise((done) => setTimeout(done, 400))
+          if (asks.length !== 2) more()
+        },
+        { threshold: 0.6 },
+      ).observe(sign)
+    })
+    const songs = async (command, amount) => {
+      const { entries, scanning } = await read(page, command, amount)
+      return [entries.filter((e) => e.kind === 'song'), scanning]
+    }
+    let [list, scanning] = await songs()
+    assert.equal(list.length, 100)
+    assert.ok(list.every((s) => s.image === 'https://a.mzstatic.com/80.webp'))
+    // a song that is chosen meanwhile does not end it
+    await songs('pick', list[7].id)
+    assert.equal(await page.evaluate(() => window.played), 7)
+    for (let i = 0; scanning && i < 120; i++) {
+      await page.waitForTimeout(60)
+      ;[list, scanning] = await songs()
+    }
+    assert.equal(list.length, 230)
+    assert.deepEqual(await page.evaluate(() => asks), [100, 200, 200])
+    assert.equal(scanning, '')
+
+    // what never comes is not waited for without an end
+    await page.evaluate(() => {
+      const sign = document.createElement('div')
+      sign.dataset.testid = 'infinite-scroll-spinner'
+      document.querySelector('.rows').after(sign)
+    })
+    await songs('sync', 0)
+    for (let i = 0; i < 100; i++) [, scanning] = await songs()
+    assert.equal(scanning, '')
+  },
+
   /** Apple keeps the loudness for the next visit: never one out of a fade. */
   async loudness({ open, read }) {
     const page = await open('/cn/home')

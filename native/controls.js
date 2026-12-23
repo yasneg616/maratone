@@ -143,8 +143,14 @@ function readPlayer(
     test('user-widget-avatar') ||
     test('account-menu') ||
     find('a[href*="/library/"]')
+  // Apple fetches a picture once its row is seen, and says before where it lies.
   function cover(img) {
-    return img?.currentSrc || img?.src
+    const parts = img?.closest('picture')?.querySelector('source')?.srcset
+    return (
+      img?.currentSrc ||
+      parts?.split(',').at(-1).trim().split(' ')[0] ||
+      img?.src
+    )
   }
   const playlist = /\/playlist(s)?\//.test(location.pathname)
   const home = spotify
@@ -211,7 +217,7 @@ function readPlayer(
     state.menu = null
     state.scan = playlist ? 'songs' : ''
     state.start = true
-    state.quiet = 0
+    state.quiet = state.waited = 0
   }
   state.wasConnected = !signIn
   if (signIn) state.lists.clear()
@@ -222,7 +228,7 @@ function readPlayer(
     state[state.scan].clear()
     state.pending = null
     state.start = true
-    state.quiet = 0
+    state.quiet = state.waited = 0
   }
   let notice = ''
   // what the page itself could not play, and what it wants to be answered
@@ -365,11 +371,26 @@ function readPlayer(
   if (state.scan && command === 'read') {
     const group = state.scan
     const box = scrollers[group]
+    // Apple hands out a long list by the hundred: the next ones are asked for when
+    // this sign comes into view, and they may take longer than a list that is over
+    const rest =
+      !spotify && box?.querySelector('[data-testid=infinite-scroll-spinner]')
+    if (state.known !== state[group].size) {
+      state.known = state[group].size
+      state.waited = 0
+    }
     if (box && state.start) {
       state.quiet = 0
       if (box.scrollTop > 0) state[group].clear()
       box.scrollTop = 0
       state.start = false
+    } else if (rest) {
+      state.quiet = 0
+      // what did not come is asked for again when the sign has been out of view;
+      // after a minute without a song more there is nothing to wait for
+      if (++state.waited > 90) state.scan = ''
+      else if (state.waited % 15) rest.scrollIntoView({ block: 'center' })
+      else box.scrollTop = 0
     } else if (box && box.scrollTop + box.clientHeight < box.scrollHeight - 3) {
       const before = box.scrollTop
       box.scrollTop += Math.max(1, Math.floor(box.clientHeight * 0.75))
@@ -380,8 +401,12 @@ function readPlayer(
   for (const { item } of state.lists.values()) entries.push(item)
   if (playlist) for (const { item } of state.songs.values()) entries.push(item)
   if (command === 'pick' || command === 'more') {
+    const more = command === 'more'
+    // the rest of the list is read on after a song has been chosen from it; a menu
+    // would close when the page moves
+    const scan = more ? '' : state.scan || state.pending?.scan || ''
     state.scan = ''
-    state.pending = { id: amount, more: command === 'more', tries: 0 }
+    state.pending = { id: amount, more, scan, tries: 0 }
   }
   let menuButton
   if (state.pending) {
@@ -391,6 +416,7 @@ function readPlayer(
     const record = state[group].get(request.id)
     if (action) {
       state.pending = null
+      state.scan = request.scan
       if (request.more) menuButton = action.more
       else if (enabled(action.button)) action.button.click()
       else notice = '该曲目暂不可用'
@@ -398,6 +424,7 @@ function readPlayer(
       scrollers[group].scrollTop = record.top
     else {
       state.pending = null
+      state.scan = request.scan
       notice = '列表已更新，请重新同步'
     }
   }
