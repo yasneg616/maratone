@@ -419,8 +419,11 @@ async function test(part) {
     }
     assert.equal(await back(), true)
     // on a phone the first time only takes its keyboard away
-    if (await fault.count()) assert.equal(await back(), true)
-    assert.equal(await fault.count(), 0)
+    const gone = () => fault.waitFor({ state: 'detached', timeout: 1500 })
+    await gone().catch(async () => {
+      assert.equal(await back(), true)
+      await gone()
+    })
     assert.equal(await page.locator('dialog.settings[open]').count(), 1)
     assert.equal(await back(), true)
     assert.equal(await page.locator('dialog[open]').count(), 0)

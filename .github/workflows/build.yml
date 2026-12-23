@@ -168,7 +168,10 @@ jobs:
           node android/test.cjs device cloud qq kugou
       - name: The page at a phone's size
         if: ${{ !cancelled() }}
-        run: node android/test.cjs player words
+        run: |
+          # without them Chinese is boxes, and the rest wider than on any phone
+          sudo apt-get install -y fonts-noto-cjk > /dev/null
+          node android/test.cjs player words
       - if: ${{ !cancelled() }}
         run: |
           timeout 20 $ANDROID_HOME/platform-tools/adb exec-out screencap -p > test-output/android-screen.png || true
