@@ -766,7 +766,8 @@ async function report() {
     await page.screenshot({ path: 'test-output/report.png' })
     const band = await sheet.locator('.fault-band').boundingBox()
     assert.equal(band.x, 0)
-    assert.equal(band.width, await page.evaluate(() => innerWidth))
+    // a Mac without a trackpad keeps its scroll bar beside the page
+    assert.equal(band.width, await sheet.evaluate((e) => e.clientWidth))
 
     await box.fill('没有声音')
     await sheet.getByText('歌词', { exact: true }).click()

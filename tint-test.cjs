@@ -49,7 +49,8 @@ async function colours() {
   const press = (name) =>
     page.getByRole('button', { name, exact: true }).click()
   const open = async () => {
-    await page.keyboard.press(',')
+    // the opening may still take a key in the moment it goes
+    await press('设置')
     await page
       .locator('.setup nav')
       .getByRole('button', { name: '配色' })
