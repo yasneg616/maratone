@@ -25,6 +25,7 @@ import {
   useReading,
 } from './folders'
 import { MvMark, Tall } from './frame'
+import { linkOf } from './links'
 
 type Named = { id: number; name: string }
 /** a number of 19 digits is a text */
@@ -255,6 +256,7 @@ export function Cloud({
   close,
   initial,
   connected,
+  elsewhere,
 }: {
   source: Source
   play: (songs: Song[], start?: number) => void
@@ -268,6 +270,8 @@ export function Cloud({
   logout: () => void
   close: () => void
   connected: (lists: List[]) => Promise<void>
+  /** opens a page of another platform there */
+  elsewhere: (platform: Source, page: Page) => void
   initial?: Page
 }) {
   const cloud = window.media[source]
@@ -285,6 +289,8 @@ export function Cloud({
   const [history, setHistory] = useState<Page[]>(initial ? [initial] : [])
   const page = history.at(-1)
   const search = page?.type === 'search' ? page : undefined
+  const link = search && linkOf(search.keyword)
+  const other = link === source ? undefined : link
   const selected = page?.type === 'list' ? page.list : undefined
   const folder = page?.type === 'folder' ? page.folder : undefined
   const folders = useFolders()
@@ -339,6 +345,7 @@ export function Cloud({
     filter('')
     if (!page) return
     const load = async () => {
+      if (other) return { name: '', songs: [], total: 0 }
       if (page.type === 'search') return cloud('search', page.keyword, page)
       if (page.type === 'folder') return openFolder(page.folder)
       if (page.type !== 'list') return cloud(page.type, page.id)
@@ -680,35 +687,44 @@ export function Cloud({
         {search && (
           <div className="tools results">
             <b title={search.keyword}>{search.keyword}</b>
-            {(Object.keys(categories) as Search['kind'][]).map((kind) => (
-              <button
-                key={kind}
-                className={kind === search.kind ? 'active' : ''}
-                onClick={() => changeSearch({ ...search, kind, offset: 0 })}
-              >
-                {tr(categories[kind])}
-              </button>
-            ))}
-            <small>
-              {detail?.total ?? '…'} {tr('条')}
-            </small>
-            <button
-              disabled={!search.offset}
-              onClick={() =>
-                changeSearch({ ...search, offset: search.offset - 30 })
-              }
-            >
-              {tr('上一页')}
-            </button>
-            {1 + search.offset / 30}
-            <button
-              disabled={!detail || search.offset + 30 >= (detail.total || 0)}
-              onClick={() =>
-                changeSearch({ ...search, offset: search.offset + 30 })
-              }
-            >
-              {tr('下一页')}
-            </button>
+            {(Object.keys(categories) as Search['kind'][])
+              .filter((kind) => !link || kind === search.kind)
+              .map((kind) => (
+                <button
+                  key={kind}
+                  className={kind === search.kind ? 'active' : ''}
+                  onClick={() => changeSearch({ ...search, kind, offset: 0 })}
+                >
+                  {tr(categories[kind])}
+                </button>
+              ))}
+            {/* a link leads to one playlist, or to none */}
+            {!link && (
+              <>
+                <small>
+                  {detail?.total ?? '…'} {tr('条')}
+                </small>
+                <button
+                  disabled={!search.offset}
+                  onClick={() =>
+                    changeSearch({ ...search, offset: search.offset - 30 })
+                  }
+                >
+                  {tr('上一页')}
+                </button>
+                {1 + search.offset / 30}
+                <button
+                  disabled={
+                    !detail || search.offset + 30 >= (detail.total || 0)
+                  }
+                  onClick={() =>
+                    changeSearch({ ...search, offset: search.offset + 30 })
+                  }
+                >
+                  {tr('下一页')}
+                </button>
+              </>
+            )}
           </div>
         )}
         {!page ? (
@@ -827,7 +843,19 @@ export function Cloud({
             )}
             {search && search.kind !== 'song' ? (
               <div className="library hits">
-                {!detail.items?.length && <p>{tr('没有匹配结果')}</p>}
+                {other ? (
+                  <div className="tools">
+                    <p>{tr('这是另一个平台的链接，切换过去就能打开。')}</p>
+                    <button
+                      className="acid"
+                      onClick={() => elsewhere(other, search)}
+                    >
+                      {tr('切换并打开')} · {tr(names[other])}
+                    </button>
+                  </div>
+                ) : (
+                  !detail.items?.length && <p>{tr('没有匹配结果')}</p>
+                )}
                 {detail.items?.map((hit) => (
                   <div className="songrow" key={hit.id}>
                     <button onClick={() => visit(resultPage(hit))}>

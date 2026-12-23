@@ -1,5 +1,6 @@
 const { ipcMain, session } = require('electron')
 const { randomInt } = require('node:crypto')
+const links = require('./links.cjs')
 const sounds = require('./sound.cjs')
 const website = require('./website.cjs')
 
@@ -34,6 +35,12 @@ function song(t) {
 function connect(win, gate, store) {
   store.setPermissionRequestHandler((_, __, reply) => reply(false))
   const origin = 'https://y.qq.com'
+  const shared = links(
+    store,
+    gate,
+    String.raw`y\.qq\.com`,
+    /(?:\/(?:playlist|playsquare)\/|(?:taoge|playlist)\.html\?(?:[^#]*?&)?(?:id|disstid)=)(\d{5,15})/i,
+  )
   const guid = String(randomInt(1000000000, 9999999999))
   const sound = sounds((url, options) => store.fetch(url, options), gate.life)
   async function json(url, params) {
@@ -137,7 +144,8 @@ function connect(win, gate, store) {
       !Object.hasOwn(types, kind) ||
       typeof keyword !== 'string' ||
       !keyword.trim() ||
-      keyword.length > 100 ||
+      // what the app shares is long
+      keyword.length > (kind === 'playlist' ? 1000 : 100) ||
       !Number.isSafeInteger(offset) ||
       offset < 0
     )
@@ -150,14 +158,11 @@ function connect(win, gate, store) {
     }[kind]
     const output = { name: keyword, songs: [], items: [], total: 0 }
     if (kind === 'playlist') {
-      const match = keyword
-        .trim()
-        .match(
-          /^(?:https:\/\/y\.qq\.com\/n\/ryqq\/playlist\/)?(\d{5,15})(?:\?.*)?$/,
-        )
-      if (match) {
-        const id = Number(match[1])
-        const { dirinfo, total_song_num } = await playlist(id, 0, 1)
+      const [number] = /^\d{5,15}$/.exec(keyword.trim()) || []
+      const link = number ? { id: Number(number) } : await shared(keyword)
+      if (link) {
+        const { id } = link
+        const { dirinfo, total_song_num } = id ? await playlist(id, 0, 1) : {}
         if (dirinfo?.title)
           output.items = [
             {
@@ -167,6 +172,7 @@ function connect(win, gate, store) {
               cover: secure(dirinfo.picurl),
             },
           ]
+        else if (!number) output.note = links.NONE
         output.total = output.items.length
         return output
       }
@@ -196,8 +202,7 @@ function connect(win, gate, store) {
       return output
     }
     if (kind === 'playlist') {
-      output.note =
-        'QQ 音乐未返回歌单。可在搜索框粘贴歌单编号或 y.qq.com 歌单链接。'
+      output.note = 'QQ 音乐未返回歌单。可在搜索框粘贴歌单编号或分享链接。'
       return output
     }
     const hints = await json(

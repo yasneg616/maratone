@@ -1,4 +1,5 @@
 const { ipcMain, session } = require('electron')
+const links = require('./links.cjs')
 const sounds = require('./sound.cjs')
 const website = require('./website.cjs')
 
@@ -24,6 +25,12 @@ function connect(win, gate, partition) {
   const sound = sounds(
     (url, options) => partition.fetch(url, options),
     gate.life,
+  )
+  const shared = links(
+    partition,
+    gate,
+    String.raw`music\.163\.com|163cn\.(?:tv|link)`,
+    /\/(?:playlist|toplist)(?:\/|[^#]*?[?&]id=)(\d{1,15})/,
   )
   async function account() {
     const { code, profile } = await post('nuser/account/get')
@@ -172,11 +179,35 @@ function connect(win, gate, partition) {
         !Object.hasOwn(types, kind) ||
         typeof keyword !== 'string' ||
         !keyword.trim() ||
-        keyword.length > 100 ||
+        // what the app shares is long
+        keyword.length > (kind === 'playlist' ? 1000 : 100) ||
         !Number.isSafeInteger(offset) ||
         offset < 0
       )
         throw Error('Invalid search')
+      const link = kind === 'playlist' && (await shared(keyword))
+      if (link) {
+        const { playlist: t } = link.id
+          ? await post('v6/playlist/detail', { id: link.id, n: 1, s: 0 })
+          : {}
+        return {
+          name: keyword,
+          songs: [],
+          total: t ? 1 : 0,
+          items: t
+            ? [
+                {
+                  id: t.id,
+                  name: t.name,
+                  cover: t.coverImgUrl?.replace(/^http:/, 'https:'),
+                  subtitle: t.creator?.nickname,
+                  count: t.trackCount,
+                },
+              ]
+            : [],
+          note: t ? undefined : links.NONE,
+        }
+      }
       const { code, result } = await post('cloudsearch/pc', {
         s: keyword.trim(),
         type: types[kind],

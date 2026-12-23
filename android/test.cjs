@@ -103,8 +103,14 @@ async function answer(route) {
         'User-Agent': asked['user-agent'],
       },
       body: ask('x-body') || undefined,
-      redirect: ask('x-follow') === '1' ? 'follow' : 'error',
+      redirect: ask('x-follow') === '1' ? 'follow' : 'manual',
     })
+    const next = res.headers.get('location')
+    if (res.status >= 300 && res.status < 400)
+      return await route.fulfill({
+        status: 502,
+        headers: { 'x-failed': '1', 'x-location': new URL(next, res.url).href },
+      })
     await route.fulfill({
       status: res.status,
       contentType: 'application/octet-stream',
@@ -490,6 +496,30 @@ async function test(part) {
     await fits()
     await page.waitForTimeout(1200)
     await shot(name)
+    if (name === 'cloud') {
+      // where an address leads on to, which is all that a short link is asked
+      const url = 'https://music.163.com/m/playlist?id=3778678'
+      const [to, found] = await page.evaluate(async (url) => {
+        const headers = {
+          'x-url': encodeURIComponent(url),
+          'x-method': 'GET',
+          'x-headers': '%7B%7D',
+          'x-body': '',
+          'x-cookies': '0',
+          'x-follow': '0',
+        }
+        const res = await fetch('/net/link', { headers, cache: 'no-store' })
+        return [
+          res.headers.get('x-location'),
+          await window.media.cloud('search', 'Hot: ' + url + ' (@NetEase)', {
+            kind: 'playlist',
+            offset: 0,
+          }),
+        ]
+      }, url)
+      assert.match(to, /^https:\/\/y\.music\.163\.com\/.*\bid=3778678/)
+      assert.equal(found.items[0].id, 3778678)
+    }
     if (!device) await signIn(name)
     else if (name === 'cloud') await wayBack()
     // a song of the chart plays, and the rest of the chart comes after it

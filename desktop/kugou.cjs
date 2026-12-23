@@ -1,5 +1,6 @@
 const { ipcMain, session } = require('electron')
 const { createHash, randomInt } = require('node:crypto')
+const links = require('./links.cjs')
 const sounds = require('./sound.cjs')
 const website = require('./website.cjs')
 
@@ -243,8 +244,7 @@ function connect(win, gate, store) {
     if (kind === 'playlist') {
       const hit = await linked(keyword.trim()).catch(() => undefined)
       if (hit?.name) return { ...output, items: [hit], total: 1 }
-      if (/kugou\.com\//i.test(keyword))
-        return { ...output, note: '这个链接里没有找到酷狗歌单。' }
+      if (/kugou\.com\//i.test(keyword)) return { ...output, note: links.NONE }
     }
     const page = { keyword, page: 1 + offset / 30, pagesize: 30 }
     if (kind === 'artist') {

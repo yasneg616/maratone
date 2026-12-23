@@ -10,8 +10,8 @@ export const call = async (channel, ...args) =>
 let count = 0
 /** A page may not set a Referer or read another site's answer, so MainActivity
     makes the request and streams the answer back under the page's own address. */
-async function net(url, options = {}) {
-  const res = await fetch('/net/' + ++count, {
+const ask = (url, options = {}) =>
+  fetch('/net/' + ++count, {
     signal: options.signal,
     cache: 'no-store',
     headers: {
@@ -23,8 +23,30 @@ async function net(url, options = {}) {
       'x-follow': options.redirect === 'error' ? '0' : '1',
     },
   })
+async function reach(url, options) {
+  const res = await ask(url, options)
   if (res.headers.has('x-failed')) throw TypeError('Failed to fetch')
   return res
+}
+export const net = {
+  /** Only what desktop/links.cjs wants to know: does an address lead on to
+      another one, and to which? */
+  request({ url }) {
+    const told = {}
+    const stopped = new AbortController()
+    return {
+      on: (event, callback) => (told[event] = callback),
+      abort: () => stopped.abort(),
+      end: () =>
+        ask(url, { redirect: 'error', signal: stopped.signal }).then((res) => {
+          const to = res.headers.get('x-location')
+          if (to) told.redirect(302, 'GET', to)
+          else if (res.headers.has('x-failed'))
+            told.error(TypeError('Failed to fetch'))
+          else told.response(res)
+        }, told.error),
+    }
+  },
 }
 const watched = new Map()
 /** One jar for the whole app; no two platforms share a domain. */
@@ -38,7 +60,7 @@ export const session = {
     return {
       site,
       setPermissionRequestHandler() {},
-      fetch: net,
+      fetch: reach,
       async clearStorageData() {
         Native.forget(site)
       },

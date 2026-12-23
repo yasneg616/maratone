@@ -96,6 +96,7 @@ import { fault } from './faults'
 import { Boundary, Said } from './report'
 import { followTint } from './tint'
 import { DeskLyrics, DeskSwitch, LEAD, useDesk, useDeskFeed } from './desk'
+import { asked, linkOf } from './links'
 import {
   Cloud,
   names,
@@ -326,14 +327,14 @@ function SystemPanel({ connect }: { connect: (next: Platform) => void }) {
 
 function App() {
   const [connection, setConnection] = useState<Connection>()
-  const [openLibrary, setOpenLibrary] = useState(false)
+  const [openLibrary, setOpenLibrary] = useState<boolean | Page>(false)
   const [problem, setProblem] = useState('')
   const pending = useRef(false)
   const [start] = useState<Platform>(() => {
     const saved = localStorage.getItem('source') || 'cloud'
     return offered().find((id) => id === saved) || 'cloud'
   })
-  async function switchTo(key: Platform, library = false) {
+  async function switchTo(key: Platform, library: boolean | Page = false) {
     if (pending.current) return
     pending.current = true
     setProblem('')
@@ -614,8 +615,9 @@ function Player({
   openLibrary,
 }: {
   source: Source
-  switchTo: (s: Platform, library?: boolean) => void
-  openLibrary: boolean
+  switchTo: (s: Platform, library?: boolean | Page) => void
+  /** the library, or one page of it */
+  openLibrary: boolean | Page
 }) {
   const api = window.media[source]
   const shelf = shelves[source]
@@ -669,7 +671,9 @@ function Player({
   const [invalid, setInvalid] = useState(false)
   const track = tracks[index]
   const [library, browse] = useState<{ page?: Page } | undefined>(
-    openLibrary ? {} : undefined,
+    openLibrary
+      ? { page: openLibrary === true ? undefined : openLibrary }
+      : undefined,
   )
   const [sheet, setSheet] = useSheet()
   const [linked, setLinked] = useState(false)
@@ -1243,6 +1247,17 @@ function Player({
       browse(undefined)
     }
   }
+  function find(text: string) {
+    nextSearch((n) => n + 1)
+    browse({
+      page: {
+        type: 'search',
+        keyword: asked(text),
+        kind: linkOf(text) ? 'playlist' : 'song',
+        offset: 0,
+      },
+    })
+  }
   function playCloud(songs: Song[], start = 0) {
     if (!audio.current) return
     const list = cloudTracks(songs)
@@ -1477,21 +1492,10 @@ function Player({
         <Finder
           value={keyword}
           change={setKeyword}
-          hint={tr('歌曲、歌手、专辑、歌单')}
+          hint={tr('歌曲、歌手、专辑、歌单或链接')}
           action={tr(shelf.find)}
-          // a link from KuGou's app is a long one
-          most={source === 'kugou' ? 1000 : 100}
-          submit={() => {
-            nextSearch((n) => n + 1)
-            browse({
-              page: {
-                type: 'search',
-                keyword: keyword.trim(),
-                kind: /\bkugou\.com\//.test(keyword) ? 'playlist' : 'song',
-                offset: 0,
-              },
-            })
-          }}
+          most={1000}
+          submit={() => find(keyword)}
         />
       </header>
       <aside className="rail">
@@ -1542,6 +1546,7 @@ function Player({
           refreshLikes={refreshLikes}
           enqueue={enqueue}
           initial={library.page}
+          elsewhere={switchTo}
           play={playCloud}
           mixed={(songs) => {
             playCloud(songs, Math.floor(Math.random() * songs.length))
@@ -1971,9 +1976,14 @@ function Player({
             onSubmit={(e) => {
               e.preventDefault()
               try {
-                const url = new URL(
-                  String(new FormData(e.currentTarget).get('url')),
-                )
+                const text = String(new FormData(e.currentTarget).get('url'))
+                // a playlist is nothing to play by itself: it is opened
+                if (linkOf(text)) {
+                  dialog.current!.close()
+                  find(text)
+                  return
+                }
+                const url = new URL(text)
                 if (url.protocol !== 'https:' || url.username || url.password)
                   throw Error()
                 add([
@@ -2034,14 +2044,14 @@ function Player({
             )}
             <h3>
               <Link2 />
-              {tr('HTTPS 音频直链')}
+              {tr('音频直链或歌单链接')}
             </h3>
             <input name="url" required placeholder="https://…/audio.mp3" />
             <p>
               {invalid
                 ? tr('请输入不含账号密码的 HTTPS 地址')
                 : tr(
-                    '支持浏览器可解码的音频直链，分享页或歌单链接无法直接播放。',
+                    '可以填音频文件的直链，也可以粘贴网易云、QQ 音乐或酷狗的歌单分享链接。',
                   )}
             </p>
             <button className="acid">{tr('加入并播放')}</button>

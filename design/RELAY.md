@@ -293,6 +293,7 @@ MARATONE 是一台**中继终端**，每个平台是一个**中继节点**：
 - `src/relay.css`：整套样式。`src/tall.css`：直屏、窄窗口与手机，另有 macOS 和 Android 的几条。
 - `src/settings.tsx`：设置对话框。`src/store.ts`：设置值。`src/sound.ts`：均衡器和输出设备。`src/update.tsx`、`desktop/update.cjs`：更新。`src/report.tsx`：反馈问题。`src/faults.ts`、`desktop/where.cjs`、`places.mjs`：错误代码和出错位置。`desktop/system.cjs`：开机启动、置顶、全局快捷键、临时文件。`src/language.tsx`：五种语言的文字。`desktop/tray.cjs`：关闭时留在托盘。
 - `android/`：同一个页面装进系统 WebView。`shell/bridge.js` 提供 `window.media`，`shell/electron.js` 顶替 Electron，`desktop/netease.cjs`、`desktop/qq.cjs` 和 `desktop/kugou.cjs` 原样运行；`MainActivity.java` 发请求、管 Cookie 和登录页，`PlayService.java` 是通知和后台播放。`android/test.cjs` 在手机尺寸的浏览器里测，加 `device` 在真机或模拟器里测。
+- `src/links.ts`、`desktop/links.cjs`：歌单链接。前者只认是哪个平台的，后者找出编号；短链接只问它转去哪里，不打开那一页（手机上由 `MainActivity.net` 在 `x-location` 里回答）。
 - `src/frame.tsx`：节点表、点阵精灵、导航条目（`Item`/`Swap`）、搜索（`Finder`）、清单开关（`useSheet`）、接缝方块（`Seam`，环盘拉柄，`useRingView`/`ringMove`）、FX、键帽、点阵进度、音量格、十字、封面板 `Plate`、马赛克、条码、遥测串（已不在主界面使用）、连接线、歌名（`Title`/`Tall`/`fitTitle`）、符号行（`Tally`）、Handshake、Relink、代码解码（`useDecode`/`Decode`）。
 - `src/marks.tsx`：logo（`LOGO`/`Logo`）、平台标志（`PlatformMark`）、搜索与换平台图标。
 - `src/moves.ts`：一组动画共用一个时钟（`Moves`）：可以停在某一刻等平台、跳到某一刻、只要最后的样子。

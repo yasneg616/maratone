@@ -35,6 +35,126 @@ function beats(lead) {
   return Buffer.concat([head, pcm])
 }
 
+/** A playlist by its link, as the apps and the websites share it. */
+async function links(app, p, click) {
+  await app.evaluate(({ session }) => {
+    // where the short ones lead to
+    const ways = {
+      '/short': 'https://music.163.com/m/playlist?app_version=9&id=77&userid=5',
+      '/song': 'https://y.music.163.com/m/song?id=33894312&userid=5',
+    }
+    session
+      .fromPartition('persist:netease-web')
+      .protocol.handle('https', ({ url }) => {
+        const location = ways[new URL(url).pathname]
+        return new Response('', {
+          status: location ? 302 : 404,
+          headers: location ? { location } : {},
+        })
+      })
+    session.fromPartition('persist:qq-music').fetch = async (url) =>
+      Response.json(
+        decodeURIComponent(url).includes('"disstid":7256912512')
+          ? {
+              'music.srfDissInfo.aiDissInfo': {
+                code: 0,
+                data: {
+                  dirinfo: { title: 'QQ 的歌单' },
+                  total_song_num: 3,
+                  songlist: [],
+                },
+              },
+            }
+          : {},
+      )
+  })
+  const find = async (text) => {
+    await click('打开搜索')
+    await p.fill('.global input', text)
+    await p.press('.global input', 'Enter')
+  }
+  const hit = p.locator('.hits .songrow')
+  const long = '&uct2=' + 'x'.repeat(120)
+  for (const [text, id] of [
+    ['https://music.163.com/#/playlist?id=71', 71],
+    ['https://music.163.com/#/discover/toplist?id=72', 72],
+    ['music.163.com/playlist?id=73&userid=5', 73],
+    ['https://y.music.163.com/m/playlist?userid=5&id=74&creatorId=6', 74],
+    [
+      `分享歌单: 静 http://music.163.com/playlist/75/?userid=5${long} (@网易)`,
+      75,
+    ],
+    ['分享歌单: 静 https://163cn.tv/short(来自@网易云音乐)', 77],
+  ]) {
+    const { items, total } = await p.evaluate(
+      (text) =>
+        window.media.cloud('search', text, { kind: 'playlist', offset: 0 }),
+      text,
+    )
+    assert.deepEqual([total, items[0].id, items[0].count], [1, id, 2], text)
+    await find(text)
+    await hit.getByText('分享的歌单').waitFor()
+    // one playlist: nothing to turn over, and no songs to look among
+    assert.equal(await p.locator('.results button').count(), 1)
+    await hit.locator('button').first().click()
+    await p.locator('.summary h2').getByText('分享的歌单').waitFor()
+    assert.equal(await p.locator('.library .songrow').count(), 2)
+  }
+  for (const text of [
+    'https://163cn.tv/song',
+    'https://163cn.tv/gone',
+    'https://music.163.com/#/playlist?id=404',
+  ]) {
+    await find(text)
+    await p
+      .getByRole('note')
+      .getByText(/这个链接里没有找到歌单/)
+      .waitFor()
+    await click('关闭')
+  }
+  // a file of music is played, whoever keeps it
+  await click('添加音频')
+  await p.fill('input[name=url]', 'https://music.163.com/song/media/a.mp3')
+  await click('加入并播放')
+  await p.locator('h1').getByText('a.mp3').waitFor()
+  // where songs are added a playlist is opened as well
+  await click('添加音频')
+  await p.fill('input[name=url]', 'https://music.163.com/#/playlist?id=71')
+  await click('加入并播放')
+  await hit.getByText('分享的歌单').waitFor()
+  assert.equal(await p.locator('dialog[open]').count(), 0)
+  // one from elsewhere says so, and leads there
+  await find(
+    'https://i.y.qq.com/n2/m/share/details/taoge.html?ADTAG=a&id=7256912512',
+  )
+  await p.getByText('这是另一个平台的链接，切换过去就能打开。').waitFor()
+  assert.equal(await p.evaluate(() => localStorage.getItem('source')), 'cloud')
+  await click('切换并打开 · QQ 音乐')
+  await hit.getByText('QQ 的歌单').waitFor()
+  assert.equal(await p.evaluate(() => localStorage.getItem('source')), 'qq')
+  for (const text of [
+    'https://y.qq.com/n/ryqq/playlist/7256912512',
+    'https://y.qq.com/n/ryqq_v2/playlist/7256912512?ADTAG=h5',
+    'https://y.qq.com/n/yqq/playsquare/7256912512.html',
+    'https://i2.y.qq.com/n3/other/pages/details/playlist.html?id=7256912512&x=1',
+    '7256912512',
+  ])
+    assert.equal(
+      await p.evaluate(
+        async (text) =>
+          (
+            await window.media.qq('search', text, {
+              kind: 'playlist',
+              offset: 0,
+            })
+          ).items[0].id,
+        text,
+      ),
+      7256912512,
+      text,
+    )
+  console.log('PASS: playlists by their links')
+}
 async function test() {
   const app = await _electron.launch({
     args: [
@@ -232,9 +352,14 @@ async function test() {
               },
             })
           }
+          if (url.endsWith('playlist/detail') && args.get('id') === '404')
+            return body({ code: 404 })
           if (url.endsWith('playlist/detail'))
             return body({
               playlist: {
+                id: Number(args.get('id')),
+                name: '分享的歌单',
+                trackCount: 2,
                 trackIds: [{ id: 33894312 }, { id: 347230 }],
                 tracks: [
                   {
@@ -567,6 +692,7 @@ async function test() {
     await click('关闭')
     assert.equal(await p.locator('.list button').count(), 3)
     assert.equal(await p.locator('.seam svg[data-platform]').count(), 0)
+    await links(app, p, click)
     console.log(
       'PASS: simulated login, playlist pagination, track details, entitlement, logout',
     )

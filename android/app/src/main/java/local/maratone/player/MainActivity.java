@@ -413,7 +413,7 @@ public class MainActivity extends Activity {
             headers.put("Content-Range", "bytes " + part.group(1) + "-" + (size - 1) + "/" + size);
             return new WebResourceResponse(type(path), null, 206, "Partial Content", headers, file);
         } catch (IOException e) {
-            return failed();
+            return failed(null);
         }
     }
 
@@ -431,9 +431,11 @@ public class MainActivity extends Activity {
         }
     }
 
-    private static WebResourceResponse failed() {
+    private static WebResourceResponse failed(String next) {
         Map<String, String> headers = new HashMap<>();
         headers.put("x-failed", "1");
+        // a page is never given a redirect: this one only tells where it leads
+        if (next != null) headers.put("x-location", next);
         return new WebResourceResponse("text/plain", "utf-8", 502, "Failed", headers,
                 new ByteArrayInputStream(new byte[0]));
     }
@@ -487,8 +489,9 @@ public class MainActivity extends Activity {
                 if (code >= 300 && code < 400) {
                     String next = line.getHeaderField("Location");
                     line.disconnect();
-                    if (next == null || !ask(asked, "x-follow").equals("1")) break;
+                    if (next == null) break;
                     url = new URL(url, next);
+                    if (!ask(asked, "x-follow").equals("1")) return failed(url.toString());
                     continue;
                 }
                 InputStream in = code < 400 ? line.getInputStream() : line.getErrorStream();
@@ -505,6 +508,6 @@ public class MainActivity extends Activity {
         } catch (IOException | JSONException | IllegalArgumentException e) {
             // no network, or the platform is out of reach
         }
-        return failed();
+        return failed(null);
     }
 }
