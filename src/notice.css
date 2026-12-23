@@ -1,0 +1,377 @@
+/* What a song was put into, and which playlist it is to go on (notice.tsx): it stands
+   at the lower right, on charcoal, with the accent for its square. In an upright
+   window it hangs from the bar at the top. */
+.notice {
+  --ink: #151517;
+  --slab: #27292e;
+  --line: #3a3c43;
+  --dim: #8d909a;
+  --text: #e4e5e8;
+  --chalk: #d7d9dd;
+  --acid: var(--a, #c4ef1c);
+  --key: var(--acid);
+  --row: 56px;
+  --bar: 46px;
+  --step: 22px;
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 30;
+  width: min(462px, max(340px, 100vw - var(--lw) - 28px));
+  outline: 0;
+  color: var(--text);
+  color-scheme: dark;
+  font: 14px/1.35 var(--ui);
+  /* only what can be seen of it is there for the pointer */
+  pointer-events: none;
+}
+.notice.notice-aside {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms steps(3);
+}
+.notice > * {
+  pointer-events: auto;
+}
+.notice-red {
+  --key: #ff2f55;
+}
+.notice-off {
+  --key: #8d909a;
+}
+.notice-head {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  height: var(--bar);
+  margin-bottom: 4px;
+}
+.notice-key {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--bar);
+  background: var(--key);
+  color: var(--ink);
+}
+.notice-key svg.lucide {
+  width: 20px;
+  height: 20px;
+}
+.notice-bar {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  background: var(--ink);
+}
+.notice-said {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  padding: 0 10px 0 16px;
+  font: 800 20px/1.4 var(--ui);
+  white-space: pre;
+}
+.notice-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* what was asked is wiped away under what became of it */
+.notice-asked {
+  position: absolute;
+  inset: 0;
+  align-items: center;
+}
+.notice-number {
+  display: inline-grid;
+  flex: none;
+  overflow: hidden;
+}
+.notice-number > * {
+  grid-area: 1 / 1;
+  font-style: normal;
+}
+.notice-number > i {
+  transform: translateY(-110%);
+}
+.notice-number > i::before {
+  content: attr(data-t);
+}
+.notice-shut {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--bar);
+  height: var(--bar);
+}
+.notice-shut:hover {
+  background: var(--slab);
+}
+.notice-shut svg.lucide {
+  width: 20px;
+  height: 20px;
+}
+.notice-body {
+  position: relative;
+  height: 135px;
+  margin-left: var(--step);
+  overflow: hidden;
+  background: var(--ink);
+}
+.notice-body > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.notice-words {
+  position: absolute;
+  top: 24px;
+  right: 16px;
+  left: 166px;
+}
+.notice-crate .notice-words {
+  left: 244px;
+}
+.notice-words > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.notice-words b {
+  font: 800 22px/1.3 var(--ui);
+}
+.notice-words span {
+  margin-top: 3px;
+  color: var(--dim);
+}
+/* a reason may be a whole sentence */
+.notice-off .notice-words span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  white-space: normal;
+}
+.notice-undo {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  min-height: 40px;
+  padding: 0 16px;
+  background: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-weight: 600;
+}
+.notice-undo:hover:not(:disabled) {
+  background: var(--chalk);
+  color: var(--ink);
+}
+
+/* ───────── the rows to choose from ───────── */
+.notice-shelves {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  margin-left: var(--step);
+}
+.notice-pick > .notice-shelves {
+  pointer-events: none;
+}
+/* five and a half: the last one says that there are more */
+.notice-rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  max-height: min(5.5 * var(--row) + 20px, 100vh - 250px);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.notice-rows:empty {
+  display: none;
+}
+.notice-moving .notice-rows {
+  overflow: visible;
+}
+.notice-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  height: var(--row);
+  margin: 0;
+  padding: 0 14px 0 0;
+  background: var(--ink);
+  text-align: left;
+  pointer-events: auto;
+}
+.notice-thumb {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--row);
+  height: 100%;
+  background: var(--slab);
+  color: var(--text);
+}
+.notice-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* the tab says where a list lies: a platform's colour, or the player's own */
+.notice-thumb::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  width: 24px;
+  height: 11px;
+  background: var(--acid);
+  box-shadow: 0 0 0 2px var(--ink);
+  clip-path: inset(0 -2px -2px 0);
+}
+.notice-far > .notice-thumb::before {
+  background: var(--fac);
+}
+.notice-new > .notice-thumb::before {
+  background: var(--dim);
+}
+.notice-text {
+  min-width: 0;
+}
+.notice-text > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.notice-text b {
+  font-size: 15px;
+  font-weight: 700;
+}
+.notice-text small {
+  font-size: 13px;
+  color: var(--dim);
+}
+button.notice-row:hover:not(:disabled) {
+  background: var(--chalk);
+  color: var(--ink);
+}
+button.notice-row:hover:not(:disabled) small {
+  color: #4a4c54;
+}
+.notice-row:disabled {
+  opacity: 1;
+}
+.notice-row:disabled > .notice-text b {
+  color: var(--dim);
+}
+.notice-reading {
+  padding-left: 16px;
+  color: var(--dim);
+}
+.notice-new {
+  padding-right: 0;
+}
+.notice-new > input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  font: 700 15px/1 var(--ui);
+  color: var(--text);
+}
+.notice-new > input::placeholder {
+  color: var(--dim);
+}
+.notice-new > button:not(.notice-thumb) {
+  flex: none;
+  height: 100%;
+  padding: 0 16px;
+  background: var(--acid);
+  color: var(--ink);
+  font-weight: 700;
+}
+.notice-ghost {
+  position: absolute;
+  inset: 0 0 auto;
+  background: none;
+  pointer-events: none;
+}
+.notice-spark {
+  position: fixed;
+  z-index: 31;
+  width: 6px;
+  height: 6px;
+  background: #c11642;
+  pointer-events: none;
+}
+
+/* ───────── half of a small window, a turned one, a phone ───────── */
+@media (max-width: 935px), (max-aspect-ratio: 1/1) {
+  .notice {
+    --row: 48px;
+  }
+  .notice-said {
+    padding-left: 12px;
+    font-size: 16px;
+  }
+  .notice-body {
+    height: 105px;
+  }
+  .notice-words {
+    top: 11px;
+    right: 10px;
+    left: 130px;
+  }
+  .notice-crate .notice-words {
+    left: 190px;
+  }
+  .notice-words b {
+    font-size: 18px;
+  }
+  .notice-words span {
+    margin-top: 1px;
+    font-size: 13px;
+  }
+  .notice-undo {
+    right: 8px;
+    bottom: 6px;
+    padding: 0 12px;
+  }
+}
+/* there its list reaches over the console: a black edge keeps its square from the acid
+   paper */
+@media (max-aspect-ratio: 1/1), (max-width: 899px) and (min-height: 560px) {
+  .notice {
+    --step: 12px;
+    /* under the bar with the code, over the cover: the play key stays free */
+    top: calc(var(--top) + 5px);
+    right: 10px;
+    bottom: auto;
+    width: min(520px, 100vw - 20px);
+  }
+  .notice-key,
+  .notice-bar,
+  .notice-body,
+  .notice-row:not(.notice-ghost) {
+    box-shadow: 0 0 0 5px var(--ink);
+  }
+  .notice-rows {
+    clip-path: inset(-5px);
+    overflow: auto;
+  }
+}

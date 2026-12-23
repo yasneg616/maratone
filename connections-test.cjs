@@ -267,9 +267,9 @@ async function test() {
           .click()
         await p.locator('.saved-list .web-more').first().click()
         await p.getByRole('button', { name: '加入歌单', exact: true }).click()
-        await p.getByLabel('目标歌单').selectOption('')
-        await p.fill('dialog[open] input', '试听收藏')
-        await p.getByRole('button', { name: '确认加入歌单' }).click()
+        // there is no list yet: it asks for a name at once
+        await p.getByRole('textbox', { name: '歌单名' }).fill('试听收藏')
+        await p.getByRole('button', { name: '新建并加入' }).click()
         await p
           .locator('.saved-list summary')
           .filter({ hasText: '试听收藏' })

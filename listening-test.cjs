@@ -56,6 +56,10 @@ async function test() {
           })
         if (url.endsWith('playlist/manipulate/tracks')) {
           const [id] = JSON.parse(body.get('trackIds'))
+          if (store.slow) {
+            await new Promise((r) => setTimeout(r, 1500))
+            if (store.slow === 'refuse') return Response.json({ code: 403 })
+          }
           if (id === 4) return Response.json({ code: 403 })
           if (body.get('op') === 'add') likes.push(id)
           else likes.splice(likes.indexOf(id), 1)
@@ -132,30 +136,112 @@ async function test() {
     await p.evaluate(() =>
       document.documentElement.style.removeProperty('--ui'),
     )
+    /** What the notice at the lower right says, once the platform has answered. */
+    const told = (text) =>
+      p.waitForFunction((text) => {
+        const said = document.querySelector('.notice-head[aria-busy=false]')
+        return said?.textContent === text
+      }, text)
     await click('取消喜欢 · 网易云音乐')
+    await told('红心剩下 2 首')
     await click('喜欢 · 网易云音乐')
     await p.locator('.heart button[aria-pressed=true]:enabled').waitFor()
+    await told('红心达到 3 首！')
+    await p.screenshot({ path: 'test-output/notice.png', scale: 'css' })
+    await click('撤销')
+    await p.locator('.heart button[aria-pressed=false]:enabled').waitFor()
+    await told('红心剩下 2 首')
+    // in an upright window it hangs from the top: the song can still be paused
+    const size = (w, h) =>
+      app.evaluate(
+        ({ BrowserWindow }, [w, h]) => {
+          const win = BrowserWindow.getAllWindows()[0]
+          const was = win.getContentSize()
+          win.setMinimumSize(300, 300)
+          win.setContentSize(w, h)
+          return was
+        },
+        [w, h],
+      )
+    const was = await size(390, 780)
+    await p.waitForFunction(() => innerWidth < 420)
+    await click('喜欢 · 网易云音乐')
+    await p.locator('.heart button[aria-pressed=true]:enabled').waitFor()
+    await told('红心达到 3 首！')
+    const [low, key] = await p.evaluate(() => [
+      document.querySelector('.notice-body').getBoundingClientRect().bottom,
+      document.querySelector('.controls .play').getBoundingClientRect().top,
+    ])
+    assert.ok(low < key, 'The notice leaves the play key free')
+    await size(...was)
+    await p.waitForFunction(() => innerWidth > 420)
+    // it goes away by itself, and nothing of it lies over the page
+    await p.waitForFunction(() => !document.querySelector('.notice'))
+    // while the platform thinks nothing is claimed; put away, only a refusal
+    // brings it back
+    const slow = (how) =>
+      app.evaluate(({ session }, how) => {
+        session.fromPartition('persist:netease-web').slow = how
+      }, how)
+    await slow('refuse')
+    await click('取消喜欢 · 网易云音乐')
+    await p.locator('.notice-head[aria-busy=true]').waitFor()
+    await p.locator('.notice').click({ position: { x: 90, y: 20 } })
+    await p.locator('.notice-aside').waitFor({ state: 'attached' })
+    await told('红心没有取消')
+    assert.equal(await p.locator('.notice-aside').count(), 0)
+    await p.locator('.heart button[aria-pressed=true]:enabled').waitFor()
+    await p.locator('.notice').click({ position: { x: 90, y: 20 } })
+    await p.waitForFunction(() => !document.querySelector('.notice'))
+    await slow('')
     await click('推荐')
     await p.locator('.list').getByText('曲目4').click()
     await p.waitForFunction(
       () => document.querySelector('audio').currentTime > 0,
     )
+    // paused, the cover stands apart; playing shuts it
+    await click('暂停')
+    await p.locator('.halves-apart').waitFor({ state: 'attached' })
+    await p.waitForTimeout(700)
+    await p.screenshot({ path: 'test-output/paused.png', scale: 'css' })
+    await click('播放')
+    await p.locator('.halves').waitFor({ state: 'detached' })
     await click('喜欢 · 网易云音乐')
+    await told('红心没有加上')
     await click('收藏到本机')
+    await told('红心达到 1 首！')
     assert.equal(
       await p.locator('.heart button').first().getAttribute('aria-pressed'),
       'false',
     )
     await p.getByText('本机已收藏').waitFor()
     await p.screenshot({ path: 'test-output/heart-deck.png', scale: 'css' })
+    const picker = p.getByRole('dialog', { name: '加到哪张歌单？' })
+    const row = (name) => picker.getByRole('button', { name })
+    const lists = () => p.evaluate(() => localStorage.getItem('playlists'))
     await click('加入歌单')
-    const target = p.getByLabel('目标歌单')
-    await p.waitForFunction(
-      () => document.querySelector('[name=target]')?.value === '42',
-    )
-    await target.selectOption('new')
-    await p.fill('dialog[open] input', '夜航')
-    await click('确认加入歌单')
+    await row(/账号喜欢/).waitFor()
+    assert.equal(await row(/本机喜欢/).isDisabled(), true)
+    await p.keyboard.press('Escape')
+    await picker.waitFor({ state: 'detached' })
+    // the song that the account refuses, and one that anything refuses
+    await click('加入歌单')
+    await row(/账号喜欢/).click()
+    await told('没有加进「账号喜欢」')
+    assert.equal(await p.locator('.notice-left').count(), 0)
+    const before = await lists()
+    for (const undo of [true, false]) {
+      await click('加入歌单')
+      await row(/新建歌单/).click()
+      await picker.getByRole('textbox', { name: '歌单名' }).fill('夜航')
+      await click('新建并加入')
+      await told('「夜航」达到 1 首！')
+      if (!undo) break
+      await click('撤销')
+      await told('「夜航」剩下 0 首')
+      assert.equal(await lists(), before)
+    }
+    await click('网易云音乐')
     await p.locator('nav').getByText('夜航').waitFor()
     await p.locator('nav').getByText('账号喜欢').click()
     await click('下一首播放 曲目2')

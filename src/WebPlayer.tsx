@@ -13,7 +13,6 @@ import {
   Radio,
   SkipBack,
   SkipForward,
-  Pause,
   Play,
   Plus,
   Repeat,
@@ -23,7 +22,9 @@ import {
   Volume2,
 } from 'lucide-react'
 import { names, type Source } from './Cloud'
+import { PlaySign } from './halves'
 import { Like, SleepTimer, useStoredLists } from './Listening'
+import { notice, Picker, shutPicker, type From } from './notice'
 import { Recent, useHistory, type RecentTrack } from './Recent'
 import { Arc } from './arc'
 import { chase, ears, pace } from './hear'
@@ -393,19 +394,38 @@ export function WebPlayer({
   const [lyrics, setLyrics] = useState(false)
   const [editing, setEditing] = useState('')
   const [local, persist] = useStoredLists<SavedList>(source + '-playlists')
+  const stored = useRef(local)
+  stored.current = local
   const [saveTrack, setSaveTrack] = useState<SavedTrack>()
   const [menuTrack, setMenuTrack] = useState<SavedTrack>()
-  const [newList, setNewList] = useState(false)
   function storeSong(name: string, track: SavedTrack, remove = false) {
-    const list = local.find((l) => l.name === name)
+    const list = stored.current.find((l) => l.name === name)
     const rest = (list?.songs || []).filter((s) => !sameTrack(s, track))
     const songs = remove ? rest : [track, ...rest]
-    const others = local.filter((l) => l !== list)
+    const others = stored.current.filter((l) => l !== list)
     return persist(songs.length ? [{ name, songs }, ...others] : others)
   }
-  function openSave(song: SavedTrack) {
-    setNewList(!local.length)
-    setSaveTrack(song)
+  function keepOn(name: string, from: From) {
+    const song = saveTrack!
+    // a "new" list may bear the name of one that is there, with this song on it
+    const songs = local.find((l) => l.name === name)?.songs || []
+    const count = songs.filter((s) => !sameTrack(s, song)).length
+    const had = count < songs.length
+    setSaveTrack(undefined)
+    if (editing) leavePanel()
+    const say = (on: boolean, from?: From) =>
+      notice({
+        kind: 'crate',
+        on,
+        song: song.title,
+        list: name === favorites ? tr(favorites) : name,
+        count: count + (on ? 0 : 1),
+        where: on ? tr('只存在这台设备') : tr('已从歌单拿掉'),
+        sure: Promise.resolve({ ok: storeSong(name, song, !on) }),
+        undo: on && !had ? () => say(false) : undefined,
+        from,
+      })
+    say(true, from)
   }
   function search(term: string) {
     setLibrary(false)
@@ -1036,12 +1056,17 @@ export function WebPlayer({
                   <>
                     <Like
                       key={media.currentId}
+                      song={title}
                       platform={platforms[source]}
                       liked={media.liked}
                       change={() =>
                         send(media.liked ? 'unlike' : 'like', media.currentId)
                       }
                       local={saved}
+                      localCount={
+                        local.find((l) => l.name === favorites)?.songs.length ||
+                        0
+                      }
                       save={() => storeSong(favorites, current, saved)}
                     />
                     <button
@@ -1050,8 +1075,11 @@ export function WebPlayer({
                       title={
                         media.canAddCurrent ? tr('加入账号歌单') : tr('加入本机歌单')
                       }
+                      aria-haspopup="dialog"
+                      aria-expanded={!!saveTrack}
                       onClick={() => {
-                        if (!media.canAddCurrent) return openSave(current)
+                        if (saveTrack) return shutPicker()
+                        if (!media.canAddCurrent) return setSaveTrack(current)
                         leavePanel()
                         setMenuTrack(current)
                         edit('currentMore', title, media.currentId)
@@ -1116,7 +1144,7 @@ export function WebPlayer({
                     target={editing}
                     editor={media?.editor}
                     send={send}
-                    local={menuTrack && (() => openSave(menuTrack))}
+                    local={menuTrack && (() => setSaveTrack(menuTrack))}
                     close={() => {
                       leavePanel()
                       if (library || media?.playlist) sync(library)
@@ -1424,10 +1452,7 @@ export function WebPlayer({
             aria-label={media?.playing ? tr('暂停') : tr('播放')}
             onClick={() => command('toggle')}
           >
-            {media?.playing ? <Pause /> : <Play />}
-            <span className="play-label" aria-hidden="true">
-              {media?.playing ? 'PAUSE' : 'PLAY'}
-            </span>
+            <PlaySign playing={!!media?.playing} />
             <Key>SPACE</Key>
           </button>
           <button
@@ -1479,50 +1504,18 @@ export function WebPlayer({
         </div>
       </footer>
       {saveTrack && (
-        <dialog
-          ref={(el) => {
-            if (el && !el.open) el.showModal()
-          }}
-          onCancel={() => setSaveTrack(undefined)}
-        >
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              const data = new FormData(e.currentTarget)
-              const name = String(data.get(newList ? 'name' : 'target')).trim()
-              if (name && storeSong(name, saveTrack)) {
-                setSaveTrack(undefined)
-                leavePanel()
-                setLibrary(true)
-                setMessage(tr('已加入本机歌单「') + name + '」')
-              }
-            }}
-          >
-            <h2>{tr('加入本机歌单')}</h2>
-            <p>{saveTrack.title} {tr('· 仅保存在此设备，可从音乐库搜索播放。')}</p>
-            <select
-              name="target"
-              aria-label={tr('目标歌单')}
-              onChange={(e) => setNewList(!e.target.value)}
-            >
-              {local.map((l) => (
-                <option key={l.name} value={l.name}>
-                  {l.name === favorites ? tr(favorites) : l.name}
-                </option>
-              ))}
-              <option value="">{tr('＋ 新建本机歌单并加入')}</option>
-            </select>
-            {newList && (
-              <input name="name" required placeholder={tr('歌单名')} maxLength={40} />
-            )}
-            <div className="tools">
-              <button type="button" onClick={() => setSaveTrack(undefined)}>
-                {tr('取消')}
-              </button>
-              <button className="acid">{tr('确认加入歌单')}</button>
-            </div>
-          </form>
-        </dialog>
+        <Picker
+          shelves={local.map((l) => ({
+            id: l.name,
+            name: l.name === favorites ? tr(favorites) : l.name,
+            count: l.songs.length,
+            local: true,
+            has: l.songs.some((s) => sameTrack(s, saveTrack)),
+          }))}
+          pick={({ id }, from) => keepOn(String(id), from)}
+          create={keepOn}
+          close={() => setSaveTrack(undefined)}
+        />
       )}
       <TwinQuestion ready={!standby && !!live?.playing && !!tune} />
       {desk.open && <WebDesk source={source} media={media} title={title} />}

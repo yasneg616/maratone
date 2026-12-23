@@ -1,0 +1,179 @@
+/* the cover of a paused song, in two (halves.tsx) */
+.halves {
+  --paper: var(--c-ink, #c4ef1c);
+  --gap: 30px;
+  --over: calc(var(--top) + 14px);
+  --under: 28px;
+  --side: 58px;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  background: var(--paper);
+  pointer-events: none;
+}
+.half {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 50%;
+  overflow: hidden;
+}
+.half + .half {
+  left: 50%;
+}
+.halves-apart > .half {
+  transform: translateX(calc(-1 * var(--gap)));
+  clip-path: inset(var(--over) 0 var(--under) var(--side));
+}
+.halves-apart > .half + .half {
+  transform: translateX(var(--gap));
+  clip-path: inset(var(--over) var(--side) var(--under) 0);
+}
+.half > canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 200%;
+  height: 100%;
+  object-fit: cover;
+}
+.half + .half > canvas {
+  left: -100%;
+}
+/* the grain of the whole cover */
+.half::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--grain) 0 0 / 256px 256px;
+  mix-blend-mode: overlay;
+  opacity: 0.42;
+}
+.halves-line {
+  position: absolute;
+  top: calc(50% - 2px);
+  left: 0;
+  width: 50%;
+  height: 4px;
+  background: var(--paper);
+  transform-origin: 0 50%;
+  opacity: 0;
+}
+.halves-line + .halves-line {
+  top: 0;
+  left: calc(50% - 2px);
+  width: 4px;
+  height: 100%;
+  transform-origin: 50% 50%;
+}
+.plate:has(> .halves) > .plate-x {
+  visibility: hidden;
+}
+/* in the ring the cover is a disc, and stays one */
+:is(.ring-view, .ring-drag, .ring-snap) .halves {
+  display: none;
+}
+
+/* the block draws together while the cover stands apart, in four corners */
+html:not(.ring-view, .ring-drag, .ring-snap) #root:has(.halves-apart) .seam {
+  scale: 0.72;
+}
+.seam::after {
+  --c: linear-gradient(var(--c-text, #151517) 0 0) no-repeat;
+  content: "";
+  position: absolute;
+  inset: -22%;
+  background:
+    var(--c) 0 0 / 14px 3px,
+    var(--c) 0 0 / 3px 14px,
+    var(--c) 100% 0 / 14px 3px,
+    var(--c) 100% 0 / 3px 14px,
+    var(--c) 0 100% / 14px 3px,
+    var(--c) 0 100% / 3px 14px,
+    var(--c) 100% 100% / 14px 3px,
+    var(--c) 100% 100% / 3px 14px;
+  opacity: 0;
+  scale: 1.25;
+  pointer-events: none;
+  transition:
+    opacity 160ms steps(4),
+    scale 160ms steps(4);
+}
+html:not(.ring-view, .ring-drag, .ring-snap)
+  #root:has(.halves-apart)
+  .seam::after {
+  opacity: 1;
+  scale: 1;
+  transition:
+    opacity 60ms 90ms steps(2),
+    scale 260ms 90ms var(--slide);
+}
+
+/* ───────── the play key ───────── */
+.play-sign {
+  position: relative;
+  width: 14px;
+  height: 16px;
+}
+.play-sign > i {
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  transition: clip-path 220ms cubic-bezier(0.76, 0, 0.14, 1);
+}
+.play-sign > i {
+  clip-path: polygon(0 0, 50% 25%, 50% 75%, 0 100%);
+}
+.play-sign > i + i {
+  clip-path: polygon(49% 24.5%, 100% 50%, 100% 50%, 49% 75.5%);
+}
+.play-sign.on > i {
+  clip-path: polygon(0 0, 36% 0, 36% 100%, 0 100%);
+}
+.play-sign.on > i + i {
+  clip-path: polygon(64% 0, 100% 0, 100% 100%, 64% 100%);
+}
+.play-label {
+  display: grid;
+  overflow: hidden;
+}
+.play-label > b {
+  grid-area: 1 / 1;
+  font-weight: inherit;
+  transition: transform 200ms cubic-bezier(0.76, 0, 0.14, 1);
+}
+.play-label > b::before {
+  content: attr(data-t);
+}
+.play-label.on > b,
+.play-label:not(.on) > b + b {
+  transform: translateY(110%);
+}
+.play-label.on > b {
+  transform: translateY(-110%);
+}
+.play-label.on > b + b {
+  transform: none;
+}
+.controls > .play {
+  transition: scale 300ms cubic-bezier(0.2, 1.8, 0.4, 1);
+}
+.controls > .play:active {
+  scale: 0.93;
+  transition-duration: 60ms;
+}
+
+@media (max-aspect-ratio: 1/1), (max-width: 899px) and (min-height: 560px) {
+  .halves {
+    --gap: 12px;
+    --over: calc(var(--top) + 8px);
+    --under: 12px;
+    --side: 26px;
+  }
+  /* the block is under the cover here */
+  .halves-line + .halves-line {
+    transform-origin: 50% 100%;
+  }
+}

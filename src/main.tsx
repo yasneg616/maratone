@@ -47,7 +47,6 @@ import {
   HeartPulse,
   Library,
   Link2,
-  Pause,
   Play,
   Plus,
   Radio,
@@ -65,7 +64,16 @@ import {
 import './relay.css'
 import './tall.css'
 import './sizes.css'
+import { PlaySign } from './halves'
 import { Like, SleepTimer, useStoredLists } from './Listening'
+import {
+  notice,
+  Notices,
+  Picker,
+  shutPicker,
+  type Answer,
+  type From,
+} from './notice'
 import type { Video, Wanted } from './twin'
 import { Recent, useHistory, type RecentTrack } from './Recent'
 import {
@@ -660,7 +668,7 @@ function Player({
   const [error, setError] = useState('')
   const [invalid, setInvalid] = useState(false)
   const track = tracks[index]
-  const [library, browse] = useState<{ page?: Page; save?: Song } | undefined>(
+  const [library, browse] = useState<{ page?: Page } | undefined>(
     openLibrary ? {} : undefined,
   )
   const [sheet, setSheet] = useSheet()
@@ -682,13 +690,99 @@ function Player({
       count: songs.length,
       cover: songs[0]?.cover,
     }
-    persist([...local.filter((l) => l.id !== 0), list])
+    return persist([...local.filter((l) => l.id !== 0), list])
+  }
+  /** the lists of the account, as they were read last */
+  const [mine, setMine] = useState<List[]>([])
+  const [reading, setReading] = useState(false)
+  /** the song that is to go on a list */
+  const [saving, setSaving] = useState<Song>()
+  const stored = useRef(local)
+  stored.current = local
+  useEffect(() => {
+    if (library) setSaving(undefined)
+  }, [library])
+  function askList(song: Song) {
+    setSaving(song)
+    setReading(true)
+    api('lists')
+      .then((lists) => setMine(lists || []))
+      .catch((e) => void fault('CHORUS', e))
+      .finally(() => setReading(false))
+  }
+  async function onAccount(
+    list: List,
+    song: Song,
+    op: 'add' | 'del',
+  ): Promise<Answer> {
+    try {
+      const { error } = await api('edit', list.id, { op, track: song.id })
+      if (error) return { ok: false, why: tr(error) }
+      const by = op === 'add' ? 1 : -1
+      setMine((old) =>
+        old.map((l) => (l.id === list.id ? { ...l, count: l.count + by } : l)),
+      )
+      // the heart beside the ＋ may stand for this very list
+      if (list.special)
+        api('lists')
+          .then((lists) => refreshLikes(lists || []))
+          .catch((e) => void fault('CHORUS', e))
+      return { ok: true }
+    } catch (e) {
+      return {
+        ok: false,
+        why: tr('请求失败，请刷新核对结果后再操作。') + fault('CHORUS', e),
+      }
+    }
+  }
+  /** A list, or the name of one that is to be made. */
+  function keepOn(to: List | string, from: From) {
+    const song = saving!
+    setSaving(undefined)
+    const fresh = typeof to === 'string'
+    const list: List = fresh
+      ? { id: -Date.now(), name: to, own: true, count: 0, songs: [] }
+      : to
+    const others = () => stored.current.filter((l) => l.id !== list.id)
+    const here = (on: boolean) => {
+      const old = stored.current.find((l) => l.id === list.id) || list
+      const rest = old.songs!.filter((s) => s.id !== song.id)
+      const songs = on ? [...rest, song] : rest
+      const next = {
+        ...old,
+        songs,
+        count: songs.length,
+        cover: songs[0]?.cover,
+      }
+      if (fresh) return persist(on ? [next, ...others()] : others())
+      return persist(stored.current.map((l) => (l.id === list.id ? next : l)))
+    }
+    const say = (on: boolean, from?: From) =>
+      notice({
+        kind: 'crate',
+        on,
+        song: song.title,
+        list: list.id === 0 ? tr(list.name) : list.name,
+        count: list.count + (on ? 0 : 1),
+        where: on
+          ? tr('已放进歌单')
+          : fresh
+            ? tr('这张新歌单也删掉了')
+            : tr('已从歌单拿掉'),
+        sure: list.songs
+          ? Promise.resolve({ ok: here(on) })
+          : onAccount(list, song, on ? 'add' : 'del'),
+        undo: on ? () => say(false) : undefined,
+        from,
+      })
+    say(true, from)
   }
   async function refreshLikes(
     lists: List[],
     loadedId?: number,
     loaded?: Song[],
   ) {
+    setMine(lists)
     const list = lists.find(
       (l) => l.special && l.own && (source !== 'qq' || l.dirId === 201),
     )
@@ -1448,7 +1542,6 @@ function Player({
           refreshLikes={refreshLikes}
           enqueue={enqueue}
           initial={library.page}
-          save={library.save}
           play={playCloud}
           mixed={(songs) => {
             playCloud(songs, Math.floor(Math.random() * songs.length))
@@ -1511,17 +1604,24 @@ function Player({
                   />
                   <Like
                     key={track.song.id}
+                    song={track.title}
                     platform={label}
                     liked={likes?.ids.has(track.song.id)}
+                    count={likes?.ids.size}
                     change={() => changeHeart(track.song!)}
                     local={saved}
+                    localCount={hearts.length}
                     save={() => localHeart(track.song!)}
                   />
                   <button
                     className="keep"
                     aria-label={tr('加入歌单')}
                     title={tr('加入歌单')}
-                    onClick={() => browse({ save: track.song })}
+                    aria-haspopup="dialog"
+                    aria-expanded={!!saving}
+                    onClick={() =>
+                      saving ? shutPicker() : askList(track.song!)
+                    }
                   >
                     <Plus />
                   </button>
@@ -1721,10 +1821,7 @@ function Player({
             aria-label={playing ? tr('暂停') : tr('播放')}
             onClick={toggle}
           >
-            {playing ? <Pause /> : <Play />}
-            <span className="play-label" aria-hidden="true">
-              {playing ? 'PAUSE' : 'PLAY'}
-            </span>
+            <PlaySign playing={playing} />
             <Key>SPACE</Key>
           </button>
           <button
@@ -1769,6 +1866,33 @@ function Player({
           </span>
         </div>
       </footer>
+      {saving && (
+        <Picker
+          shelves={[...mine, ...local]
+            .filter(
+              (l) =>
+                l.own &&
+                (l.songs || (!saving.file && (source === 'cloud' || l.dirId))),
+            )
+            .map((l) => ({
+              id: l.id,
+              name: l.id === 0 && l.songs ? tr(l.name) : l.name,
+              count: l.count,
+              cover: l.cover,
+              local: !!l.songs,
+              has: l.songs?.some((s) => s.id === saving.id),
+            }))}
+          reading={reading}
+          pick={({ id, local: here }, from) =>
+            keepOn(
+              (here ? local : mine).find((l) => l.id === id)!,
+              from,
+            )
+          }
+          create={keepOn}
+          close={() => setSaving(undefined)}
+        />
+      )}
       {desk.open && (
         <LocalDesk
           source={source}
@@ -1942,6 +2066,7 @@ watchLanguage(() => {
     ) : (
       <Boundary>
         <App />
+        <Notices />
       </Boundary>
     ),
   )

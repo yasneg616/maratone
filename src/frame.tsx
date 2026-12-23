@@ -12,6 +12,7 @@ import {
 import { Dial, Track, useAim, type Transport } from './dial'
 import { Rings, type Hand } from './rings'
 import { useScale } from './sizes'
+import { Halves } from './halves'
 import type { Line } from './words'
 import { FindIcon, Logo, PlatformMark, SwapIcon } from './marks'
 
@@ -556,7 +557,7 @@ export function Item({
  */
 const RING_KEY = 'ring-view'
 /** The halves lie one over the other (tall.css): the block is only pressed. */
-const TALL =
+export const TALL =
   '(max-aspect-ratio: 1/1), (max-width: 899px) and (min-height: 560px)'
 let ringOpen = localStorage.getItem(RING_KEY) === '1'
 const ringSubs = new Set<() => void>()
@@ -942,6 +943,7 @@ export function Plate({
       </div>
       <i className="plate-x" aria-hidden="true" />
       <i className="plate-grain" aria-hidden="true" />
+      <Halves key={'h' + seed} playing={playing} />
       <Mosaic key={'m' + seed} seed={hash(seed)} cols={10} rows={14} />
       <div className="plate-head">
         <div className="codes" aria-hidden="true">

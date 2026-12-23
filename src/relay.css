@@ -1211,6 +1211,7 @@ html:not(.ring-view) .plate-head .codes {
     left 260ms var(--slide),
     top 260ms var(--slide),
     translate 260ms var(--slide),
+    scale 360ms cubic-bezier(0.2, 1.7, 0.4, 1),
     background-size 120ms steps(4),
     color 0s 40ms;
   touch-action: none;
@@ -1244,6 +1245,7 @@ html:not(.ring-view) .plate-head .codes {
 .ring-drag .seam {
   left: calc(var(--lw) - var(--pull, 0px));
   transition:
+    scale 120ms,
     background-size 120ms steps(4),
     color 0s 40ms;
 }
@@ -1489,6 +1491,7 @@ html:not(.ring-view) .plate-head .codes {
   margin-left: auto;
   font: 10px/1 var(--mono);
   letter-spacing: 0.18em;
+  white-space: nowrap;
 }
 .tally .status::before {
   content: "";
@@ -1587,6 +1590,13 @@ html:not(.ring-view) .plate-head .codes {
 .keep svg.lucide {
   width: 18px;
   height: 18px;
+}
+/* the ＋ is a × while it asks for a playlist */
+.keep > svg {
+  transition: rotate 260ms cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+.keep[aria-expanded="true"] > svg {
+  rotate: 45deg;
 }
 .heart,
 .heart .keep,
@@ -4284,8 +4294,8 @@ html[data-fx="off"] :is(.mosaic, .relink, .opening, .arc-drop, .arc-intro) {
     width: 34px;
   }
   .controls > .play {
-    width: 104px;
-    padding-right: 12px;
+    width: 108px;
+    padding: 0 12px;
   }
   .meter {
     width: 44px;

@@ -255,7 +255,6 @@ export function Cloud({
   close,
   initial,
   connected,
-  save,
 }: {
   source: Source
   play: (songs: Song[], start?: number) => void
@@ -270,7 +269,6 @@ export function Cloud({
   close: () => void
   connected: (lists: List[]) => Promise<void>
   initial?: Page
-  save?: Song
 }) {
   const cloud = window.media[source]
   // what NetEase's website lets this window do, the others do on their own page
@@ -295,9 +293,7 @@ export function Cloud({
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const [query, filter] = useState('')
-  const [task, setTask] = useState<Task | undefined>(
-    save ? { kind: 'add', songs: [save], label: save.title } : undefined,
-  )
+  const [task, setTask] = useState<Task>()
   const [revision, refresh] = useState(0)
   /** a folder can hold ten thousand songs: they are set as somebody gets there */
   const [most, setMost] = useState(PART)
