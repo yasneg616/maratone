@@ -236,6 +236,7 @@ dialog,
   color-scheme: dark;
   color: var(--text);
 }
+.act-layer,
 .topbar,
 .rail,
 .bay,
@@ -635,8 +636,7 @@ dialog,
   opacity: 0.42;
 }
 /* 环盘视图: the rings. A new track shows in the ring itself: the cover slides and
-   the wall comes out from behind it, so no mosaic falls over them. */
-.ring-view .plate .mosaic,
+   the wall comes out from behind it, so the strips of the split stay away. */
 :is(.ring-view, .ring-drag, .ring-snap) .plate-x,
 :is(.ring-view, .ring-drag, .ring-snap) .plate-grain {
   display: none;
@@ -1350,7 +1350,6 @@ html:not(.ring-view) .plate-head .codes {
   margin-left: -0.015em;
   font: 400 clamp(26px, var(--size), 300px) / 1 var(--tall);
   overflow-wrap: anywhere;
-  transition: font-size 200ms var(--slide);
 }
 .title h1 {
   display: inline;
@@ -1656,7 +1655,6 @@ html:not(.ring-view) .plate-head .codes {
   grid-template-rows: minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
-  animation: rows-in 220ms steps(6);
 }
 /* the list scrolls in its own row, with or without a line over it */
 .manifest:has(> .caption) {
@@ -3873,7 +3871,7 @@ dialog.arc.idle {
   white-space: nowrap;
 }
 
-/* ───────── opening, relink (node change), mosaic (track change) ───────── */
+/* ───────── opening ───────── */
 .opening {
   position: fixed;
   inset: 0;
@@ -3882,7 +3880,8 @@ dialog.arc.idle {
   height: 100%;
   touch-action: none;
 }
-:is(.mosaic, .relink, .arc-drop) {
+/* a wall of cells that go out one by one */
+.arc-drop {
   position: absolute;
   inset: 0;
   z-index: 5;
@@ -3891,54 +3890,15 @@ dialog.arc.idle {
   grid-template-rows: repeat(var(--rows), 1fr);
   pointer-events: none;
 }
-.relink {
-  position: fixed;
-  z-index: 60;
-}
-:is(.mosaic, .relink, .arc-drop) > i {
+.arc-drop > i {
   visibility: hidden;
-  animation: hold calc((var(--d) + 1) * 58ms) steps(1);
-}
-.relink > i {
-  animation-duration: calc((var(--d) + 2) * 64ms);
+  animation: hold calc((var(--d) + 1) * 52ms) steps(1);
 }
 @keyframes hold {
   from,
   to {
     visibility: visible;
   }
-}
-.mosaic .m0,
-.mosaic .m1 {
-  background: var(--fac);
-}
-.mosaic .m2,
-.relink .m3 {
-  background: var(--fac);
-  -webkit-mask: var(--plus) 0 0 / 10px 10px;
-  mask: var(--plus) 0 0 / 10px 10px;
-}
-.mosaic .m3 {
-  background: var(--ink);
-  -webkit-mask: var(--dots) 0 0 / 4px 4px;
-  mask: var(--dots) 0 0 / 4px 4px;
-}
-.mosaic .m4 {
-  background: var(--ink);
-}
-.relink :is(.m0, .m1, .m2) {
-  background: var(--fac);
-}
-.relink .m4 {
-  background: var(--ink);
-}
-.relink .m5 {
-  background: var(--void);
-  -webkit-mask: var(--dots) 0 0 / 4px 4px;
-  mask: var(--dots) 0 0 / 4px 4px;
-}
-.arc-drop > i {
-  animation-duration: calc((var(--d) + 1) * 52ms);
 }
 .arc-drop :is(.m0, .m1, .m2) {
   background: #050409;
@@ -3999,12 +3959,6 @@ dialog.arc.idle {
     right: calc((1 - var(--p, 0)) * (100% - 5px));
   }
 }
-.title {
-  animation: cut-in 380ms steps(10);
-}
-.art {
-  animation: rows-in 300ms steps(6) both;
-}
 /* waiting for a key, the state breathes like the prompt on a title screen */
 .tally .status:not(.on) {
   animation: breathe 2.4s ease-in-out infinite;
@@ -4048,17 +4002,6 @@ dialog.arc.idle {
   85% {
     transform: translate(-52px, 41px);
   }
-}
-.list > button,
-.web-row,
-.tiles > button,
-.songrow {
-  animation: cut-in 200ms steps(5) both;
-  animation-delay: calc(var(--i, sibling-index()) * 28ms);
-}
-.tiles > button,
-.songrow {
-  animation-delay: calc(min(sibling-index(), 24) * 22ms);
 }
 .status.on::before {
   animation: blink 1.1s steps(1) infinite;
@@ -4197,7 +4140,7 @@ dialog.arc.idle {
 }
 
 /* Main-screen motion lifted from the game's menus: a slab glitches through
-   three pixel frames on hover, dialog rows drop in one by one. */
+   three pixel frames on hover, the rows of the report drop in one by one. */
 :is(
   .rail > button,
   .controls > button,
@@ -4207,14 +4150,7 @@ dialog.arc.idle {
 ) {
   position: relative;
 }
-:is(
-  .rail > button,
-  .list > button,
-  .web-row > button:first-child,
-  .controls > button,
-  .tiles > button,
-  .arc-pads button
-)::after {
+:is(.controls > button, .tiles > button, .arc-pads button)::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -4223,14 +4159,9 @@ dialog.arc.idle {
   pointer-events: none;
   background: var(--glitch) 0 0 / 48px 100%;
 }
-:is(
-    .rail > button,
-    .list > button,
-    .web-row > button:first-child,
-    .controls > button,
-    .tiles > button,
-    .arc-pads button
-  ):hover:not(:disabled)::after {
+:is(.controls > button, .tiles > button, .arc-pads button):hover:not(
+    :disabled
+  )::after {
   animation: glitch 210ms steps(1) 1;
 }
 @keyframes glitch {
@@ -4252,8 +4183,8 @@ dialog.arc.idle {
     visibility: hidden;
   }
 }
-dialog[open]:not(.arc) > *,
-dialog[open]:not(.arc) > form > * {
+dialog.fault[open] > *,
+dialog.fault[open] > form > * {
   animation: rows-in 200ms steps(4) both;
   animation-delay: calc(min(sibling-index(), 10) * 36ms);
 }
@@ -4265,7 +4196,7 @@ html[data-fx="off"] *::after {
   animation: none !important;
   transition: none !important;
 }
-html[data-fx="off"] :is(.mosaic, .relink, .opening, .arc-drop, .arc-intro) {
+html[data-fx="off"] :is(.opening, .arc-drop, .arc-intro) {
   display: none;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -4275,7 +4206,7 @@ html[data-fx="off"] :is(.mosaic, .relink, .opening, .arc-drop, .arc-intro) {
     animation: none !important;
     transition: none !important;
   }
-  :is(.mosaic, .relink, .opening, .arc-drop, .arc-intro) {
+  :is(.opening, .arc-drop, .arc-intro) {
     display: none;
   }
 }

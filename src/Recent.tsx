@@ -1,6 +1,7 @@
+import { unroll } from './unroll'
 import { tr } from './language'
 import { useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { Play, X } from 'lucide-react'
 import type { Song } from './Cloud'
 import type { Platform } from './WebPlayer'
@@ -93,8 +94,8 @@ export function Recent({
         className="tally-lyrics"
         aria-haspopup="dialog"
         onClick={() => {
-          setRows(history.list().slice())
-          dialog.current!.showModal()
+          flushSync(() => setRows(history.list().slice()))
+          unroll(dialog.current!)
         }}
       >
         {tr('最近播放')}

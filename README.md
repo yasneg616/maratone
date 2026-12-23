@@ -44,7 +44,7 @@ MARATONE 是一款独立音乐播放器。Windows x64 支持网易云音乐、QQ
 
 下载 `MARATONE.exe`，双击即可启动。便携版未签名，每次启动会先解压到临时目录。登录状态和本机歌单保存在当前 Windows 用户的应用数据目录中。Spotify 和 Apple Music 需要 WebView2 Runtime 和 .NET Framework 4.8。
 
-当前版本是 v0.8.0：换了[开场动画](#设置)，点红心、加入歌单和暂停都有了新的动画，加错了可以撤销，出错时会显示错误代码，可以在设置里[反馈问题](#设置)，也修复了手机沉浸模式里歌词压住按钮的问题。可以[自订配色](#设置)。支持网易云音乐、QQ 音乐、[酷狗音乐](#酷狗音乐)、Spotify 和 Apple Music。歌曲没有所选音质时，会自动改用能播放的音质。可以把自己的音乐文件夹放进音乐库，[逐个调整](#设置)界面上每个部分的大小，随机播放，也可以打开心动模式一直听相似的歌；圆环由一片片扇形拼成，跟着鼓点弹出。从 v0.4.0 起可以在程序里直接[更新](#更新)。环盘视图可以像打碟一样转动圆环来定位，点歌手进入歌手页；在清单里点歌会接着播完整张清单。Spotify 和 Apple Music 的 MV 与律动见「[限制和解决办法](#spotify-与-apple-music限制和解决办法)」。
+当前版本是 v0.8.1：可以[粘贴链接打开歌单](#开始使用)，切歌、展开队列、换页、换平台、加入队列和打开设置都换成了新的动效，播放时方块和封面会跟着鼓点跳。点红心、加入歌单加错了可以撤销，出错时会显示错误代码，可以在设置里[反馈问题](#设置)，也修复了手机沉浸模式里歌词压住按钮的问题。可以[自订配色](#设置)。支持网易云音乐、QQ 音乐、[酷狗音乐](#酷狗音乐)、Spotify 和 Apple Music。歌曲没有所选音质时，会自动改用能播放的音质。可以把自己的音乐文件夹放进音乐库，[逐个调整](#设置)界面上每个部分的大小，随机播放，也可以打开心动模式一直听相似的歌；圆环由一片片扇形拼成，跟着鼓点弹出。从 v0.4.0 起可以在程序里直接[更新](#更新)。环盘视图可以像打碟一样转动圆环来定位，点歌手进入歌手页；在清单里点歌会接着播完整张清单。Spotify 和 Apple Music 的 MV 与律动见「[限制和解决办法](#spotify-与-apple-music限制和解决办法)」。
 
 本项目与各音乐平台无官方关联。账号权限、地区和平台页面变化会影响播放与同步。红心和歌单操作可能修改已登录的账号，操作前请留意目标平台和「本机」标记。
 
@@ -110,12 +110,12 @@ MARATONE 是一款独立音乐播放器。Windows x64 支持网易云音乐、QQ
 
 **这三个平台的版本都还在测试，不是稳定版。** 可能无法启动、闪退或缺少功能，日常使用请选 Windows 版。
 
-| 系统 | v0.8.0 | 安装方法 |
+| 系统 | v0.8.1 | 安装方法 |
 | --- | --- | --- |
-| macOS · Apple Silicon | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.8.0/MARATONE-macos-arm64.dmg) | 打开 `.dmg`，将 MARATONE 拖入「应用程序」并启动。 |
-| macOS · Intel | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.8.0/MARATONE-macos-x64.dmg) | 打开 `.dmg`，将 MARATONE 拖入「应用程序」并启动。 |
-| Linux · x64 | [AppImage](https://github.com/yasneg616/maratone/releases/download/v0.8.0/MARATONE-x86_64.AppImage) · [tar.gz](https://github.com/yasneg616/maratone/releases/download/v0.8.0/MARATONE-linux-x64.tar.gz) | 在文件所在目录执行 `chmod +x MARATONE-x86_64.AppImage`，再双击运行。 |
-| Android 8.0+ | [APK](https://github.com/yasneg616/maratone/releases/download/v0.8.0/MARATONE-android.apk) | 在手机上打开 `.apk`，按提示安装。更换签名时需先卸载旧版，卸载会清除本机数据。 |
+| macOS · Apple Silicon | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.8.1/MARATONE-macos-arm64.dmg) | 打开 `.dmg`，将 MARATONE 拖入「应用程序」并启动。 |
+| macOS · Intel | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.8.1/MARATONE-macos-x64.dmg) | 打开 `.dmg`，将 MARATONE 拖入「应用程序」并启动。 |
+| Linux · x64 | [AppImage](https://github.com/yasneg616/maratone/releases/download/v0.8.1/MARATONE-x86_64.AppImage) · [tar.gz](https://github.com/yasneg616/maratone/releases/download/v0.8.1/MARATONE-linux-x64.tar.gz) | 在文件所在目录执行 `chmod +x MARATONE-x86_64.AppImage`，再双击运行。 |
+| Android 8.0+ | [APK](https://github.com/yasneg616/maratone/releases/download/v0.8.1/MARATONE-android.apk) | 在手机上打开 `.apk`，按提示安装。更换签名时需先卸载旧版，卸载会清除本机数据。 |
 
 - 只有网易云音乐、QQ 音乐和酷狗音乐。Spotify 和 Apple Music 依赖 Windows 的 WebView2，「音源通道」依赖 Windows 的媒体会话。
 - macOS 版没有开发者签名，第一次打开需要在「系统设置 › 隐私与安全性」里允许。

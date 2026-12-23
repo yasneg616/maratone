@@ -1417,14 +1417,14 @@ export function Rings(props: {
     /** Runs on every frame; true when there is nothing to do for a while. */
     const turn = (t: number) => {
       if (!canvas.width) {
-        rest()
+        rest('ring')
         return true
       }
       let fresh = false
       let idle = false
       // a hit does not wait for the next tick
       const on = moving && now.current.playing
-      if (!on) rest()
+      if (!on) rest('ring')
       // listened to all the same: the scratching needs what was heard last
       const heard = on ? feel(t) : undefined
       const beat = setting('beat') ? heard : undefined
@@ -1551,7 +1551,7 @@ export function Rings(props: {
     return () => {
       cancelAnimationFrame(frame)
       clearTimeout(nap)
-      rest()
+      rest('ring')
       size.disconnect()
       resized()
       window.removeEventListener('pointermove', lean)

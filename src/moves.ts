@@ -26,6 +26,24 @@ export function spring(over: number) {
   ).join()})`
 }
 
+/** An easing for what is painted by hand. */
+export function curve(x1: number, y1: number, x2: number, y2: number) {
+  const at = (p: number, q: number, t: number) =>
+    3 * p * t * (1 - t) ** 2 + 3 * q * t * t * (1 - t) + t ** 3
+  return (x: number) => {
+    if (x <= 0 || x >= 1) return x <= 0 ? 0 : 1
+    let low = 0
+    let high = 1
+    for (let i = 0; i < 16; i++) {
+      const mid = (low + high) / 2
+      if (at(x1, x2, mid) < x) low = mid
+      else high = mid
+    }
+    return at(y1, y2, low)
+  }
+}
+export const both = curve(0.76, 0, 0.14, 1)
+
 /** The same numbers for the same seed. */
 export const random = (s: number) => () => {
   s = (s + 0x6d2b79f5) | 0
@@ -40,6 +58,8 @@ type Way = {
   /** does not wait at a gate */
   free?: boolean
   fill?: FillMode
+  /** the backdrop of a dialog, for one */
+  part?: string
 }
 
 export class Moves {
@@ -68,7 +88,12 @@ export class Moves {
         offset: (at - from) / (till - from),
         easing,
       })),
-      { delay: from, duration: till - from, fill: way.fill ?? 'both' },
+      {
+        delay: from,
+        duration: till - from,
+        fill: way.fill ?? 'both',
+        pseudoElement: way.part,
+      },
     )
     a.pause()
     this.parts.push({ a, free: way.free })
@@ -110,9 +135,11 @@ export class Moves {
       way,
     )
   }
-  /** Draws every moment; `waited` is how long the line has stood at gates. */
-  paint(draw: (t: number, waited: number) => void) {
+  /** Draws every moment, the last one at `till`; `waited` is how long the line has
+      stood at gates. */
+  paint(draw: (t: number, waited: number) => void, till = 0) {
     this.paints.push(draw)
+    this.end = Math.max(this.end, till)
   }
   /** The line stands at this moment until it is open. */
   gate(at: number, open: () => boolean) {

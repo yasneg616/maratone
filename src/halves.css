@@ -2,7 +2,8 @@
 .halves {
   --paper: var(--c-ink, #c4ef1c);
   --gap: 30px;
-  --over: calc(var(--top) + 14px);
+  /* under the strip on top of the cover */
+  --over: 14px;
   --under: 28px;
   --side: 58px;
   position: absolute;
@@ -25,11 +26,11 @@
 }
 .halves-apart > .half {
   transform: translateX(calc(-1 * var(--gap)));
-  clip-path: inset(var(--over) 0 var(--under) var(--side));
+  clip-path: inset(calc(var(--top) + var(--over)) 0 var(--under) var(--side));
 }
 .halves-apart > .half + .half {
   transform: translateX(var(--gap));
-  clip-path: inset(var(--over) var(--side) var(--under) 0);
+  clip-path: inset(calc(var(--top) + var(--over)) var(--side) var(--under) 0);
 }
 .half > canvas {
   position: absolute;
@@ -168,7 +169,7 @@ html:not(.ring-view, .ring-drag, .ring-snap)
 @media (max-aspect-ratio: 1/1), (max-width: 899px) and (min-height: 560px) {
   .halves {
     --gap: 12px;
-    --over: calc(var(--top) + 8px);
+    --over: 8px;
     --under: 12px;
     --side: 26px;
   }

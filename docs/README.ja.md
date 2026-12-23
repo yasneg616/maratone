@@ -44,7 +44,7 @@ MARATONE は独立系の音楽プレーヤーです。Windows x64 では NetEase
 
 `MARATONE.exe` をダブルクリックします。ポータブル版は未署名で、起動時に毎回一時フォルダーへ展開されます。ログイン状態とローカルのプレイリストは、現在の Windows ユーザーのアプリデータフォルダーに保存されます。Spotify と Apple Music には WebView2 Runtime と .NET Framework 4.8 が必要です。
 
-**v0.8.0** では[オープニング](#設定)が新しくなり、お気に入り・リストへの追加（取り消し可）・一時停止に新しいアニメーションが付き、エラーのときにコードが表示され、設定から[問題を報告](#設定)できるようになりました。スマートフォンの没入モードで歌詞がボタンに重なる問題も修正しました。[配色も自由に変更](#設定)できます。NetEase Cloud Music、QQ Music、[KuGou Music](#kugou-music)、Spotify、Apple Music に対応しています。選んだ音質がない曲は、再生できる音質に自動で切り替わります。手持ちの音楽フォルダーをライブラリに登録でき、画面の各部分の[大きさを個別に調整](#設定)できます。シャッフル再生と、似た曲を流し続けるときめきモードも加わり、リングは拍に合わせて飛び出す扇形の板で組み立てられています。v0.4.0 からはアプリ内で[更新](#アプリの更新)できます。リング表示では、レコードのようにリングを回して再生位置を変えられ、アーティスト名からアーティストページを開けます。リストの曲を選ぶと、リスト全体が続けて再生されます。Spotify と Apple Music の MV とリズム表示については[仕組みと制限](#spotify-と-apple-music-の仕組みと制限)をご覧ください。
+**v0.8.1** では[リンクからプレイリストを開ける](#はじめに)ようになり、曲・ページ・サービスの切り替え、キューや設定を開く動き、キューへの追加が新しいアニメーションになりました。再生中はブロックとジャケットがドラムに合わせて跳ねます。お気に入りやリストへの追加は取り消せます。エラーのときにコードが表示され、設定から[問題を報告](#設定)できるようになりました。スマートフォンの没入モードで歌詞がボタンに重なる問題も修正しました。[配色も自由に変更](#設定)できます。NetEase Cloud Music、QQ Music、[KuGou Music](#kugou-music)、Spotify、Apple Music に対応しています。選んだ音質がない曲は、再生できる音質に自動で切り替わります。手持ちの音楽フォルダーをライブラリに登録でき、画面の各部分の[大きさを個別に調整](#設定)できます。シャッフル再生と、似た曲を流し続けるときめきモードも加わり、リングは拍に合わせて飛び出す扇形の板で組み立てられています。v0.4.0 からはアプリ内で[更新](#アプリの更新)できます。リング表示では、レコードのようにリングを回して再生位置を変えられ、アーティスト名からアーティストページを開けます。リストの曲を選ぶと、リスト全体が続けて再生されます。Spotify と Apple Music の MV とリズム表示については[仕組みと制限](#spotify-と-apple-music-の仕組みと制限)をご覧ください。
 
 画面の表示言語は初期状態では簡体字中国語で、[設定](#設定)で日本語に切り替えられます。以下では主なボタンの中国語表記を併記します。MARATONE は各サービスの非公式アプリです。アカウント権限、地域、サイトの変更により再生や同期が制限される場合があります。ハートやプレイリストの操作はログイン中のアカウントに反映されることがあります。操作先と「本机」（この PC）の表示をご確認ください。
 
@@ -111,12 +111,12 @@ v0.4.0 以降の Windows ポータブル版は「設定 › 情報と更新」�
 
 **この 3 つのプラットフォーム版はまだテスト中で、安定版ではありません。** 起動しない、途中で落ちる、機能が足りないことがあります。普段使いには Windows 版をお使いください。
 
-| OS | v0.8.0 | インストール方法 |
+| OS | v0.8.1 | インストール方法 |
 | --- | --- | --- |
-| macOS · Apple Silicon | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.8.0/MARATONE-macos-arm64.dmg) | `.dmg` を開き、MARATONE を「アプリケーション」にドラッグして起動します。 |
-| macOS · Intel | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.8.0/MARATONE-macos-x64.dmg) | `.dmg` を開き、MARATONE を「アプリケーション」にドラッグして起動します。 |
-| Linux · x64 | [AppImage](https://github.com/yasneg616/maratone/releases/download/v0.8.0/MARATONE-x86_64.AppImage) · [tar.gz](https://github.com/yasneg616/maratone/releases/download/v0.8.0/MARATONE-linux-x64.tar.gz) | ファイルのある場所で `chmod +x MARATONE-x86_64.AppImage` を実行し、AppImage をダブルクリックします。 |
-| Android 8.0+ | [APK](https://github.com/yasneg616/maratone/releases/download/v0.8.0/MARATONE-android.apk) | スマートフォンで `.apk` を開いてインストールします。署名が変わった場合は先に旧版をアンインストールしてください。端末内のアプリデータは削除されます。 |
+| macOS · Apple Silicon | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.8.1/MARATONE-macos-arm64.dmg) | `.dmg` を開き、MARATONE を「アプリケーション」にドラッグして起動します。 |
+| macOS · Intel | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.8.1/MARATONE-macos-x64.dmg) | `.dmg` を開き、MARATONE を「アプリケーション」にドラッグして起動します。 |
+| Linux · x64 | [AppImage](https://github.com/yasneg616/maratone/releases/download/v0.8.1/MARATONE-x86_64.AppImage) · [tar.gz](https://github.com/yasneg616/maratone/releases/download/v0.8.1/MARATONE-linux-x64.tar.gz) | ファイルのある場所で `chmod +x MARATONE-x86_64.AppImage` を実行し、AppImage をダブルクリックします。 |
+| Android 8.0+ | [APK](https://github.com/yasneg616/maratone/releases/download/v0.8.1/MARATONE-android.apk) | スマートフォンで `.apk` を開いてインストールします。署名が変わった場合は先に旧版をアンインストールしてください。端末内のアプリデータは削除されます。 |
 
 - 使えるのは NetEase Cloud Music、QQ Music、KuGou だけです。Spotify と Apple Music は Windows の WebView2、「音源通道」は Windows のメディアセッションが必要です。
 - macOS 版には開発者署名がありません。初回は「システム設定 › プライバシーとセキュリティ」で許可してください。

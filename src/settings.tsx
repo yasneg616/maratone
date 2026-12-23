@@ -1,3 +1,4 @@
+import { unroll } from './unroll'
 import { LanguageSelect, tr } from './language'
 import {
   useEffect,
@@ -614,7 +615,7 @@ function Sheet({ report }: { report: () => void }) {
         <Switch
           name="beat"
           label={tr('圆环跟着鼓点跳')}
-          hint={tr('关闭后，圆环按自己的节奏变化。')}
+          hint={tr('方块和封面也会跟着。关闭后，圆环按自己的节奏变化。')}
         />
         <Pick
           name="beat-size"
@@ -801,7 +802,9 @@ export function Settings() {
   const dialog = useRef<HTMLDialogElement>(null)
   const waiting = useWaiting()
   useEffect(() => {
-    if (open) dialog.current!.showModal()
+    // the key , opens it as well
+    if (open)
+      unroll(dialog.current!, document.querySelector<HTMLElement>('.tune'))
   }, [open])
   // the code under a message was pressed
   useEffect(() => {

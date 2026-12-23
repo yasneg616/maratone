@@ -1,3 +1,4 @@
+import { unroll } from './unroll'
 import { tr, watchLanguage } from './language'
 import { Settings, useSettings, useTray } from './settings'
 import {
@@ -13,7 +14,15 @@ import {
 import { Opening } from './opening'
 import { wire } from './sound'
 import { useUpdates } from './update'
-import { memo, useCallback, useRef, useState, useEffect } from 'react'
+import {
+  memo,
+  useCallback,
+  useRef,
+  useState,
+  useEffect,
+  useLayoutEffect,
+} from 'react'
+import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import {
   Decode,
@@ -24,7 +33,6 @@ import {
   Meter,
   MvMark,
   Plate,
-  Relink,
   Seek,
   Tally,
   Title,
@@ -32,6 +40,7 @@ import {
   clock,
   hash,
   hex,
+  motionOn,
   pad,
   paintChannel,
   Seam,
@@ -88,6 +97,11 @@ import {
 import { Lyrics, useLyricLine, type Place } from './Lyrics'
 import { Arc, type ArcTrack } from './arc'
 import { ear, overhear } from './pulse'
+import { Acts, head } from './acts'
+import { Takeover } from './takeover'
+import { Beat } from './beat'
+import { Queued } from './queued'
+import { Slab } from './slab'
 import { platter, type Platter } from './scratch'
 import { mix, Order, type Mode } from './order'
 import { addFolder, hasFolders } from './folders'
@@ -330,6 +344,12 @@ function App() {
   const [openLibrary, setOpenLibrary] = useState<boolean | Page>(false)
   const [problem, setProblem] = useState('')
   const pending = useRef(false)
+  /** the colour of the next platform, over everything while it takes over */
+  const [over, setOver] = useState<{
+    to: Platform
+    ready: boolean
+    covered: () => void
+  }>()
   const [start] = useState<Platform>(() => {
     const saved = localStorage.getItem('source') || 'cloud'
     return offered().find((id) => id === saved) || 'cloud'
@@ -338,8 +358,20 @@ function App() {
     if (pending.current) return
     pending.current = true
     setProblem('')
+    // nothing under the colour changes before it covers everything
+    const covered =
+      connection && connection.active !== key && motionOn() && !document.hidden
+        ? new Promise<void>((covered) => {
+            setOver({ to: key, ready: false, covered })
+            // a window that nobody sees draws nothing
+            setTimeout(covered, 2500)
+          })
+        : undefined
     try {
-      const state = await window.media.connection('select', key)
+      const [state] = await Promise.all([
+        window.media.connection('select', key),
+        covered,
+      ])
       localStorage.setItem('source', key)
       setOpenLibrary(library)
       setConnection(state)
@@ -347,6 +379,7 @@ function App() {
       setProblem(tr('切换未完成，请重试。') + fault('RELAY', e))
     } finally {
       pending.current = false
+      setOver((o) => o && { ...o, ready: true })
     }
   }
   useTray()
@@ -360,12 +393,9 @@ function App() {
   useEffect(() => {
     if (connection) started = true
   }, [connection])
-  // A node change repaints the faction colour and breaks the window into cells of it.
-  const first = useRef<Platform | undefined>(undefined)
   const active = connection?.active
   useEffect(() => {
     if (active) paintChannel(active)
-    if (active && !first.current) first.current = active
   }, [active])
   const opening = <Opening source={start} />
   if (!connection)
@@ -390,9 +420,6 @@ function App() {
   return (
     <>
       {opening}
-      {first.current && first.current !== source && (
-        <Relink key={source} seed={hash(source)} />
-      )}
       {problem && (
         <button
           className="connection-error"
@@ -418,6 +445,8 @@ function App() {
         />
       )}
       <Sizer />
+      <Slab />
+      {over && <Takeover {...over} done={() => setOver(undefined)} />}
     </>
   )
 }
@@ -566,16 +595,19 @@ const Queue = memo(function Queue({
   pick: (i: number) => void
 }) {
   const box = useRef<HTMLDivElement>(null)
-  // opened, it shows where it is
-  useEffect(() => {
-    const row = box.current!.children[index] as HTMLElement | undefined
+  // opened, it shows where it is, and its rows are printed from the first one seen
+  useLayoutEffect(() => {
+    const list = box.current!
+    const row = list.querySelectorAll<HTMLElement>(':scope > button')[index]
     if (!row) return
-    const { clientHeight, scrollHeight } = box.current!
-    if (scrollHeight > clientHeight)
-      box.current!.scrollTop =
-        row.offsetTop -
-        box.current!.offsetTop -
-        (clientHeight - row.offsetHeight) / 2
+    const { clientHeight, scrollHeight } = list
+    if (scrollHeight <= clientHeight) return
+    list.scrollTop =
+      row.offsetTop - list.offsetTop - (clientHeight - row.offsetHeight) / 2
+    list.style.setProperty(
+      '--first',
+      String(Math.floor(list.scrollTop / row.offsetHeight)),
+    )
   }, [])
   return (
     <div className="list" ref={box}>
@@ -583,7 +615,7 @@ const Queue = memo(function Queue({
         <button
           key={t.uid}
           className={index === i ? 'active' : ''}
-          style={{ '--i': Math.min(i, 24) } as React.CSSProperties}
+          style={{ '--n': i } as React.CSSProperties}
           onClick={() => pick(i)}
         >
           {pad(i + 1)}
@@ -981,6 +1013,7 @@ function Player({
   /** Next (1) or previous (−1). Songs that the platform does not let us play
       are passed over, but not for ever: a guest may be refused every one. */
   function step(way: 1 | -1) {
+    head(way)
     void select(beside(index, way, tracks), tracks, quality, false, 0, {
       way,
       left: Math.min(12, tracks.length - 1),
@@ -1286,10 +1319,17 @@ function Player({
     const [item] = cloudTracks([song])
     list.splice(next ? index + 1 : list.length, 0, item)
     setTracks(list)
-    if (!next) return
-    order.first(item.uid)
-    if (mode === 'one') setMode('all')
+    if (next) {
+      order.first(item.uid)
+      if (mode === 'one') setMode('all')
+    }
+    return () => takeOut.current(item.uid)
   }
+  /** Out of the queue again, unless it has had its turn or has it now. */
+  const takeOut = useRef((_: number) => {})
+  takeOut.current = (uid) =>
+    tracks.findIndex((t) => t.uid === uid) > index &&
+    setTracks(tracks.filter((t) => t.uid !== uid))
   function shuffle() {
     const original = tracks.filter((_, i) => i !== index)
     const list = mix(original)
@@ -1307,12 +1347,19 @@ function Player({
     select(tracks.length, list)
   }
   const picked = useRef((_: number) => {})
-  picked.current = (i) => (i === index ? toggle() : void select(i))
+  picked.current = (i) => {
+    if (i === index) return toggle()
+    head(i > index ? 1 : -1, false)
+    void select(i)
+  }
   const pick = useCallback((i: number) => picked.current(i), [])
   function open(name: string) {
-    setInvalid(false)
-    setPanel(name)
-    dialog.current!.showModal()
+    // it is measured before it unrolls
+    flushSync(() => {
+      setInvalid(false)
+      setPanel(name)
+    })
+    unroll(dialog.current!)
   }
   // not its place in the queue: that changes while the song goes on
   const trackKey = (track.song?.id ?? track.src) + ':' + track.title
@@ -1898,6 +1945,13 @@ function Player({
           close={() => setSaving(undefined)}
         />
       )}
+      <Acts
+        track={trackKey}
+        page={library ? 'library' : loadingHome ? 'wait' : 'deck'}
+        sheet={shown}
+      />
+      <Beat playing={playing} />
+      <Queued />
       {desk.open && (
         <LocalDesk
           source={source}

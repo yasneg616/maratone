@@ -142,10 +142,10 @@ async function colours() {
     assert.equal(await paper('.deck'), '75,59,255')
     await press('播放台')
     await page.waitForSelector('.cloud', { state: 'detached' })
-    await page.locator('.tally-queue').click()
+    await page.locator('.tally-queue:not(.act-layer *)').click()
     await page.waitForSelector('.bay.open')
     assert.equal(await paper(), '255,106,42')
-    await page.locator('.tally-queue').click()
+    await page.locator('.tally-queue:not(.act-layer *)').click()
 
     // the desktop lyrics and the ring follow while they are open
     const pane = await one.desk()

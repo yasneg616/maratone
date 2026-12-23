@@ -1,3 +1,4 @@
+import { unroll } from './unroll'
 import { tr } from './language'
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { MvMark } from './frame'
@@ -186,9 +187,9 @@ export function TwinQuestion({ ready }: { ready: boolean }) {
       show &&
       dialog &&
       !dialog.open &&
-      !document.querySelector('dialog[open]')
+      !document.querySelector('dialog[open], .over')
     )
-      dialog.showModal()
+      unroll(dialog)
   })
   if (!show) return null
   return (

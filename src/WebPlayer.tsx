@@ -28,7 +28,9 @@ import { notice, Picker, shutPicker, type From } from './notice'
 import { Recent, useHistory, type RecentTrack } from './Recent'
 import { Arc } from './arc'
 import { chase, ears, pace } from './hear'
+import { Beat } from './beat'
 import { overhear } from './pulse'
+import { Acts, head } from './acts'
 import { TwinMark, TwinQuestion, TwinSwitch, useTwin } from './twin'
 import { DeskSwitch, useDesk, useDeskFeed } from './desk'
 import {
@@ -498,6 +500,8 @@ export function WebPlayer({
       return
     }
     if (['previous', 'next', 'toggle'].includes(action)) setResume(undefined)
+    if (action === 'previous' || action === 'next')
+      head(action === 'next' ? 1 : -1)
     send(action, Math.round(value * 10000))
   }
   function playRecent(row: RecentTrack) {
@@ -1503,6 +1507,24 @@ export function WebPlayer({
           </span>
         </div>
       </footer>
+      <Acts
+        track={title}
+        page={login || failed ? 'wait' : 'deck'}
+        sheet={
+          !panel && !queue
+            ? ''
+            : editing
+              ? 'edit'
+              : lyrics
+                ? 'lyrics'
+                : recommending
+                  ? 'recommend'
+                  : library
+                    ? 'library'
+                    : 'queue'
+        }
+      />
+      <Beat playing={!!media?.playing} />
       {saveTrack && (
         <Picker
           shelves={local.map((l) => ({

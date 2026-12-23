@@ -512,23 +512,23 @@ async function test() {
     await p.reload()
     await p.waitForSelector('h1')
     await click('播放队列')
-    await p.waitForSelector('.list button')
-    assert.equal(await p.locator('.list button').count(), 2)
+    await p.waitForSelector('.list:not(.act-layer *) button')
+    assert.equal(await p.locator('.list:not(.act-layer *) button').count(), 2)
     await p.waitForSelector('.seam svg[data-platform=cloud]')
     assert.equal(await p.locator('audio').evaluate((a) => a.paused), true)
     const beforeRecommendations = await p.locator('h1').textContent()
     await click('推荐')
-    await p.locator('.list').getByText('推荐二').waitFor()
+    await p.locator('.list:not(.act-layer *)').getByText('推荐二').waitFor()
     assert.equal(await p.locator('h1').textContent(), beforeRecommendations)
     assert.equal(await p.locator('audio').evaluate((a) => a.paused), true)
     await click('刷新')
-    await p.locator('.list').getByText('推荐二').click()
+    await p.locator('.list:not(.act-layer *)').getByText('推荐二').click()
     await p.waitForFunction(
       () => document.querySelector('audio').currentTime > 0.1,
     )
     assert.equal(await p.locator('h1').textContent(), '推荐二')
     assert.equal(
-      await p.locator('.list button.active b').textContent(),
+      await p.locator('.list:not(.act-layer *) button.active b').textContent(),
       '推荐二',
     )
     await click('暂停')
@@ -554,7 +554,10 @@ async function test() {
       () => document.querySelector('audio').currentTime > 0.1,
     )
     // the search has a song that is in the queue already: it plays there
-    assert.equal(await p.locator('.tally-queue b').textContent(), '02/02')
+    assert.equal(
+      await p.locator('.tally-queue:not(.act-layer *) b').textContent(),
+      '02/02',
+    )
     await click('暂停')
     await click('网易云音乐')
     await p.locator('nav').getByText('测试本机').click()
@@ -577,7 +580,10 @@ async function test() {
       () => document.querySelector('audio').currentTime > 0.1,
     )
     // a song picked in a list brings the whole list with it
-    assert.equal(await p.locator('.tally-queue b').textContent(), '02/02')
+    assert.equal(
+      await p.locator('.tally-queue:not(.act-layer *) b').textContent(),
+      '02/02',
+    )
     await click('歌词')
     await click('第二行')
     await click('暂停')
@@ -690,7 +696,7 @@ async function test() {
     await click('退出登录')
     await p.getByText('网易云官网登录').waitFor()
     await click('关闭')
-    assert.equal(await p.locator('.list button').count(), 3)
+    assert.equal(await p.locator('.list:not(.act-layer *) button').count(), 3)
     assert.equal(await p.locator('.seam svg[data-platform]').count(), 0)
     await links(app, p, click)
     console.log(

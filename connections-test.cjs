@@ -312,7 +312,7 @@ async function test() {
       console.log(
         key,
         'Home recommendations',
-        await p.locator('.list button').count(),
+        await p.locator('.list:not(.act-layer *) button').count(),
       )
       const running = await players()
       console.log(key, running)

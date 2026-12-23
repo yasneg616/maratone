@@ -204,7 +204,7 @@ html[data-sized] {
 @media (max-width: 699px) and (max-aspect-ratio: 1/1) {
   html[data-sized] {
     /* what the keys take, the cover gives */
-    & #root:has(.bay.open) {
+    & #root:has(> .bay.open, > .web-slot > .bay.open) {
       --cover: calc(
         max(var(--top), 36px * var(--z-ring-top, 1)) + 17vh *
           var(--z-cover, 1) * clamp(0, 1 - (var(--z-play, 1) - 1) * 1.4, 1)

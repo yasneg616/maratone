@@ -9,6 +9,18 @@ import './halves.css'
 
 type State = 'whole' | 'apart' | 'joining'
 
+/** How the two halves stand apart, in the numbers of halves.css. */
+export function apartness(el: Element) {
+  const css = getComputedStyle(el)
+  const n = (name: string) => parseFloat(css.getPropertyValue('--' + name))
+  return {
+    gap: n('gap'),
+    over: n('top') + n('over'),
+    under: n('under'),
+    side: n('side'),
+  }
+}
+
 /** A song that was not heard yet is not paused either: its cover stays whole. Key it
     with the song. */
 export function Halves({ playing }: { playing: boolean }) {
@@ -59,11 +71,12 @@ function Cut({ state, done }: { state: State; done: () => void }) {
     const v = (name: string) => css.getPropertyValue(name)
     // below the cover there is only the way up
     const tall = matchMedia(TALL).matches
+    const { gap, over, under, side } = apartness(el)
     const away = all.map((_, k) => ({
-      transform: `translateX(${k ? '' : '-'}${v('--gap')})`,
+      transform: `translateX(${k ? gap : -gap}px)`,
       clipPath: k
-        ? `inset(${v('--over')} ${v('--side')} ${v('--under')} 0px)`
-        : `inset(${v('--over')} 0px ${v('--under')} ${v('--side')})`,
+        ? `inset(${over}px ${side}px ${under}px 0px)`
+        : `inset(${over}px 0px ${under}px ${side}px)`,
     }))
     const whole = { transform: 'translateX(0px)', clipPath: 'inset(0px)' }
     const hidden = { visibility: 'hidden' }

@@ -1,4 +1,4 @@
-/* What the ring feels of the music (rings.tsx): the drum hits, found while it
+/* What the ring (rings.tsx) and the page (beat.tsx) feel of the music: the drum hits, found while it
    plays. The sound is only overheard, so playing never depends on any of this;
    where nothing can be heard, the ring keeps its own time. */
 
@@ -18,7 +18,8 @@ export type Source = {
 }
 
 let source: Source | undefined
-let running = false
+/** who listens at the moment */
+const ears = new Set<string>()
 
 /** Says whose sound it is. Returns the way to take that back. */
 export function overhear(next: Source) {
@@ -30,17 +31,18 @@ export function overhear(next: Source) {
     source = undefined
   }
 }
-/** Asked on every frame while the ring turns. */
-export function feel(now: number) {
-  if (source && !running) {
-    running = true
-    source.start()
-  }
+/** Asked on every frame, by one of them at a time. */
+export function feel(now: number, who = 'ring') {
+  if (source && !ears.size) source.start()
+  if (source) ears.add(who)
   return source?.read(now)
 }
-export function rest() {
-  if (running) source?.stop()
-  running = false
+/** This one does not listen any more; the sound is let go when nobody does. */
+export function rest(who?: string) {
+  if (!ears.size) return
+  if (who) ears.delete(who)
+  else ears.clear()
+  if (!ears.size) source?.stop()
 }
 
 /** How steeply a band gets louder, where only what is nearly as loud as it ever

@@ -1,7 +1,13 @@
 import { tr } from './language'
 import { fault } from './faults'
 import { Said } from './report'
-import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+} from 'react'
 import {
   ChevronLeft,
   Play,
@@ -26,6 +32,8 @@ import {
 } from './folders'
 import { MvMark, Tall } from './frame'
 import { linkOf } from './links'
+import { queued } from './queued'
+import { rollUp, unroll } from './unroll'
 
 type Named = { id: number; name: string }
 /** a number of 19 digits is a text */
@@ -263,7 +271,8 @@ export function Cloud({
   /** all of them, at random */
   mixed: (songs: Song[]) => void
   playOne: (song: Song) => void
-  enqueue: (song: Song, next: boolean) => void
+  /** what is given back takes it out again */
+  enqueue: (song: Song, next: boolean) => () => void
   local: List[]
   persist: (lists: List[]) => boolean
   refreshLikes: (lists: List[]) => Promise<void>
@@ -918,15 +927,16 @@ export function Cloud({
                           key={action}
                           title={action}
                           aria-label={action + ' ' + s.title}
-                          onClick={() => {
-                            enqueue(s, i === 0)
-                            setMessage(
+                          onClick={(e) =>
+                            queued(
+                              e.currentTarget,
                               '「' +
                                 s.title +
                                 '」' +
                                 (i ? tr('已加入队尾') : tr('将在下一首播放')),
+                              enqueue(s, i === 0),
                             )
-                          }}
+                          }
                         >
                           {i ? <ListPlus /> : <ListStart />}
                         </button>
@@ -1098,13 +1108,15 @@ function Editor({
   children: React.ReactNode
   cancel: () => void
 }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  useLayoutEffect(() => {
+    const el = dialog.current!
+    unroll(el)
+    // it goes without being closed
+    return () => rollUp(el)
+  }, [])
   return (
-    <dialog
-      ref={(el) => {
-        if (el && !el.open) el.showModal()
-      }}
-      onCancel={cancel}
-    >
+    <dialog ref={dialog} onCancel={cancel}>
       {children}
     </dialog>
   )

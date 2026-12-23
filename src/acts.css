@@ -1,0 +1,452 @@
+/* What moves while the player goes from one state to the next (acts.tsx), and the rows
+   that print themselves whenever they appear. */
+
+/* over the console and the cover, under the block */
+.act-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  overflow: hidden;
+  color: var(--text);
+  pointer-events: none;
+}
+.act-box {
+  position: absolute;
+  container-type: inline-size;
+}
+.act-copy {
+  position: absolute !important;
+  margin: 0 !important;
+}
+/* a copy stands still: it is only moved by hand */
+.act-copy,
+.act-copy *,
+.act-copy *::before,
+.act-copy *::after {
+  animation: none !important;
+  transition: none !important;
+  scrollbar-color: transparent transparent;
+}
+/* the tabs again, dark all over: only what the slab lies under can be seen */
+.act-tabs {
+  inset: 0;
+  border: 0;
+  zoom: 1 !important;
+}
+.act-rule {
+  position: absolute;
+  background: var(--line);
+  transform-origin: 0 0;
+}
+.act-word {
+  position: absolute;
+  inset: 0;
+  font-family: var(--tall);
+  font-weight: 400;
+}
+.act-word > i {
+  position: absolute;
+  overflow: hidden;
+  font-style: normal;
+}
+.act-word > .act-loose {
+  overflow: visible;
+  transform-origin: 0 0;
+}
+.act-word b {
+  position: absolute;
+  inset: 0;
+  font-weight: 400;
+  white-space: pre;
+}
+.act-word u {
+  position: absolute;
+  background: currentColor;
+}
+.act-word .han {
+  position: absolute;
+  top: 0;
+  left: 0;
+  margin: 0;
+}
+
+/* ───────── the cover ───────── */
+/* as wide as its half will be, and in the middle of it while that still grows */
+.slices {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  z-index: 1;
+  height: 100%;
+  translate: -50% 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.slices.on {
+  visibility: visible;
+}
+:is(.ring-view, .ring-drag, .ring-snap) :is(.slices, .plate-pin) {
+  display: none;
+}
+/* four pins hold the cover while it plays */
+.plate-pin {
+  --far: clamp(22px, 5.6cqmin, 54px);
+  position: absolute;
+  z-index: 2;
+  width: 17px;
+  height: 17px;
+  margin: -8.5px;
+  background:
+    linear-gradient(var(--chalk) 0 0) 50% / 17px 1.5px no-repeat,
+    linear-gradient(var(--chalk) 0 0) 50% / 1.5px 17px no-repeat;
+  visibility: hidden;
+  pointer-events: none;
+}
+.plate.live > .plate-pin {
+  visibility: visible;
+}
+.plate-pin:is(.tl, .tr) {
+  top: calc(var(--top) + var(--far));
+}
+.plate-pin:is(.bl, .br) {
+  bottom: var(--far);
+}
+.plate-pin:is(.tl, .bl) {
+  left: var(--far);
+}
+.plate-pin:is(.tr, .br) {
+  right: var(--far);
+}
+
+/* ───────── the block, the counter, the line ───────── */
+.seam-mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.act-gone {
+  position: absolute;
+  inset: 0;
+}
+.act-gone,
+.act-gone * {
+  animation: none !important;
+}
+.tally-queue b {
+  white-space: nowrap;
+}
+.digit {
+  position: relative;
+  display: inline-block;
+  overflow: clip;
+  font-style: normal;
+}
+.digit > span {
+  display: block;
+}
+.digit > i {
+  position: absolute;
+  inset: 0;
+  font-style: normal;
+}
+.seek > .act-lit {
+  pointer-events: none;
+}
+.tally-queue[aria-expanded="true"] {
+  background: var(--chalk);
+  color: var(--ink);
+}
+.tally-queue[aria-expanded="true"] .sprite rect {
+  fill: var(--ink);
+  stroke: var(--ink);
+}
+
+/* ───────── what a dark slab leaves or has not come to yet ───────── */
+.rail[data-moving] > .active,
+.list[data-moving] > .active,
+.list[data-moving] > .web-row > .active {
+  background: none;
+  color: var(--text);
+}
+.list[data-moving] .active :is(b, small) {
+  color: var(--text);
+}
+.list[data-moving] .active .now {
+  visibility: hidden;
+}
+
+/* ───────── print ───────── */
+@keyframes act-run {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes act-fall {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes act-off {
+  from {
+    transform: scaleX(1);
+  }
+}
+/* under an unfolding title the rows wait for the line over them */
+.manifest {
+  --late: 270ms;
+}
+.cloud {
+  --late: 190ms;
+}
+.list > button {
+  --i: max(0, var(--n) - var(--first, 0));
+}
+/* a bar of ink runs over a row and leaves it behind */
+.list > button,
+.web-row,
+.songrow {
+  --at: calc(var(--late, 60ms) + min(var(--i, sibling-index()), 24) * 30ms);
+  animation: act-run 150ms cubic-bezier(0.16, 0.84, 0.2, 1) var(--at) backwards;
+}
+.web-row,
+.songrow {
+  position: relative;
+}
+:is(.list > button, .web-row, .songrow, .tiles > button)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: var(--chalk);
+  transform: scaleX(0);
+  transform-origin: 100% 0;
+  pointer-events: none;
+  animation: act-off 180ms cubic-bezier(0.76, 0, 0.14, 1) calc(var(--at) + 80ms)
+    backwards;
+}
+.tiles > button {
+  --at: calc(
+    var(--late, 60ms) +
+      min(mod(sibling-index() * 5, 13) + sibling-index(), 26) * 18ms
+  );
+  animation: act-run 150ms cubic-bezier(0.16, 0.84, 0.2, 1) var(--at) backwards;
+}
+.tiles > button::before {
+  bottom: auto;
+  aspect-ratio: 1;
+}
+.tiles > button > :is(b, small) {
+  animation: act-run 130ms steps(5) calc(var(--at) + 170ms) backwards;
+}
+.manifest > .caption {
+  animation: act-run 180ms steps(6) calc(var(--late) - 60ms) backwards;
+}
+.manifest > :not(.caption, .list, i) {
+  animation: act-fall 300ms steps(7) calc(var(--late) - 60ms) backwards;
+}
+.cloud > nav > * {
+  animation: act-run 150ms steps(5) calc(120ms + sibling-index() * 26ms)
+    backwards;
+}
+.cloud > article > .tools {
+  animation: act-run 180ms steps(6) 170ms backwards;
+}
+
+/* ───────── a song for the queue (queued.tsx) ───────── */
+/* the block is drawn here while it opens, so this lies over the real one */
+.queued {
+  z-index: 7;
+}
+.queued i {
+  position: absolute;
+}
+.queued-cover > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.queued-frame {
+  border: 2px solid var(--chalk);
+}
+.queued-slot {
+  background: var(--chalk);
+}
+.queued-face,
+.queued-tab {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.queued-face > * {
+  grid-area: 1 / 1;
+}
+.queued b {
+  font: 400 22px/1 var(--grid);
+}
+.queued-tab {
+  background: var(--chalk);
+  color: var(--ink);
+}
+.queued-strip {
+  position: absolute;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 6px 0 14px;
+  background: var(--chalk);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  pointer-events: auto;
+}
+.queued-strip:empty {
+  visibility: hidden;
+}
+.queued-strip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.queued-strip > button {
+  flex: none;
+  padding: 9px 13px;
+  background: var(--ink);
+  color: var(--chalk);
+}
+/* ink runs over the row that was pressed */
+.songrow[data-put]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--chalk);
+  opacity: 0.18;
+  pointer-events: none;
+  animation: act-sweep 400ms both;
+}
+@keyframes act-sweep {
+  0% {
+    clip-path: inset(0 100% 0 0);
+    animation-timing-function: cubic-bezier(0.16, 0.84, 0.2, 1);
+  }
+  50% {
+    clip-path: inset(0);
+    animation-timing-function: cubic-bezier(0.76, 0, 0.14, 1);
+  }
+  100% {
+    clip-path: inset(0 0 0 100%);
+  }
+}
+
+/* ───────── the ground under the pointer (slab.tsx) ───────── */
+:is(.list, .rail, .library, .cloud > nav > div)[data-slab] {
+  background-image: linear-gradient(var(--slab) 0 0);
+  background-size: 0 0;
+  background-repeat: no-repeat;
+}
+:is(.list, .rail, .library, .cloud > nav > div)[data-slab="hit"] {
+  background-image: linear-gradient(var(--chalk) 0 0);
+}
+.list[data-slab] {
+  background-attachment: local;
+}
+.list[data-slab] > button:hover:not(:disabled, .active),
+.list[data-slab] .web-row > button:hover:not(:disabled, .active),
+.rail[data-slab] > button:hover:not(:disabled, .active),
+.cloud > nav > div[data-slab]:not(.railhead) > button:hover:not(.active),
+.library[data-slab] > .songrow:hover {
+  background: none;
+}
+
+/* ───────── dialogs (unroll.ts) ───────── */
+/* the bar in front of the sheet while it unrolls */
+dialog.unroll::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 9;
+  width: 100%;
+  height: 5px;
+  background: var(--a, #c4ef1c);
+  pointer-events: none;
+}
+.unroll-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  overflow: hidden;
+  pointer-events: none;
+}
+.unroll-layer > i {
+  position: absolute;
+  background: var(--a, #c4ef1c);
+}
+.unroll-ghost {
+  position: fixed;
+  margin: 0;
+  max-width: none;
+  max-height: none;
+}
+.unroll-ghost,
+.unroll-ghost * {
+  animation: none !important;
+  transition: none !important;
+}
+
+/* ───────── another platform (takeover.tsx) ───────── */
+.over {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+}
+.over > canvas {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+}
+.over-mark {
+  --side: min(230px, 34vmin);
+  position: absolute;
+  width: var(--side);
+  height: var(--side);
+}
+.over-mark > svg {
+  display: block;
+}
+.over-name {
+  position: absolute;
+  translate: -50% 0;
+  font: 400 clamp(46px, 9vmin, 92px) / 1.05 var(--tall);
+  white-space: pre;
+}
+.over-letter {
+  display: inline-block;
+  font-style: normal;
+}
+.over-wait {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  translate: -50% 10px;
+  font: 600 14px/1.4 var(--ui);
+  visibility: hidden;
+}
+.over-wait.on {
+  visibility: visible;
+  animation: blink 0.8s steps(1) infinite;
+}
+
+/* with chosen sizes the line of marks has a ground of its own (sizes.css), which
+   would lie over the tabs while its copy travels */
+html[data-sized] .act-layer .tally.act-copy {
+  background: none;
+}

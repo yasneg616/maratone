@@ -30,7 +30,7 @@ async function test() {
     await page.reload()
     await page.waitForSelector('h1')
     // folded: no list, no search field, our own logo on the seam
-    assert.equal(await page.locator('.list').count(), 0)
+    assert.equal(await page.locator('.list:not(.act-layer *)').count(), 0)
     assert.equal(await page.locator('.global input').isVisible(), false)
     assert.equal(await page.locator('.seam svg[data-platform]').count(), 0)
     await page.screenshot({ path: 'test-output/player.png' })
@@ -45,7 +45,7 @@ async function test() {
     await page.keyboard.press('Enter')
     await page.locator('.global input').waitFor({ state: 'hidden' })
     await click('播放队列')
-    await page.waitForSelector('.list button')
+    await page.waitForSelector('.list:not(.act-layer *) button')
     await click('播放')
     await page.waitForFunction(
       () => document.querySelector('audio').currentTime > 0.15,
@@ -107,7 +107,7 @@ async function test() {
     await click('添加音频')
     await page.fill('input[name=url]', 'file:///wrong')
     await click('加入并播放')
-    assert.equal(await page.locator('.list button').count(), 4)
+    assert.equal(await page.locator('.list:not(.act-layer *) button').count(), 4)
     // a long queue scrolls in its own place and stays off the rail
     const fit = await page.evaluate(() => {
       const list = document.querySelector('.list')

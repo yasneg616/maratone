@@ -195,7 +195,7 @@ async function test() {
     await p.waitForFunction(() => !document.querySelector('.notice'))
     await slow('')
     await click('推荐')
-    await p.locator('.list').getByText('曲目4').click()
+    await p.locator('.list:not(.act-layer *)').getByText('曲目4').click()
     await p.waitForFunction(
       () => document.querySelector('audio').currentTime > 0,
     )
@@ -248,7 +248,8 @@ async function test() {
     await click('加入队尾 曲目3')
     await p.screenshot({ path: 'test-output/heart-library.png', scale: 'css' })
     await click('关闭')
-    const titles = () => p.locator('.list button b').allTextContents()
+    const titles = () =>
+      p.locator('.list:not(.act-layer *) button b').allTextContents()
     assert.deepEqual(await titles(), [
       '曲目4',
       '曲目2',
@@ -287,7 +288,9 @@ async function test() {
     )
     await click('暂停')
     if (
-      (await p.locator('.tally-queue').getAttribute('aria-expanded')) !== 'true'
+      (await p
+        .locator('.tally-queue:not(.act-layer *)')
+        .getAttribute('aria-expanded')) !== 'true'
     )
       await click('播放队列')
     assert.deepEqual(await titles(), queue)
@@ -328,7 +331,11 @@ async function test() {
     // clicked says why it stays silent
     await click('关闭')
     await click('推荐')
-    await p.locator('.list').getByText('曲目4').first().click()
+    await p
+      .locator('.list:not(.act-layer *)')
+      .getByText('曲目4')
+      .first()
+      .click()
     await p.waitForFunction(() => !document.querySelector('audio').paused)
     await app.evaluate(({ session }) => {
       session.fromPartition('persist:netease-web').refused = 5
@@ -339,7 +346,11 @@ async function test() {
         document.querySelector('h1').textContent === '曲目6' &&
         !document.querySelector('audio').paused,
     )
-    await p.locator('.list').getByText('曲目5').first().click()
+    await p
+      .locator('.list:not(.act-layer *)')
+      .getByText('曲目5')
+      .first()
+      .click()
     await p.getByText('暂无完整播放权限', { exact: false }).first().waitFor()
     assert.equal(await p.locator('h1').textContent(), '曲目5')
     console.log(

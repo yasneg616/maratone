@@ -73,8 +73,11 @@ async function test(kind) {
       await popup.getByText('微信登录', { exact: true }).first().click()
     const form = await popup.waitForSelector(`iframe[src*="${way}"]`)
     const inside = await form.contentFrame()
-    await inside.waitForFunction(() =>
-      document.querySelector('iframe, canvas, svg, img[src*="qrcode"]'),
+    // where QQ itself is running, its page asks first which way it should be
+    await inside.waitForFunction(
+      () =>
+        document.querySelector('iframe, canvas, svg, img[src*="qrcode"]') ||
+        document.body.innerText.includes('扫码登录'),
     )
     await popup.waitForTimeout(1500)
     await popup.screenshot({ path: `test-output/qq-login-${kind}.png` })

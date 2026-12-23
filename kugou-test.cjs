@@ -36,9 +36,12 @@ async function test() {
     await p.reload()
     await p.selectOption('select[aria-label=音乐平台]', 'kugou')
     await click('播放队列')
-    await p.waitForSelector('.list button')
+    await p.waitForSelector('.list:not(.act-layer *) button')
     const chart = await ask('songs', 8888)
-    assert.equal(await p.locator('.list button').count(), chart.length)
+    assert.equal(
+      await p.locator('.list:not(.act-layer *) button').count(),
+      chart.length,
+    )
     assert.ok(chart.length > 90, 'Chart')
     assert.equal(new Set(chart.map((s) => s.id)).size, chart.length)
     const paid = chart.findIndex((s) => s.vip)
@@ -47,13 +50,13 @@ async function test() {
     assert.ok(paid >= 0 && free > 0)
 
     // a song that has to be paid for says so; going on finds one that plays
-    await p.locator('.list button').nth(paid).click()
+    await p.locator('.list:not(.act-layer *) button').nth(paid).click()
     await p.getByText('这首歌在酷狗要付费。登录有会员的账号后再试。').waitFor()
     await click('下一首')
     await p.waitForFunction(
       () => document.querySelector('audio').currentTime > 0.5,
     )
-    await p.locator('.list button').nth(free).click()
+    await p.locator('.list:not(.act-layer *) button').nth(free).click()
     await p.locator('h1').filter({ hasText: chart[free].title }).waitFor()
     await p.waitForFunction(
       () => document.querySelector('audio').currentTime > 1,

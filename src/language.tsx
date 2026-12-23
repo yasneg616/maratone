@@ -390,7 +390,7 @@ const messages: Record<string, [string, string, string, string]> = {
   "也可以逐项选颜色，文字会自动换成看得清的深浅。": ["Or choose the colour of each part. The text always turns dark or light so that it can be read.","也可以逐項選顏色，文字會自動換成看得清的深淺。","パーツごとに色を選ぶこともできます。文字は読みやすい濃さに自動で変わります。","부분별로 색을 고를 수도 있습니다. 글자는 읽기 쉬운 밝기로 자동으로 바뀝니다."],
   "外观": ["Look","外觀","外観","모양"],
   "圆环跟着鼓点跳": ["Ring follows the beat","圓環跟著鼓點跳","リングをビートに合わせる","링이 비트에 반응"],
-  "关闭后，圆环按自己的节奏变化。": ["Off: the ring keeps its own time.","關閉後，圓環按自己的節奏變化。","オフにするとリングは独自のリズムで動きます。","끄면 링이 자기 리듬대로 움직입니다."],
+  "方块和封面也会跟着。关闭后，圆环按自己的节奏变化。": ["The block and the cover follow as well. Off: the ring keeps its own time.","方塊和封面也會跟著。關閉後，圓環按自己的節奏變化。","ブロックとジャケットも一緒に動きます。オフにするとリングは独自のリズムで動きます。","블록과 커버도 함께 움직입니다. 끄면 링이 자기 리듬대로 움직입니다."],
   "本机音乐": ["Music on this computer","本機音樂","このパソコンの音楽","이 컴퓨터의 음악"],
   "全部本机音乐": ["All music on this computer","全部本機音樂","このパソコンの音楽すべて","이 컴퓨터의 모든 음악"],
   "音乐文件夹": ["Music folders","音樂資料夾","音楽フォルダー","음악 폴더"],

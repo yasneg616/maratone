@@ -11,6 +11,7 @@
     --block: calc(clamp(72px, 9vh, 132px) * var(--z-seam, 1));
     --head: calc(var(--block) / 2 + 12px);
   }
+  .act-layer,
   .topbar,
   .rail,
   .bay,
@@ -112,7 +113,7 @@
 /* a hand's width: everything in one column, and nothing smaller than a finger */
 @media (max-width: 699px) and (max-aspect-ratio: 1/1) {
   /* the queue or the lyrics need the room more than the cover does */
-  #root:has(.bay.open) {
+  #root:has(> .bay.open, > .web-slot > .bay.open) {
     --cover: calc(var(--top) + 17vh * var(--z-cover, 1));
   }
   :root {

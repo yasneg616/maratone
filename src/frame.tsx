@@ -207,6 +207,14 @@ export function useSheet() {
   ] as const
 }
 
+/** Every sign in a box of its own, so that one of them can roll (acts.tsx). */
+const Digits = ({ text }: { text: string }) =>
+  [...text].map((sign, i) => (
+    <i key={i} className="digit">
+      <span>{sign}</span>
+    </i>
+  ))
+
 /** One printed line of machine marks: barcode, sprites, number, state. The
     number unfolds the queue, the word next to it the lyrics. */
 export function Tally({
@@ -245,7 +253,7 @@ export function Tally({
         onClick={queue.toggle}
       >
         <b aria-hidden="true">
-          {no}/{pad(total)}
+          <Digits text={no + '/' + pad(total)} />
         </b>
         <Sprite name="drop" />
       </button>
@@ -717,11 +725,13 @@ export function Seam({
         window.addEventListener('pointercancel', end)
       }}
     >
-      {linked ? (
-        <PlatformMark key={linked + seed} of={linked} />
-      ) : (
-        <Logo key={seed} />
-      )}
+      <span className="seam-mark">
+        {linked ? (
+          <PlatformMark key={linked + seed} of={linked} />
+        ) : (
+          <Logo key={seed} />
+        )}
+      </span>
     </button>
   )
 }
@@ -941,10 +951,14 @@ export function Plate({
           />
         )}
       </div>
+      {/* the cover while it changes, or while the drums shake it */}
+      <canvas className="slices" aria-hidden="true" />
       <i className="plate-x" aria-hidden="true" />
+      {['tl', 'tr', 'bl', 'br'].map((c) => (
+        <i key={c} className={'plate-pin ' + c} aria-hidden="true" />
+      ))}
       <i className="plate-grain" aria-hidden="true" />
       <Halves key={'h' + seed} playing={playing} />
-      <Mosaic key={'m' + seed} seed={hash(seed)} cols={10} rows={14} />
       <div className="plate-head">
         <div className="codes" aria-hidden="true">
           {codes}
@@ -977,13 +991,13 @@ export function Mosaic({
   cols = 16,
   rows = 9,
   spread = 9,
-  className = 'mosaic',
+  className,
 }: {
   seed: number
   cols?: number
   rows?: number
   spread?: number
-  className?: string
+  className: string
 }) {
   const [on] = useState(motionOn)
   const cells = useMemo(() => {
@@ -1033,7 +1047,11 @@ export function Barcode({ seed, bars = 36 }: { seed: string; bars?: number }) {
       shapeRendering="crispEdges"
       aria-hidden="true"
     >
-      {rects}
+      {/* twice, to go on for ever (beat.tsx) */}
+      <g data-width={width}>
+        {rects}
+        <g transform={`translate(${width})`}>{rects}</g>
+      </g>
     </svg>
   )
 }
@@ -1075,13 +1093,6 @@ export function Link() {
       </span>
       <Sprite name="tower" />
     </span>
-  )
-}
-
-/** On a node change: the window breaks into cells of the new faction colour. */
-export function Relink({ seed }: { seed: number }) {
-  return (
-    <Mosaic seed={seed} cols={12} rows={7} spread={10} className="relink" />
   )
 }
 
