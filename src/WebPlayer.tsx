@@ -1,4 +1,6 @@
 import { tr } from './language'
+import { fault } from './faults'
+import { Said } from './report'
 import { Settings } from './settings'
 import { choice, put, useSetting } from './store'
 import { useEffect, useMemo, useState, useRef } from 'react'
@@ -458,6 +460,7 @@ export function WebPlayer({
   }
   const [requested, setRequested] = useState('')
   const [message, setMessage] = useState('')
+  const [trouble, setTrouble] = useState('')
   function authorize() {
     leavePanel()
     setRequested('')
@@ -584,6 +587,7 @@ export function WebPlayer({
         if (state.event) {
           setStatus(state.event)
           if (['stopped', 'failed'].includes(state.event)) {
+            setTrouble(fault('SIGNAL', Error('Page ' + state.event)))
             setMedia(undefined)
             setLogin(false)
             setAuth('')
@@ -699,7 +703,10 @@ export function WebPlayer({
     if (!recommending || media?.home) return
     const timer = setTimeout(() => {
       setRecommending(false)
-      setMessage(tr('未能返回平台首页，请重试。'))
+      setMessage(
+        tr('未能返回平台首页，请重试。') +
+          fault('SIGNAL', Error('TimeoutError: home')),
+      )
     }, 15000)
     return () => clearTimeout(timer)
   }, [recommending, media?.home])
@@ -714,7 +721,10 @@ export function WebPlayer({
         : undefined
     const id = setTimeout(() => {
       setRequested('')
-      setMessage(tr('没有加载到搜索结果，请重试。'))
+      setMessage(
+        tr('没有加载到搜索结果，请重试。') +
+          fault('SIGNAL', Error('TimeoutError: search')),
+      )
     }, 15000)
     return () => {
       clearTimeout(id)
@@ -988,9 +998,14 @@ export function WebPlayer({
         {failed ? (
           <div className="waiting">
             <p>
-              {status === 'failed'
-                ? tr('连接失败，请检查网络。')
-                : tr('播放器未启动，请检查 WebView2 运行时。')}
+              <Said
+                text={
+                  (status === 'failed'
+                    ? tr('连接失败，请检查网络。')
+                    : tr('播放器未启动，请检查 WebView2 运行时。')) + trouble
+                }
+                report
+              />
             </p>
             <button
               className="acid"
@@ -1191,7 +1206,11 @@ export function WebPlayer({
                             ))}
                           </details>
                         ))}
-                      {message && <p role="status">{tr(message)}</p>}
+                      {message && (
+                        <p role="status">
+                          <Said text={message} report />
+                        </p>
+                      )}
                       {!message && (!ready || waiting) ? (
                         <p>{tr('正在加载…')}</p>
                       ) : !list.length &&

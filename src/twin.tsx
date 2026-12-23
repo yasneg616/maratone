@@ -1,6 +1,7 @@
 import { tr } from './language'
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { MvMark } from './frame'
+import { fault } from './faults'
 
 /* Spotify and Apple Music say nothing about music videos. Their songs are looked
    up on NetEase and QQ Music, by a visitor without an account (desktop/twin.cjs):
@@ -69,8 +70,9 @@ async function work() {
       found = Object.fromEntries([...all.slice(-MOST), [key(song), entry]])
       localStorage.setItem(KEY, JSON.stringify(found))
       pause = Date.now() + 450
-    } catch {
+    } catch (e) {
       // no network, or too many questions: let it rest
+      fault('REEL', e)
       line.length = 0
       pause = Date.now() + 30000
     }

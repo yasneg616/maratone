@@ -125,7 +125,7 @@ async function slow(known) {
       })
     await page.reload()
     await page.waitForSelector('.rail')
-    await page.waitForSelector('.handshake', { state: 'detached' })
+    await page.waitForSelector('.opening', { state: 'detached' })
     const points = () =>
       page.evaluate(() => {
         const { width, height } = document.querySelector('.plate-ring')

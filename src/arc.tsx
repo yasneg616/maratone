@@ -25,6 +25,7 @@ import {
   type Channel,
 } from './frame'
 import { align, type Cut } from './align'
+import { fault } from './faults'
 import { useAim } from './dial'
 import { arch, createFilm, HALF } from './film'
 import { Load } from './load'
@@ -922,7 +923,10 @@ export function Arc({
         if (here && (cuts || rest)) engine.current?.tune(cuts)
       }
     }
-    roll().catch(() => here && engine.current?.tune(null))
+    roll().catch((e) => {
+      fault('REEL', e)
+      if (here) engine.current?.tune(null)
+    })
     return () => {
       here = false
       stop?.()

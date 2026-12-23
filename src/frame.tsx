@@ -1062,10 +1062,10 @@ export function DataRain({ seed }: { seed: string }) {
   )
 }
 
-/** Receiver and node joined by a line; dots run along it until the link locks. */
-export function Link({ lock }: { lock?: boolean }) {
+/** Receiver and node joined by a line; dots run along it. */
+export function Link() {
   return (
-    <span className={'link' + (lock ? ' lock' : '')} aria-hidden="true">
+    <span className="link" aria-hidden="true">
       <Sprite name="phones" />
       <span className="link-line">
         <i />
@@ -1073,53 +1073,6 @@ export function Link({ lock }: { lock?: boolean }) {
       </span>
       <Sprite name="tower" />
     </span>
-  )
-}
-
-/** Once per session: handshake with the saved node, lock, then break apart into cells. */
-export function Handshake({ source }: { source: Channel }) {
-  const [phase, setPhase] = useState(() =>
-    sessionStorage.getItem('signal-tune') || !motionOn() ? 'off' : 'link',
-  )
-  useEffect(() => {
-    if (phase !== 'link') return
-    sessionStorage.setItem('signal-tune', '1')
-    const timers = [
-      setTimeout(() => setPhase('lock'), 1150),
-      setTimeout(() => setPhase('out'), 1750),
-      setTimeout(() => setPhase('off'), 1750 + 700),
-    ]
-    return () => timers.forEach(clearTimeout)
-  }, [])
-  if (phase === 'off') return null
-  const n = channels[source]
-  return (
-    <div className={'handshake ' + phase} aria-hidden="true">
-      {phase !== 'out' && (
-        <>
-          <i className="hs-grid" />
-          <Crosshairs />
-          <div className="hs-core">
-            <Link lock={phase === 'lock'} />
-            <b>{phase === 'link' ? tr('正在建立中继…') : tr('节点锁定')}</b>
-            <span>
-              {phase === 'link'
-                ? 'HANDSHAKE ' + n.node + ' · ' + n.mhz.toFixed(1)
-                : n.node + ' · ' + tr(n.name)}
-            </span>
-          </div>
-        </>
-      )}
-      {phase === 'out' && (
-        <Mosaic
-          seed={hash(n.node)}
-          cols={20}
-          rows={12}
-          spread={11}
-          className="hs-out"
-        />
-      )}
-    </div>
   )
 }
 

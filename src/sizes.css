@@ -164,6 +164,9 @@ html[data-sized] {
   & .arc-line small {
     font-size: calc(12px * var(--z-arc-text, 1));
   }
+  & .arc-hud {
+    --pads: calc(60px + 30px * var(--z-arc-keys, 1));
+  }
   & .arc-pads {
     zoom: var(--z-arc-keys, 1);
     bottom: calc(60px / var(--z-arc-keys, 1));
@@ -189,7 +192,7 @@ html[data-sized] {
     & .arc-sub {
       font-size: calc(clamp(14px, 2.4vw, 26px) * var(--z-arc-text, 1));
     }
-    & .arc-line {
+    & .arc-core > .arc-line {
       font-size: calc(clamp(20px, 5vw, 48px) * var(--z-arc-text, 1));
     }
     & .arc-line small {
@@ -234,6 +237,13 @@ html[data-sized] {
       order: 2;
       min-height: 48px;
       height: auto;
+    }
+    & .arc-hud {
+      --pads: calc(56px + 46px * var(--z-arc-keys, 1));
+    }
+    /* the words need the width more than the signs do */
+    &[data-big~="arc-keys"] .arc-pads svg {
+      display: none;
     }
     & .arc-pads {
       bottom: calc(56px / var(--z-arc-keys, 1));

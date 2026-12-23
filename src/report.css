@@ -1,0 +1,400 @@
+/* ───────── 反馈问题: one red band across a black window (report.tsx) ─────────
+   Two black cuts run through the right end of the band; what is sent along lies
+   under it, on the black. The colours are the fault's own: no choice of colours
+   reaches them. */
+dialog.fault {
+  --red: #c62c2a;
+  --pad: clamp(24px, 4.6vw, 72px);
+  position: fixed;
+  inset: 0;
+  width: calc(100vw / var(--zz, 1));
+  height: calc(100vh / var(--zz, 1));
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: var(--top) 0 24px;
+  background: none;
+  color: #fff;
+  clip-path: none;
+  overflow: hidden auto;
+}
+.fault[open] {
+  display: grid;
+  align-content: safe center;
+}
+.fault::backdrop {
+  background: #000;
+}
+/* the keys of the window stay where they are, and answer the pointer here too */
+:root:is([data-caption="min"], [data-caption="max"]) dialog.fault::backdrop {
+  background: var(--keys), #000;
+}
+dialog.fault > * {
+  margin: 0;
+}
+.fault ::selection {
+  background: #fff;
+  color: #000;
+}
+.fault :focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.fault-band {
+  position: relative;
+  padding: 30px var(--pad) 32px;
+  background: var(--red);
+}
+.fault-band > * {
+  margin-right: 0;
+  margin-left: 0;
+}
+.fault-band > :not(.fault-cut) {
+  position: relative;
+  max-width: min(600px, 56%);
+}
+/* 43 degrees, and as wide as a third of the band is high; a little higher than it,
+   or its edge would shine through where it falls between two pixels */
+.fault-cut {
+  position: absolute;
+  top: -1px;
+  right: 0;
+  height: calc(100% + 2px);
+  aspect-ratio: 1.32;
+  translate: -10% 0;
+  background: #000;
+  clip-path: polygon(71% 0, 100% 0, 29% 100%, 0 100%);
+}
+.fault-cut.b {
+  translate: 51% 0;
+}
+
+.fault h2 {
+  justify-content: flex-start;
+  gap: 14px;
+  min-height: 0;
+  padding: 0;
+  background: none;
+  color: #fff;
+  font-weight: 400;
+}
+.fault h2 svg {
+  flex: none;
+  width: 30px;
+  height: 28px;
+  fill: currentColor;
+}
+.fault h2 span::after {
+  content: attr(data-t);
+  font: 54px/1 var(--mono);
+  letter-spacing: 0;
+}
+.fault h2 small {
+  align-self: flex-end;
+  padding-bottom: 4px;
+  font-size: 15px;
+}
+.fault p {
+  min-height: 3.2em;
+  margin: 14px 0 12px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #fff;
+}
+/* the code, to be read out, and the line of the program behind it */
+.fault-code {
+  display: flex;
+  align-items: stretch;
+  margin: 0 0 14px;
+  font: 11px/1.5 var(--mono);
+}
+.fault-code b {
+  flex: none;
+  padding: 5px 14px;
+  background: #fff;
+  font-size: 17px;
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: 0.04em;
+  color: #000;
+}
+.fault-code span {
+  align-self: center;
+  min-width: 0;
+  padding: 0 14px;
+  overflow-wrap: anywhere;
+}
+/* the same under a message on the page */
+.said {
+  display: block;
+  margin-top: 3px;
+  font: 400 10px/1.5 var(--mono);
+  letter-spacing: 0.02em;
+  text-align: left;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+button.said {
+  pointer-events: auto;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+button.said:hover {
+  text-decoration-thickness: 2px;
+}
+
+.fault-kinds {
+  display: flex;
+  flex-wrap: wrap;
+}
+.fault-kinds label {
+  position: relative;
+  display: block;
+  min-height: 0;
+  margin: 0;
+  padding: 7px 14px;
+  border: 0;
+  background: none;
+  color: #fff;
+  font-size: 13px;
+  line-height: 1.3;
+  cursor: pointer;
+}
+.fault-kinds label:hover {
+  background: #a32321;
+  color: #fff;
+}
+.fault-kinds label:has(:checked) {
+  background: #000;
+  color: #fff;
+}
+.fault-kinds label:has(:focus-visible) {
+  outline: 2px solid #fff;
+}
+.fault-kinds input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.fault-text {
+  background: #000;
+}
+.fault textarea {
+  display: block;
+  width: 100%;
+  height: 104px;
+  padding: 12px 14px 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: #fff;
+  font-size: 14px;
+  line-height: 1.55;
+  resize: none;
+}
+.fault textarea::placeholder {
+  color: #8d8f96;
+}
+.fault textarea:focus-visible {
+  outline: 0;
+}
+.fault-text:focus-within {
+  box-shadow: inset 4px 0 #fff;
+}
+.fault-text > span {
+  display: block;
+  padding: 4px 14px 9px;
+  font: 10px/1 var(--mono);
+  text-align: right;
+  color: #8d8f96;
+}
+.fault-text > span::after {
+  content: attr(data-t);
+}
+
+.fault-keys {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+}
+.fault-keys button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 42px;
+  padding: 0 16px;
+  box-shadow: inset 0 0 0 1px #ffffff80;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.fault-keys button:hover:not(:disabled) {
+  background: #000;
+  box-shadow: none;
+}
+.fault-keys .main {
+  min-width: 212px;
+  background: #ece9ee;
+  box-shadow: none;
+  color: #000;
+}
+/* three short lines, like a page that is torn off */
+.fault-keys .main > i {
+  width: 11px;
+  height: 11px;
+  border: solid currentColor;
+  border-width: 3px 0;
+  background: linear-gradient(currentColor 0 0) center / 100% 3px no-repeat;
+}
+.fault-keys .main:hover:not(:disabled) {
+  background: #000;
+  color: #fff;
+}
+.fault-keys button:disabled {
+  opacity: 1;
+  color: #ffffffa6;
+  cursor: default;
+}
+.fault-keys .main:disabled {
+  background: #df8a8b;
+  color: #5c1211;
+}
+
+.fault-log {
+  padding: 20px var(--pad) 0;
+}
+.fault .fault-log p {
+  min-height: 0;
+  margin: 0 0 14px;
+}
+.fault-log button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #c9cacf;
+  font-size: 13px;
+}
+.fault-log button:hover {
+  color: #fff;
+}
+.fault-log button i {
+  min-width: 42px;
+  padding: 6px 0 5px;
+  box-shadow: inset 0 0 0 1px currentColor;
+  font: 10px/1 var(--mono);
+  letter-spacing: 0.14em;
+  text-align: center;
+}
+.fault-log button[aria-checked="true"] i {
+  background: var(--red);
+  box-shadow: none;
+  color: #fff;
+}
+.fault-log pre {
+  min-height: 8.5em;
+  margin: 12px 0 0;
+  font: 11px/1.7 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: #8d8f96;
+}
+.fault-log pre[data-off] {
+  color: #45464c;
+  text-decoration: line-through;
+}
+
+/* The band shoots across in four pieces, and the cuts strike through it. */
+dialog.fault[open] > .fault-band {
+  animation: fault-band 240ms steps(5) backwards;
+}
+dialog.fault[open] > .fault-log {
+  animation: rows-in 160ms steps(4) 320ms both;
+}
+.fault-cut {
+  animation: fault-cut 200ms steps(5) 200ms backwards;
+}
+.fault-cut.b {
+  animation-delay: 270ms;
+}
+@keyframes fault-band {
+  from {
+    clip-path: inset(46% 100% 46% 0);
+  }
+  60% {
+    clip-path: inset(46% 0 46% 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes fault-cut {
+  from {
+    transform: translate(94%, -100%);
+  }
+}
+
+@media (max-width: 1180px) {
+  .fault-band > :not(.fault-cut) {
+    max-width: 62%;
+  }
+  .fault-cut {
+    translate: 22% 0;
+  }
+  .fault-cut.b {
+    display: none;
+  }
+}
+@media (max-width: 860px) {
+  .fault-cut {
+    translate: 48% 0;
+  }
+}
+/* upright: the cuts run through the foot of the band */
+@media (max-width: 700px) {
+  dialog.fault {
+    --pad: 18px;
+  }
+  .fault-band {
+    padding: 22px var(--pad) 84px;
+  }
+  .fault-band > :not(.fault-cut) {
+    max-width: none;
+  }
+  .fault-cut,
+  .fault-cut.b {
+    top: auto;
+    bottom: -1px;
+    display: block;
+    height: 68px;
+    translate: -33% 0;
+  }
+  .fault-cut.b {
+    translate: 28% 0;
+  }
+  .fault h2 span::after {
+    font-size: 46px;
+  }
+  .fault-kinds label {
+    padding: 10px 13px;
+  }
+  .fault textarea {
+    font-size: 16px;
+  }
+  .fault-keys {
+    flex-wrap: wrap;
+  }
+  .fault-keys button {
+    flex: 1;
+    justify-content: center;
+    height: 46px;
+  }
+  .fault-keys .main {
+    flex: 1 0 100%;
+    justify-content: flex-start;
+  }
+  .fault-keys .key {
+    display: none;
+  }
+}

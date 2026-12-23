@@ -30,7 +30,7 @@ async function run() {
       )
     const ready = async () => {
       await page.waitForSelector('h1', { state: 'attached' })
-      await page.waitForSelector('.handshake', { state: 'detached' })
+      await page.waitForSelector('.opening', { state: 'detached' })
       await page.waitForTimeout(900)
     }
     await window(1280, 840)

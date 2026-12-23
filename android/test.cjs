@@ -3,8 +3,8 @@
 //                                  stand-in for MainActivity.java
 //   node android/test.cjs device   in the app itself, on the phone or emulator
 //                                  that adb sees (a debug build, already started)
-// `player`, `cloud`, `qq` and `kugou` behind that run only those parts; all but
-// the first ask the real servers of that platform.
+// `player`, `words`, `cloud`, `qq` and `kugou` behind that run only those parts;
+// all but the first two ask the real servers of that platform.
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -31,6 +31,31 @@ const types = {
 const MEMBER = '1152921500000000123'
 const wanted = []
 
+// A song that nobody sings, with everything a line of lyrics can be.
+const SONG = {
+  id: 7,
+  title: 'The Longest Way Round Is the Shortest Way Home',
+  artist: 'Somebody / Somebody Else',
+  artists: [{ id: 1, name: 'Somebody' }],
+  duration: 24,
+  vip: false,
+}
+const LINES = [
+  ['Oh', ''],
+  [
+    'How long do I go to keep you, to keep you',
+    '为了挽留你，千山万水我终将越过',
+  ],
+  [
+    'And every mile I run beside the river is a mile I never have to run again without you',
+    '沿着河边跑过的每一里路，都是我再也不必独自一人重新跑过的路，直到天亮也不会停下来',
+  ],
+]
+const lrc = (which) =>
+  LINES.map((line, i) => `[00:0${i * 3}.00]${line[which]}`).join('\n')
+
+let refusing = false
+
 /** What MainActivity.net does, with a jar that starts empty. */
 async function answer(route) {
   const asked = route.request().headers()
@@ -42,7 +67,18 @@ async function answer(route) {
       profile: signed ? { userId: 1, nickname: 'Tester' } : null,
     }),
     '/api/user/playlist': () => ({ code: 200, playlist: [], more: false }),
+    ...(/(^|\D)7(\D|$)/.test(ask('x-body')) && {
+      '/api/song/lyric': () => ({
+        lrc: { lyric: lrc(0) },
+        tlyric: { lyric: lrc(1) },
+      }),
+      '/api/song/enhance/player/url/v1': () => ({
+        data: [{ id: 7, code: 200, url: 'https://m7.music.126.net/7.wav' }],
+      }),
+    }),
   }[pathname]
+  if (refusing && pathname.includes('/player/url'))
+    return route.fulfill({ status: 403 })
   if (netease) {
     const signed = route.request().frame()
     return route.fulfill({
@@ -111,6 +147,7 @@ async function browser() {
       immersive: (on) => (told.immersive = on),
       now: (song) => (told.now = JSON.parse(song)),
       metered: () => !!told.metered,
+      report: (url) => !!(told.report = url),
     }
   })
   await phone.route(ORIGIN + '/**', (route) => {
@@ -131,6 +168,13 @@ async function browser() {
       body: start ? body.subarray(Number(start)) : body,
     })
   })
+  await phone.route('https://m7.music.126.net/7.wav', (route) =>
+    route.fulfill({
+      contentType: 'audio/wav',
+      headers: { 'Access-Control-Allow-Origin': '*' },
+      body: fs.readFileSync(path.join(__dirname, 'app/src/main/assets/0.wav')),
+    }),
+  )
   const page = await phone.newPage()
   await page.goto(ORIGIN + '/index.html')
   return { page, close: () => app.close() }
@@ -153,6 +197,16 @@ async function test(part) {
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.setDefaultTimeout(process.env.CI ? 60000 : device ? 30000 : 8000)
+  // in the app itself it may be long over, or have been seen before
+  if (!device && part === 'player') {
+    const opening = page.locator('.opening')
+    await page.waitForFunction(
+      () => +document.querySelector('.opening')?.dataset.t > 4.4,
+    )
+    await page.screenshot({ path: path.join(shots, 'page-opening.png') })
+    await opening.tap()
+    await opening.waitFor({ state: 'detached' })
+  }
   await chinese(page)
   const shot = async (name) => {
     const file = path.join(
@@ -347,6 +401,27 @@ async function test(part) {
     // its rows come in one after the other
     await page.waitForTimeout(800)
     await shot('settings')
+    // a problem is written down here as well, and the back key leaves it alone
+    await press('写反馈')
+    const fault = page.locator('dialog.fault')
+    await fault.locator('pre').getByText('MARATONE').waitFor()
+    assert.match(await fault.locator('pre').textContent(), /\nAndroid \d+; /)
+    await fault.locator('textarea').fill('没有声音')
+    await page.waitForTimeout(700)
+    await fits()
+    await shot('report')
+    if (!device) {
+      await press('发送到 GitHub')
+      await fault.getByText(/已在浏览器里打开/).waitFor()
+      const sent = new URL(await page.evaluate(() => told.report))
+      assert.equal(sent.pathname, '/yasneg616/maratone/issues/new')
+      assert.equal(sent.searchParams.get('title'), '[播放] 没有声音')
+    }
+    assert.equal(await back(), true)
+    // on a phone the first time only takes its keyboard away
+    if (await fault.count()) assert.equal(await back(), true)
+    assert.equal(await fault.count(), 0)
+    assert.equal(await page.locator('dialog.settings[open]').count(), 1)
     assert.equal(await back(), true)
     assert.equal(await page.locator('dialog[open]').count(), 0)
     await press('环盘视图')
@@ -590,9 +665,126 @@ async function test(part) {
     await tap(page.getByRole('button', { name: /^浏览公开歌单/ }))
     await page.locator('.songrow').nth(3).waitFor({ timeout: 30000 })
   }
+  /** On the wall the words keep clear of the keys, however long they are and
+      however large somebody has set both. */
+  async function words() {
+    await page.evaluate((song) => {
+      const { title, artist, duration } = song
+      localStorage.setItem(
+        'cloud-recent',
+        JSON.stringify([{ title, artist, duration, position: 0, song }]),
+      )
+    }, SONG)
+    const boxes = () =>
+      page.evaluate(() => {
+        const box = (at) => {
+          const { x, y, right, bottom } = document
+            .querySelector(at)
+            .getBoundingClientRect()
+          return { at, x, y, right, bottom }
+        }
+        return [
+          '.arc-top',
+          '.arc-line',
+          '.arc-link',
+          '.arc-state',
+          '.arc-title',
+          '.arc-sub',
+          '.arc-pads',
+        ].map(box)
+      })
+    for (const [width, height, size] of [
+      [424, 924, 100],
+      [360, 640, 100],
+      [412, 840, 100],
+      [800, 1280, 100],
+      // a tablet may be held either way
+      [1280, 800, 100],
+      [424, 924, 150],
+      [360, 640, 150],
+      [424, 924, 180],
+      [360, 640, 180],
+    ]) {
+      await page.setViewportSize({ width, height })
+      await page.evaluate((size) => {
+        const own = { 'arc-text': size, 'arc-keys': size }
+        localStorage.setItem('sizes', JSON.stringify(size === 100 ? {} : own))
+      }, size)
+      await page.reload()
+      await page.waitForSelector('h1', { state: 'attached' })
+      await page.waitForTimeout(1500)
+      await press('播放')
+      await moving()
+      await press('沉浸模式')
+      await page.waitForSelector('.arc[data-phase="on"]')
+      const still = new Set()
+      for (let i = 0; i < LINES.length; i++) {
+        await page.evaluate(
+          (to) => {
+            document.querySelector('audio').currentTime = to
+          },
+          i * 3 + 0.5,
+        )
+        await page.waitForFunction(
+          (text) =>
+            document.querySelector('.arc-line')?.innerText.startsWith(text),
+          LINES[i][0],
+        )
+        await page.waitForTimeout(500)
+        const name = `words-${width}x${height}-${size}-${i}`
+        await shot(name)
+        const all = await boxes()
+        for (const a of all) {
+          assert.ok(
+            a.x >= 0 && a.y >= 0 && a.right <= width && a.bottom <= height,
+            `${name}: ${a.at} leaves the screen ${JSON.stringify(a)}`,
+          )
+          for (const b of all)
+            assert.ok(
+              a === b || a.y >= b.bottom || b.y >= a.bottom,
+              `${name}: ${a.at} lies on ${b.at} ${JSON.stringify([a, b])}`,
+            )
+        }
+        still.add(Math.round(all[2].y))
+        if (size < 150 || height > 900)
+          assert.ok(
+            await page
+              .locator('.arc-line')
+              .evaluate((e) => e.scrollHeight <= e.clientHeight + 1),
+            name + ' is cut off',
+          )
+      }
+      // the progress line can be dragged: it does not jump from line to line
+      assert.equal(still.size, 1)
+    }
+    // what goes wrong names the file and the line here too, though the whole
+    // program is one page
+    await page.setViewportSize({ width: 412, height: 840 })
+    await page.evaluate(() => localStorage.removeItem('sizes'))
+    await page.reload()
+    await page.waitForTimeout(1500)
+    refusing = true
+    await press('播放')
+    const said = page.locator('output .said')
+    await said.getByText(/^TEMPO-403 · desktop\/netease\.cjs:\d+$/).waitFor()
+    const row = (await said.textContent()).split(':')[1]
+    const program = fs.readFileSync('desktop/netease.cjs', 'utf8').split('\n')
+    assert.match(program[row - 1], /throw Error\('HTTP '/)
+    await fits()
+    await shot('code')
+    await tap(said)
+    await page.locator('.fault-code').getByText('TEMPO-403').waitFor()
+    await page.waitForTimeout(700)
+    await shot('code-report')
+    refusing = false
+  }
   try {
     await page.waitForSelector('h1', { state: 'attached' })
-    await (part === 'player' ? player() : platform(part))
+    await (part === 'player'
+      ? player()
+      : part === 'words'
+        ? words()
+        : platform(part))
     assert.deepEqual(errors, [])
     console.log('PASS:', part, device ? 'in the app' : 'at a phone’s size')
   } catch (error) {
@@ -604,7 +796,8 @@ async function test(part) {
 }
 async function all() {
   fs.mkdirSync(shots, { recursive: true })
-  const every = ['player', 'cloud', 'qq', 'kugou']
+  // the made-up song is only on the stand-in's server
+  const every = ['player', ...(device ? [] : ['words']), 'cloud', 'qq', 'kugou']
   const named = every.filter((part) => process.argv.includes(part))
   const parts = named.length ? named : every
   // one platform that turns this computer away says nothing about the others

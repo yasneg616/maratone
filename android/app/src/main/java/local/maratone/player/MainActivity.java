@@ -327,6 +327,18 @@ public class MainActivity extends Activity {
             main.post(() -> MainActivity.this.immersive(on));
         }
 
+        /** Opens GitHub's form for a problem in the browser; false when there is none. */
+        @JavascriptInterface
+        public boolean report(String url) {
+            if (!url.startsWith("https://github.com/yasneg616/maratone/issues/new?")) return false;
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+                return true;
+            } catch (ActivityNotFoundException none) {
+                return false;
+            }
+        }
+
         /** Mobile data, or a Wi-Fi that somebody's phone gives out. */
         @JavascriptInterface
         public boolean metered() {

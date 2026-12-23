@@ -18,7 +18,7 @@ function connect(win, gate, partition) {
       body: new URLSearchParams(data).toString(),
       signal: gate.signal(),
     })
-    if (!res.ok) throw Error('Network')
+    if (!res.ok) throw Error('HTTP ' + res.status)
     return res.json()
   }
   const sound = sounds(
@@ -27,7 +27,7 @@ function connect(win, gate, partition) {
   )
   async function account() {
     const { code, profile } = await post('nuser/account/get')
-    if (code !== 200) throw Error('Account')
+    if (code !== 200) throw Error('NetEase response ' + code)
     return profile && { id: profile.userId, name: profile.nickname }
   }
   /** An old cookie may still lie there, so the server has the last word. */

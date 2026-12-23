@@ -1,4 +1,5 @@
 import { tr } from './language'
+import { fault } from './faults'
 import { useEffect, useRef, useState } from 'react'
 import { Heart, Timer } from 'lucide-react'
 
@@ -66,7 +67,8 @@ export function Like({
           setPending(!liked)
           try {
             await change()
-          } catch {
+          } catch (e) {
+            fault('CHORUS', e)
             setPending(undefined)
             fail(true)
           }

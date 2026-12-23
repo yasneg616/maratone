@@ -53,6 +53,8 @@ jobs:
           DISPLAY=:9 nohup openbox > /dev/null 2>&1 &
       - run: node test.cjs
       - if: ${{ !cancelled() }}
+        run: node opening-test.cjs
+      - if: ${{ !cancelled() }}
         run: node cloud-test.cjs
       - if: ${{ !cancelled() }}
         run: node cloud-login-test.cjs
@@ -166,7 +168,7 @@ jobs:
           node android/test.cjs device cloud qq kugou
       - name: The page at a phone's size
         if: ${{ !cancelled() }}
-        run: node android/test.cjs player
+        run: node android/test.cjs player words
       - if: ${{ !cancelled() }}
         run: |
           timeout 20 $ANDROID_HOME/platform-tools/adb exec-out screencap -p > test-output/android-screen.png || true

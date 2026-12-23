@@ -44,7 +44,7 @@ Screenshots from the v0.4.0 [test run](https://github.com/yasneg616/maratone/act
 
 Double-click `MARATONE.exe`. The unsigned portable app unpacks to a temporary folder each time it starts. It stores sign-in sessions and local playlists in your Windows user profile’s application data folder. Spotify and Apple Music require WebView2 Runtime and .NET Framework 4.8.
 
-Version **v0.7.0** lets you [choose your own colours](#settings), shows the desktop lyrics in time with the singing, moves more smoothly, and fixes the Linux version, which sometimes did not start. It plays NetEase Cloud Music, QQ Music, [KuGou Music](#kugou-music), Spotify and Apple Music. The player switches to a quality that plays when a song does not have the one you chose. It keeps your own music folders in the library, lets you [resize every part](#settings) of the interface, adds shuffle and Pulse mode, which keeps queueing similar songs, and builds the ring from slabs that jump out on the beat. The interface follows your system language. Since v0.4.0 the player can [update itself](#updating). In ring view, turn the ring like a record to seek, and click the artist to open their page. Playing a song from a list now queues the whole list. For videos and beat effects on Spotify and Apple Music, see [how these features work and their limits](#how-spotify-and-apple-music-integration-works).
+Version **v0.8.0** has a new [opening animation](#settings), shows an error code when something goes wrong, lets you [report a problem](#settings) from Settings, and no longer puts lyrics over the buttons in immersive mode on phones. You can [choose your own colours](#settings). It plays NetEase Cloud Music, QQ Music, [KuGou Music](#kugou-music), Spotify and Apple Music. The player switches to a quality that plays when a song does not have the one you chose. It keeps your own music folders in the library, lets you [resize every part](#settings) of the interface, adds shuffle and Pulse mode, which keeps queueing similar songs, and builds the ring from slabs that jump out on the beat. The interface follows your system language. Since v0.4.0 the player can [update itself](#updating). In ring view, turn the ring like a record to seek, and click the artist to open their page. Playing a song from a list now queues the whole list. For videos and beat effects on Spotify and Apple Music, see [how these features work and their limits](#how-spotify-and-apple-music-integration-works).
 
 The interface starts in Simplified Chinese and can be switched to English under [Settings](#settings). This guide gives the Chinese labels of key controls. MARATONE is independent of all five services. Account permissions, region and website changes can affect playback and sync. The heart and playlist controls can modify your signed-in account. Check the service and look for the local label (本机) before confirming.
 
@@ -85,12 +85,12 @@ Click the slider icon in the top bar or press `,`.
 - **Music on this computer**: the folders shown in the library.
 - **Sound**: output device, and a ten-band equaliser with seven presets. These apply to NetEase, QQ Music, KuGou and audio you add yourself. Spotify and Apple Music play through their own players.
 - **Lyrics**: translations, size, and timing in steps of 0.1 second. For desktop lyrics: size, lock, and open at start.
-- **Look**: five languages (简体中文, 繁體中文, English, 日本語, 한국어; playback continues while you switch; until you choose one, MARATONE follows the system language, or uses English if it is none of these), overall size, the size of each part, whether the ring follows the beat and how far it moves, and interface effects.
+- **Look**: five languages (简体中文, 繁體中文, English, 日本語, 한국어; playback continues while you switch; until you choose one, MARATONE follows the system language, or uses English if it is none of these), overall size, the size of each part, whether the ring follows the beat and how far it moves, interface effects, and the opening animation (full, 11 seconds; short, 3 seconds; or never). A click or any key skips it.
 - **Colours**: eight ready sets, or a colour of your own for each part.
 - **Immersive mode**: whether to play music videos, the highest quality, and whether to look up videos for Spotify and Apple Music.
 - **System**: close to tray, start with the computer (Windows portable build only), always on top, and global shortcuts (`Ctrl + Alt + P / ← / →`). All off by default.
 - **Privacy and storage**: play history, temporary files, and resetting the settings. Clearing and resetting keep your sign-ins and playlists.
-- **About and updates**: see below.
+- **About and updates**: for updates, see below. **Report a problem** fills in a GitHub form with what you wrote, the version and the last errors. Nothing is public until you confirm it in the browser, and you need a GitHub account; without one you can copy the text. The code on the screen (such as `TEMPO-403`) and the file and line beside it are explained in [Error codes](docs/ERRORS.md) (in Chinese). Please keep them in your screenshots.
 
 **Colours**: Settings › Colours has Acid (the original), Signal orange, Hot pink, Ultramarine, Cold cyan, Bone and Charcoal, and One per page, where the main page, library, queue and lyrics each have a colour. You can also pick any colour for each part, including the accent beside the cover and in dialogs, both colours of the ring, and the desktop lyrics. Text always turns dark or light so that it can be read. An open ring and the desktop lyrics change at once. Covers keep their own colours, and dialog titles keep the colour of the platform.
 
@@ -110,12 +110,12 @@ By default the player asks GitHub once a day whether there is a new version, and
 
 **The versions for these three platforms are still being tested and are not stable.** They may fail to start, crash or lack features. Use the Windows version for everyday listening.
 
-| System | v0.7.0 | Installation |
+| System | v0.8.0 | Installation |
 | --- | --- | --- |
-| macOS · Apple Silicon | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.7.0/MARATONE-macos-arm64.dmg) | Open the `.dmg`, drag MARATONE to Applications and launch it. |
-| macOS · Intel | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.7.0/MARATONE-macos-x64.dmg) | Open the `.dmg`, drag MARATONE to Applications and launch it. |
-| Linux · x64 | [AppImage](https://github.com/yasneg616/maratone/releases/download/v0.7.0/MARATONE-x86_64.AppImage) · [tar.gz](https://github.com/yasneg616/maratone/releases/download/v0.7.0/MARATONE-linux-x64.tar.gz) | In the download folder, run `chmod +x MARATONE-x86_64.AppImage`, then double-click the AppImage. |
-| Android 8.0+ | [APK](https://github.com/yasneg616/maratone/releases/download/v0.7.0/MARATONE-android.apk) | Open the `.apk` on your phone and follow the prompts. If the signature changes, uninstall the old build first. This clears local app data. |
+| macOS · Apple Silicon | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.8.0/MARATONE-macos-arm64.dmg) | Open the `.dmg`, drag MARATONE to Applications and launch it. |
+| macOS · Intel | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.8.0/MARATONE-macos-x64.dmg) | Open the `.dmg`, drag MARATONE to Applications and launch it. |
+| Linux · x64 | [AppImage](https://github.com/yasneg616/maratone/releases/download/v0.8.0/MARATONE-x86_64.AppImage) · [tar.gz](https://github.com/yasneg616/maratone/releases/download/v0.8.0/MARATONE-linux-x64.tar.gz) | In the download folder, run `chmod +x MARATONE-x86_64.AppImage`, then double-click the AppImage. |
+| Android 8.0+ | [APK](https://github.com/yasneg616/maratone/releases/download/v0.8.0/MARATONE-android.apk) | Open the `.apk` on your phone and follow the prompts. If the signature changes, uninstall the old build first. This clears local app data. |
 
 - NetEase Cloud Music, QQ Music and KuGou only. Spotify and Apple Music need WebView2, and Audio source needs the Windows media session.
 - The macOS app has no developer signature. Allow it under System Settings › Privacy & Security the first time you open it.

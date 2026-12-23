@@ -1,6 +1,8 @@
 const { app, BrowserWindow, ipcMain } = require('electron')
 const { execFile } = require('node:child_process')
 const path = require('node:path')
+// before anything is handled
+require('./where.cjs')
 
 ipcMain.handle('session', async (_, action) => {
   if (
@@ -90,7 +92,10 @@ else
     require('./system.cjs')(win)
     require('./update.cjs')(win)
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-    win.webContents.on('will-navigate', (e) => e.preventDefault())
+    // nowhere else, but the page may start again after it broke down
+    win.webContents.on('will-navigate', (e) => {
+      if (e.url !== win.webContents.getURL()) e.preventDefault()
+    })
     win.loadFile(path.join(__dirname, '../dist/index.html'))
   })
 app.on('window-all-closed', () => app.quit())

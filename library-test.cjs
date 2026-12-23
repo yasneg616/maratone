@@ -411,7 +411,7 @@ async function test() {
     p.setDefaultTimeout(process.env.CI ? 60000 : 7000)
     await chinese(p)
     p.on('pageerror', (e) => assert.fail(e))
-    await p.waitForSelector('.handshake', { state: 'detached' })
+    await p.waitForSelector('.opening', { state: 'detached' })
     return { app, p }
   }
   let { app, p } = await launch()
@@ -607,7 +607,7 @@ async function heart(app, p) {
   })
   await p.reload()
   await p.locator('.heart').waitFor()
-  await p.waitForSelector('.handshake', { state: 'detached' })
+  await p.waitForSelector('.opening', { state: 'detached' })
   await p.getByRole('button', { name: /喜欢 · 网易云音乐/ }).waitFor()
   await click('心动模式')
   await p.getByText('心动模式 · 喜欢的歌和相似推荐').waitFor()

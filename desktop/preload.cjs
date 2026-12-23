@@ -37,6 +37,8 @@ contextBridge.exposeInMainWorld('media', {
   tray: (state) => ipcRenderer.send('tray', state),
   session: (action) => ipcRenderer.invoke('session', action),
   system: (action, value) => ipcRenderer.invoke('system', action, value),
+  about: () => ipcRenderer.invoke('system', 'about'),
+  report: (url) => ipcRenderer.invoke('system', 'report', url),
   library: (action, id) => ipcRenderer.invoke('library', action, id),
   onLibrary: (callback) => {
     const listener = (_, state) => callback(state)

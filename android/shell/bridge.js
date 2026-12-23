@@ -65,6 +65,8 @@ window.media = {
   now: (song) => Native.now(JSON.stringify(song)),
   /** whether the network is one that is paid for by what goes over it */
   metered: () => Native.metered(),
+  /** a problem that was written down, for GitHub's page in the browser */
+  report: async (url) => Native.report(url),
   lyrics: {
     open() {},
     line() {},

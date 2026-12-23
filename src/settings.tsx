@@ -21,6 +21,7 @@ import { Key } from './frame'
 import { openSizer, SizeSlider } from './sizer'
 import { applySizes } from './sizes'
 import { TuneIcon } from './marks'
+import { canReport, REPORT, Report } from './report'
 import { Colours } from './swatches'
 import { bands, canFilter, canRoute, curve, MOST, own, speakers } from './sound'
 import {
@@ -51,7 +52,7 @@ type System = {
   (action: 'top', on: boolean): Promise<boolean>
   (action: 'keys', on: boolean): Promise<number>
   (action: 'cache' | 'clear'): Promise<number>
-  (action: 'page', name: 'home' | 'issues'): Promise<void>
+  (action: 'page', name: 'home'): Promise<void>
 }
 const shell = () =>
   window.media as unknown as { tray?: TrayBridge; system?: System }
@@ -448,6 +449,7 @@ function Reset() {
 }
 
 const hits = { s: '小', m: '标准', l: '大' }
+const openings = { full: '完整 · 11 秒', short: '精简 · 3 秒', off: '不播放' }
 /** Where the music of this computer lies. */
 function Folders() {
   const folders = useFolders()
@@ -498,7 +500,7 @@ function Folders() {
 const videos = { '1080': '1080P', '720': '720P', '480': '480P' }
 const inData = { ask: '每次询问', never: '不播放', always: '直接播放' }
 
-function Sheet() {
+function Sheet({ report }: { report: () => void }) {
   const { system, tray } = shell()
   const phone = window.media.os === 'android'
   // Spotify and Apple Music are only there on Windows
@@ -625,6 +627,14 @@ function Sheet() {
           label={tr('界面动效')}
           hint={tr('故障、马赛克和换行动画。')}
         />
+        <Pick
+          name="opening"
+          names={openings}
+          label={tr('开场动画')}
+          hint={tr(
+            '打开播放器时的动画，点击或按任意键跳过。界面动效关闭时不播放。',
+          )}
+        />
       </>,
     ],
     ['tint', tr('配色'), <Colours phone={phone} />],
@@ -699,21 +709,28 @@ function Sheet() {
       <>
         <Version />
         {system && (
+          <Switch
+            name="updates"
+            label={tr('自动检查更新')}
+            hint={tr('每天向 GitHub 查询一次。只提醒，不会自己下载。')}
+          />
+        )}
+        {canReport() && (
+          <Row
+            label={tr('反馈问题')}
+            hint={tr('写下来发到 GitHub，会附上版本和最近的错误。')}
+          >
+            <em className="acts">
+              <button type="button" className="act main" onClick={report}>
+                {tr('写反馈')}
+              </button>
+            </em>
+          </Row>
+        )}
+        {system && (
           <>
-            <Switch
-              name="updates"
-              label={tr('自动检查更新')}
-              hint={tr('每天向 GitHub 查询一次。只提醒，不会自己下载。')}
-            />
             <Row label={tr('开源项目')} hint={tr('与各音乐平台无官方关联。')}>
               <em className="acts">
-                <button
-                  type="button"
-                  className="act"
-                  onClick={() => void system('page', 'issues')}
-                >
-                  {tr('反馈问题')}
-                </button>
                 <button
                   type="button"
                   className="act"
@@ -780,11 +797,18 @@ function Sheet() {
 /** The key in the top strip (,) and the sheet behind it. */
 export function Settings() {
   const [open, setOpen] = useState(false)
+  const [fault, setFault] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
   const waiting = useWaiting()
   useEffect(() => {
     if (open) dialog.current!.showModal()
   }, [open])
+  // the code under a message was pressed
+  useEffect(() => {
+    const show = () => setFault(true)
+    window.addEventListener(REPORT, show)
+    return () => window.removeEventListener(REPORT, show)
+  }, [])
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (
@@ -829,9 +853,10 @@ export function Settings() {
               <X />
             </button>
           </h2>
-          <Sheet />
+          <Sheet report={() => setFault(true)} />
         </dialog>
       )}
+      {fault && <Report close={() => setFault(false)} />}
     </>
   )
 }

@@ -1,4 +1,6 @@
 import { tr } from './language'
+import { fault } from './faults'
+import { Said } from './report'
 import { useState, useEffect, useRef } from 'react'
 import type { Song, Source } from './Cloud'
 import { motionOn } from './frame'
@@ -90,7 +92,7 @@ export function useLyricLine(
       .then(({ original, translated }) => {
         if (!stale) setLines(align(original, translated))
       })
-      .catch(() => {})
+      .catch((e) => void fault('LYRIC', e))
     return () => {
       stale = true
     }
@@ -122,8 +124,8 @@ export function Lyrics({
           setLines(align(original, translated))
         }
       })
-      .catch(() => {
-        if (!stale) setRaw(tr('歌词加载失败'))
+      .catch((e) => {
+        if (!stale) setRaw(tr('歌词加载失败') + fault('LYRIC', e))
       })
     return () => {
       stale = true
@@ -154,7 +156,12 @@ export function Lyrics({
           </button>
         ))
       ) : (
-        <p>{raw === undefined ? tr('正在读取歌词…') : raw || tr('暂无歌词')}</p>
+        <p>
+          <Said
+            text={raw === undefined ? '正在读取歌词…' : raw || '暂无歌词'}
+            report
+          />
+        </p>
       )}
     </div>
   )

@@ -1,5 +1,6 @@
 // The same page as on the desktop, started through android/shell.
 import { fileURLToPath } from 'node:url'
+import places from '../places.mjs'
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url))
 
@@ -18,6 +19,7 @@ export default {
     },
   },
   plugins: [
+    places(),
     {
       name: 'android-page',
       transformIndexHtml: {

@@ -35,7 +35,8 @@ async function start(system, id, deck) {
     const page = await app.firstWindow()
     page.setDefaultTimeout(process.env.CI ? 60000 : 9000)
     await page.waitForSelector('.rail')
-    await page.waitForSelector('.handshake', { state: 'detached' })
+    await page.keyboard.press('Escape') // on with the opening
+    await page.waitForSelector('.opening', { state: 'detached' })
     if (offline) await page.locator('output').first().waitFor()
     const seen = await page.evaluate(() => ({
       says: navigator.language,

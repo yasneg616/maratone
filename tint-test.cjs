@@ -19,7 +19,7 @@ async function launch(name) {
   const errors = []
   page.on('pageerror', (e) => errors.push(String(e)))
   await chinese(page)
-  await page.waitForSelector('.handshake', { state: 'detached' })
+  await page.waitForSelector('.opening', { state: 'detached' })
   /** the window with the desktop lyrics */
   const desk = async () => {
     await page.keyboard.press('l')
@@ -197,7 +197,7 @@ async function colours() {
     await page.reload()
     await page.waitForSelector('.rail')
     assert.equal(await paper(), '255,79,134')
-    await page.waitForSelector('.handshake', { state: 'detached' })
+    await page.waitForSelector('.opening', { state: 'detached' })
     await page.keyboard.press(',')
     await press('恢复')
     await press('再点一次确认')

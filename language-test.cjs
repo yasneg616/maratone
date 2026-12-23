@@ -18,7 +18,7 @@ async function test() {
     p.setDefaultTimeout(9000)
     await chinese(p)
     await p.waitForSelector('h1')
-    await p.waitForSelector('.handshake', { state: 'detached' })
+    await p.waitForSelector('.opening', { state: 'detached' })
     const lang = p.locator('.language select')
     const settings = async work => {
       await p.keyboard.press(',')

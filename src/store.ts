@@ -43,6 +43,8 @@ export const choices = {
   'data-quality': ['standard', 'same'],
   'mv-data': ['ask', 'never', 'always'],
   'mv-size': ['1080', '720', '480'],
+  /** what is seen when the player is started */
+  opening: ['full', 'short', 'off'],
   /** how far the ring's slabs fly on a hit */
   'beat-size': ['m', 's', 'l'],
   eq: [

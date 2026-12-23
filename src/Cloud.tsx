@@ -1,4 +1,6 @@
 import { tr } from './language'
+import { fault } from './faults'
+import { Said } from './report'
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import {
   ChevronLeft,
@@ -313,11 +315,11 @@ export function Cloud({
     setMessage('')
     try {
       await fn()
-    } catch {
+    } catch (e) {
       setMessage(
-        task?.kind === 'add'
+        (task?.kind === 'add'
           ? tr('平台未确认添加，请核对账号或选择本机歌单。')
-          : tr('请求失败，请刷新核对结果后再操作。'),
+          : tr('请求失败，请刷新核对结果后再操作。')) + fault('CHORUS', e),
       )
     } finally {
       setBusy(false)
@@ -355,8 +357,8 @@ export function Cloud({
       .then((d) => {
         if (!stale) setDetail(d)
       })
-      .catch(() => {
-        if (!stale) setMessage(tr('详情加载失败，请重试'))
+      .catch((e) => {
+        if (!stale) setMessage(tr('详情加载失败，请重试') + fault('CHORUS', e))
       })
     return () => {
       stale = true
@@ -675,7 +677,9 @@ export function Cloud({
         )}
         {detail?.note && <small role="note">{tr(detail.note)}</small>}
         {!task && (message || busy) && (
-          <p role="status">{tr(message) || tr('正在同步…')}</p>
+          <p role="status">
+            <Said text={message || '正在同步…'} report />
+          </p>
         )}
         {search && (
           <div className="tools results">
@@ -1021,7 +1025,11 @@ export function Cloud({
                 {task.kind === 'del' && ' / ' + task.song.title}
               </p>
             )}
-            {message && <p role="status">{tr(message)}</p>}
+            {message && (
+              <p role="status">
+                <Said text={message} report />
+              </p>
+            )}
             <div className="tools">
               <button
                 type="button"

@@ -8,6 +8,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const failed = require('./test-failed.cjs')
 const chinese = require('./test-chinese.cjs')
+const { version } = require('./package.json')
 
 const windows = process.platform === 'win32'
 const box = fs.mkdtempSync(path.resolve('test-output/settings-'))
@@ -609,6 +610,241 @@ async function words() {
   }
 }
 
+/** A problem is written down, and GitHub's own form gets it. Nothing is sent here:
+    the browser is a stand-in, and so is the clipboard. */
+/** What goes wrong has a code and the very line it went wrong in, and a page that
+    cannot be drawn any more leaves something to press. */
+async function codes() {
+  const { app, page, errors } = await launch('codes')
+  // "desktop/netease.cjs:21" as it stands in the program
+  const written = (place) => {
+    const [file, row] = place.split(':')
+    return fs.readFileSync(file, 'utf8').split('\n')[row - 1]
+  }
+  try {
+    await app.evaluate(({ session, shell }) => {
+      shell.openExternal = async (url) => (global.opened = url)
+      session.fromPartition('persist:netease-web').fetch = async () =>
+        new Response('', { status: 403 })
+    })
+    await page.evaluate(() => {
+      const song = { id: 7, title: 'T', artist: 'A', artists: [], vip: false }
+      const row = { title: 'T', artist: 'A', duration: 20, position: 0, song }
+      localStorage.setItem('cloud-recent', JSON.stringify([row]))
+    })
+    await page.reload()
+    const said = page.locator('output .said')
+    const play = page.getByRole('button', { name: '播放', exact: true }).first()
+    await page.waitForTimeout(1500)
+    await play.click()
+    await said.getByText(/^TEMPO-403 · desktop\/netease\.cjs:\d+$/).waitFor()
+    assert.match(
+      written((await said.textContent()).split(' · ')[1]),
+      /throw Error\('HTTP '/,
+    )
+    await page.screenshot({ path: 'test-output/code.png' })
+    // the code leads to the page, and there is the whole way it took
+    await said.click()
+    const sheet = page.locator('dialog.fault')
+    await sheet.locator('.fault-code').getByText('TEMPO-403').waitFor()
+    const row = (await sheet.locator('pre').textContent())
+      .split('\n')
+      .find((line) => line.includes('TEMPO'))
+    const way = row.split(' @ ')[1].split(' < ')
+    assert.equal(way.length, 3, row)
+    assert.match(written(way[1]), /await post\(/)
+    assert.match(way[2], /^src\/main\.tsx:/)
+    assert.match(written(way[2]), /await api\('stream'|fault\('TEMPO'/)
+    await sheet.getByRole('textbox').fill('放不出来')
+    await sheet.getByRole('button', { name: '发送到 GitHub' }).click()
+    await sheet.getByText(/已在浏览器里打开/).waitFor()
+    const { searchParams } = new URL(await app.evaluate(() => global.opened))
+    assert.ok(
+      searchParams
+        .get('body')
+        .includes(
+          `TEMPO-403 → https://github.com/yasneg616/maratone/blob/v${version}/${way[0].replace(':', '#L')}\n`,
+        ),
+    )
+    await page.keyboard.press('Escape')
+    // no way out to the network, in the words of the browser itself
+    await app.evaluate(({ session }) => {
+      const partition = session.fromPartition('persist:netease-web')
+      delete partition.fetch
+      return partition.setProxy({ proxyRules: '127.0.0.1:9' })
+    })
+    await play.click()
+    await said.getByText(/^TEMPO-03 · .*netease/).waitFor()
+    console.log('No network:', await said.textContent())
+
+    // an answer nobody thought of
+    await app.evaluate(({ ipcMain }) => {
+      ipcMain.removeHandler('netease')
+      ipcMain.handle('netease', (_, action) =>
+        action === 'account' ? { id: 1, name: 'X' } : [null],
+      )
+    })
+    await page.reload()
+    await page.locator('.rail button').nth(1).click()
+    await sheet.locator('.fault-code').getByText('BLACKOUT-09').waitFor()
+    const place = await sheet.locator('.fault-code span').textContent()
+    assert.match(place, /^src\/Cloud\.tsx:\d+$/)
+    assert.match(written(place), /\.own\b/)
+    await page.waitForTimeout(700)
+    await page.screenshot({ path: 'test-output/blackout.png' })
+    // there is nothing under it to go back to
+    await page.keyboard.press('Escape')
+    assert.equal(await sheet.count(), 1)
+    await sheet.getByRole('button', { name: '重新启动' }).click()
+    await sheet.waitFor({ state: 'detached' })
+    await page.waitForSelector('h1')
+    // and the page goes nowhere else
+    await page.evaluate(() => void (location.href = 'https://example.com/'))
+    await page.waitForTimeout(500)
+    assert.match(page.url(), /^file:/)
+    assert.deepEqual(errors, [])
+  } catch (error) {
+    await failed(app, 'codes', error)
+  } finally {
+    await app.close()
+  }
+}
+async function report() {
+  const { app, page, errors, open, press } = await launch('report')
+  try {
+    await app.evaluate(({ shell }) => {
+      global.opened = []
+      shell.openExternal = async (url) => {
+        if (global.none) throw Error('No browser')
+        global.opened.push(url)
+      }
+    })
+    await page.evaluate(() => {
+      navigator.clipboard.writeText = async (text) => (window.copied = text)
+      const fail = (reason) => void Promise.reject(Error(reason))
+      fail('Failed https://m701.music.126.net/a/b.mp3?vkey=SECRET twice')
+      fail('No such file C:\\Users\\Some Body\\Music\\song.mp3')
+      fail('No such file /home/somebody/song.mp3')
+    })
+    await open('关于与更新')
+    await press('写反馈')
+    const sheet = page.locator('dialog.fault')
+    const box = sheet.getByRole('textbox', { name: '哪里不对' })
+    const log = sheet.locator('pre')
+    await log.getByText('MARATONE').waitFor()
+    const along = await log.textContent()
+    // whoever takes a picture instead is asked for all of it
+    await sheet.getByText(/截图时请截完全/).waitFor()
+    assert.match(along, /https:\/\/m701\.music\.126\.net twice/)
+    assert.doesNotMatch(along, /SECRET|vkey|body|song/i)
+    if (windows) assert.match(along, /\nWindows 10\./)
+    assert.ok(await box.evaluate((e) => e === document.activeElement))
+    const send = sheet.getByRole('button', { name: '发送到 GitHub' })
+    assert.equal(await send.isDisabled(), true)
+
+    const last = async () => {
+      const at = await app.evaluate(() => global.opened.at(-1))
+      if (at.startsWith('https:')) return at
+      // too long for Windows: a page of our own hands it over, and only to
+      // whoever knows where it is
+      assert.match(at, /^http:\/\/127\.0\.0\.1:\d+\/[\w-]{36}$/)
+      assert.equal((await fetch(new URL('/', at))).status, 404)
+      const { status, headers } = await fetch(at, { redirect: 'manual' })
+      assert.equal(status, 302)
+      return headers.get('location')
+    }
+    const read = (url) => {
+      const { origin, pathname, searchParams } = new URL(url)
+      assert.equal(
+        origin + pathname,
+        'https://github.com/yasneg616/maratone/issues/new',
+      )
+      return [searchParams.get('title'), searchParams.get('body')]
+    }
+    // the colour of the band is the fault's own, and it reaches both edges
+    await page.waitForTimeout(700)
+    await page.screenshot({ path: 'test-output/report.png' })
+    const band = await sheet.locator('.fault-band').boundingBox()
+    assert.equal(band.x, 0)
+    assert.equal(band.width, await page.evaluate(() => innerWidth))
+
+    await box.fill('没有声音')
+    await sheet.getByText('歌词', { exact: true }).click()
+    await sheet.getByRole('switch', { name: '附上这些信息' }).click()
+    await send.click()
+    await sheet.getByText(/已在浏览器里打开/).waitFor()
+    assert.deepEqual(read(await last()), ['[歌词] 没有声音', '没有声音'])
+    await sheet.getByRole('switch', { name: '附上这些信息' }).click()
+    await sheet.getByRole('button', { name: '复制内容' }).click()
+    await sheet.getByText(/已复制/).waitFor()
+    assert.equal(
+      await page.evaluate(() => window.copied),
+      '[歌词] 没有声音\n\n没有声音\n\n```text\n' + along + '\n```',
+    )
+
+    // the longest there is still gets through GitHub's sign-in
+    const long = '错'.repeat(300)
+    await box.fill(long)
+    await send.click()
+    await sheet.getByText(/已在浏览器里打开/).waitFor()
+    const url = await last()
+    assert.ok(url.length > 2081 && url.length <= 4000, String(url.length))
+    const [title, body] = read(url)
+    assert.equal(title, '[歌词] ' + '错'.repeat(40) + '…')
+    assert.ok(body.startsWith(long + '\n\n```text\nMARATONE '))
+    await app.evaluate(() => (global.none = true))
+    await box.fill('没有声音')
+    await send.click()
+    await sheet.getByText(/没能打开浏览器/).waitFor()
+    await assert.rejects(
+      page.evaluate(() => window.media.report('https://example.com/')),
+    )
+
+    // closed by accident, it is still there, and the settings lie under it
+    await page.keyboard.press('Escape')
+    await sheet.waitFor({ state: 'detached' })
+    assert.equal(await page.locator('dialog.settings[open]').count(), 1)
+    await press('写反馈')
+    assert.equal(await box.inputValue(), '没有声音')
+    await box.fill('')
+    await page.keyboard.press('Escape')
+
+    // every word of it in each language, and nothing cut off
+    for (const id of ['en', 'zh-TW', 'ja', 'ko']) {
+      await page.evaluate((id) => {
+        localStorage.setItem('maratone-language', id)
+        window.dispatchEvent(new Event('maratone-language'))
+      }, id)
+      await page.locator('.setup-body .act.main').last().click()
+      await sheet.waitFor()
+      await page.waitForTimeout(700)
+      await page.screenshot({ path: `test-output/report-${id}.png` })
+      if (['en', 'ko'].includes(id))
+        assert.doesNotMatch(
+          await sheet.locator('.fault-band').textContent(),
+          /[\u4e00-\u9fff]/,
+        )
+      assert.equal(
+        await sheet.evaluate((d) =>
+          [...d.querySelectorAll('button, label, p')].some(
+            (e) => e.scrollWidth > e.clientWidth + 1,
+          ),
+        ),
+        false,
+        id,
+      )
+      await page.keyboard.press('Escape')
+      await sheet.waitFor({ state: 'detached' })
+    }
+    // the made-up faults, and no others
+    assert.equal(errors.filter((e) => !/^(Failed|No such)/.test(e)).length, 0)
+  } catch (error) {
+    await failed(app, 'report', error)
+  } finally {
+    await app.close()
+  }
+}
+
 /** What a new player speaks: the computer's language, or else English. */
 async function language() {
   const { app, page, errors } = await launch('language')
@@ -686,7 +922,7 @@ async function language() {
   }
 }
 
-const parts = { updates, settings, words, language }
+const parts = { updates, settings, words, report, codes, language }
 const chosen = process.argv[2] ? [process.argv[2]] : Object.keys(parts)
 Promise.allSettled(chosen.map((name) => parts[name]())).then((all) => {
   all.forEach(({ reason }, i) => {

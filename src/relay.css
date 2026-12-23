@@ -2293,9 +2293,6 @@ output {
 .link .sprite.tower {
   color: var(--dim);
 }
-.link.lock .sprite.tower {
-  color: var(--acid);
-}
 .link-line {
   position: relative;
   width: 150px;
@@ -2313,9 +2310,6 @@ output {
 .link-line i + i {
   left: auto;
   right: 0;
-}
-.link.lock .link-line {
-  background: var(--acid);
 }
 
 /* ───────── library (.cloud): playlist index + article ───────── */
@@ -3561,13 +3555,34 @@ dialog.arc.idle {
   font-size: 12px;
   color: var(--text);
 }
-/* on an upright screen the film stands whole in the middle, and the words under
-   it, on the dimmed wall, where there is room for them to be large */
+/* on an upright screen the film stands whole in the middle. What is sung goes over
+   it and the song under it, on the dimmed wall, where there is room for both to be
+   large. The song stands on the keys, so nothing moves when a line is longer, and
+   neither ever reaches them. */
 @media (max-aspect-ratio: 1/1) {
   .arc-core {
-    top: 66%;
+    top: calc(max(11vh, 64px) + env(safe-area-inset-top, 0px));
+    bottom: calc(var(--pads, 90px) + 18px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
     width: 92vw;
     gap: min(1.4vw, 12px);
+    transform: translateX(-50%);
+    container: arc-core / size;
+  }
+  .arc-core > * {
+    flex: none;
+  }
+  .arc-link {
+    margin-top: auto;
+  }
+  .arc-state {
+    padding: 1px 8px;
+    background: rgba(5, 4, 9, 0.82);
+  }
+  .arc-top {
+    top: calc(12px + env(safe-area-inset-top, 0px));
   }
   .arc-wire {
     --half: 30vw;
@@ -3576,7 +3591,7 @@ dialog.arc.idle {
     display: none;
   }
   .arc-x:is(.a, .b) {
-    top: 24%;
+    top: 37%;
   }
   .arc-x.a,
   .arc-x.c {
@@ -3587,7 +3602,7 @@ dialog.arc.idle {
     right: 12%;
   }
   .arc-x:is(.c, .d) {
-    top: 80%;
+    top: 59%;
   }
   .arc-title {
     display: -webkit-box;
@@ -3604,19 +3619,37 @@ dialog.arc.idle {
   .arc-sub {
     font-size: clamp(14px, 2.4vw, 26px);
   }
-  .arc-line {
-    gap: 8px;
-    margin-top: min(3vw, 26px);
+  /* set as large as it goes, the longest line of all loses its end sooner than it
+     pushes the song down */
+  .arc-core > .arc-line {
+    display: block;
+    flex: 0 1 auto;
+    order: -1;
+    min-height: 0;
+    max-width: 100%;
+    margin-top: 0;
+    overflow: hidden;
     font-size: clamp(20px, 5vw, 48px);
-    line-height: 1.3;
+    line-height: 1.36;
     text-wrap: balance;
   }
   .arc-line > span {
     box-decoration-break: clone;
     -webkit-box-decoration-break: clone;
+    padding-block: 0.1em;
   }
   .arc-line small {
+    display: block;
+    width: fit-content;
+    margin: 8px auto 0;
+    padding: 1px 8px;
+    background: rgba(5, 4, 9, 0.82);
     font-size: clamp(14px, 2.8vw, 26px);
+  }
+  @container arc-core (max-height: 440px) {
+    .arc-title {
+      -webkit-line-clamp: 1;
+    }
   }
 }
 @media (max-width: 1360px) {
@@ -3803,72 +3836,16 @@ dialog.arc.idle {
   white-space: nowrap;
 }
 
-/* ───────── handshake (boot), relink (node change), mosaic (track change) ───────── */
-.handshake {
+/* ───────── opening, relink (node change), mosaic (track change) ───────── */
+.opening {
   position: fixed;
   inset: 0;
   z-index: 70;
-  display: grid;
-  place-items: center;
-  background: var(--ink);
-  pointer-events: none;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
 }
-.handshake.out {
-  background: transparent;
-}
-.hs-grid {
-  position: absolute;
-  inset: 0;
-  background:
-    linear-gradient(var(--panel), var(--panel)) 25% 0 / 1px 100% no-repeat,
-    linear-gradient(var(--panel), var(--panel)) 50% 0 / 1px 100% no-repeat,
-    linear-gradient(var(--panel), var(--panel)) 75% 0 / 1px 100% no-repeat,
-    linear-gradient(var(--panel), var(--panel)) 0 33.3% / 100% 1px no-repeat,
-    linear-gradient(var(--panel), var(--panel)) 0 66.6% / 100% 1px no-repeat;
-}
-.handshake > .cross.tl,
-.handshake > .cross.tr {
-  top: 18px;
-}
-.handshake > .cross.tl,
-.handshake > .cross.bl {
-  left: 18px;
-}
-.handshake > .cross.tr,
-.handshake > .cross.br {
-  right: 18px;
-}
-.handshake > .cross.bl,
-.handshake > .cross.br {
-  bottom: 18px;
-}
-.hs-core {
-  position: relative;
-  display: grid;
-  justify-items: center;
-  gap: 12px;
-}
-.hs-core .link .sprite {
-  width: 58px;
-  height: 58px;
-}
-.hs-core .link-line {
-  width: 190px;
-}
-.hs-core b {
-  margin-top: 8px;
-  font-size: 14px;
-  color: var(--acid);
-}
-.hs-core span {
-  font: 10px/1 var(--mono);
-  letter-spacing: 0.2em;
-  color: var(--dim);
-}
-.handshake.lock .hs-core span {
-  color: var(--text);
-}
-:is(.mosaic, .relink, .hs-out, .arc-drop) {
+:is(.mosaic, .relink, .arc-drop) {
   position: absolute;
   inset: 0;
   z-index: 5;
@@ -3881,15 +3858,12 @@ dialog.arc.idle {
   position: fixed;
   z-index: 60;
 }
-:is(.mosaic, .relink, .hs-out, .arc-drop) > i {
+:is(.mosaic, .relink, .arc-drop) > i {
   visibility: hidden;
   animation: hold calc((var(--d) + 1) * 58ms) steps(1);
 }
 .relink > i {
   animation-duration: calc((var(--d) + 2) * 64ms);
-}
-.hs-out > i {
-  animation-duration: calc((var(--d) + 1) * 60ms);
 }
 @keyframes hold {
   from,
@@ -3945,20 +3919,6 @@ dialog.arc.idle {
   -webkit-mask: var(--dots) 0 0 / 4px 4px;
   mask: var(--dots) 0 0 / 4px 4px;
 }
-.hs-out :is(.m0, .m1, .m2, .m3) {
-  background: var(--ink);
-}
-.hs-out .m4 {
-  background: var(--acid);
-  -webkit-mask: var(--plus) 0 0 / 10px 10px;
-  mask: var(--plus) 0 0 / 10px 10px;
-}
-.hs-out .m5 {
-  background: var(--ink);
-  -webkit-mask: var(--dots) 0 0 / 4px 4px;
-  mask: var(--dots) 0 0 / 4px 4px;
-}
-
 /* ───────── stepped motion ───────── */
 @keyframes cut-in {
   from {
@@ -4069,13 +4029,13 @@ dialog.arc.idle {
 .rain span {
   animation: rain calc(12 * 420ms) steps(12) infinite;
 }
-.link:not(.lock) .link-line i {
+.link .link-line i {
   animation: run 1.2s steps(10) infinite;
 }
-.link:not(.lock) .link-line i + i {
+.link .link-line i + i {
   animation: run-back 1.2s steps(10) infinite;
 }
-.link:not(.lock) .sprite.tower .core {
+.link .sprite.tower .core {
   animation: blink 0.5s steps(1) infinite;
 }
 
@@ -4268,8 +4228,7 @@ html[data-fx="off"] *::after {
   animation: none !important;
   transition: none !important;
 }
-html[data-fx="off"]
-  :is(.mosaic, .relink, .hs-out, .handshake, .arc-drop, .arc-intro) {
+html[data-fx="off"] :is(.mosaic, .relink, .opening, .arc-drop, .arc-intro) {
   display: none;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -4279,7 +4238,7 @@ html[data-fx="off"]
     animation: none !important;
     transition: none !important;
   }
-  :is(.mosaic, .relink, .hs-out, .handshake, .arc-drop, .arc-intro) {
+  :is(.mosaic, .relink, .opening, .arc-drop, .arc-intro) {
     display: none;
   }
 }

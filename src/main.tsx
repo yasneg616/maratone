@@ -10,6 +10,7 @@ import {
   useChoice,
   useSetting,
 } from './store'
+import { Opening } from './opening'
 import { wire } from './sound'
 import { useUpdates } from './update'
 import { memo, useCallback, useRef, useState, useEffect } from 'react'
@@ -17,7 +18,6 @@ import { createRoot } from 'react-dom/client'
 import {
   Decode,
   Finder,
-  Handshake,
   Item,
   Key,
   Link,
@@ -84,6 +84,8 @@ import { platter, type Platter } from './scratch'
 import { mix, Order, type Mode } from './order'
 import { addFolder, hasFolders } from './folders'
 import { Sizer } from './sizer'
+import { fault } from './faults'
+import { Boundary, Said } from './report'
 import { followTint } from './tint'
 import { DeskLyrics, DeskSwitch, LEAD, useDesk, useDeskFeed } from './desk'
 import {
@@ -332,8 +334,8 @@ function App() {
       localStorage.setItem('source', key)
       setOpenLibrary(library)
       setConnection(state)
-    } catch {
-      setProblem(tr('切换未完成，请重试。'))
+    } catch (e) {
+      setProblem(tr('切换未完成，请重试。') + fault('RELAY', e))
     } finally {
       pending.current = false
     }
@@ -356,15 +358,15 @@ function App() {
     if (active) paintChannel(active)
     if (active && !first.current) first.current = active
   }, [active])
-  const handshake = <Handshake source={start} />
+  const opening = <Opening source={start} />
   if (!connection)
     return (
       <>
-        {handshake}
+        {opening}
         <div className="waiting boot-wait">
           {problem ? (
             <button onClick={() => switchTo('cloud')}>
-              {problem} {tr('点击重试')}
+              <Said text={problem} /> {tr('点击重试')}
             </button>
           ) : (
             <span className="linking">
@@ -378,7 +380,7 @@ function App() {
   const source = connection.active
   return (
     <>
-      {handshake}
+      {opening}
       {first.current && first.current !== source && (
         <Relink key={source} seed={hash(source)} />
       )}
@@ -388,7 +390,7 @@ function App() {
           role="alert"
           onClick={() => setProblem('')}
         >
-          {problem} ×
+          <Said text={problem} /> ×
         </button>
       )}
       {source === 'spotify' || source === 'apple' ? (
@@ -444,8 +446,9 @@ function Recommendations({
         setSongs(rows)
         setStatus(rows.length ? '' : '平台暂未提供推荐，请稍后刷新。')
       })
-      .catch(() => {
-        if (!stale) setStatus('读取推荐失败，请刷新或检查登录状态。')
+      .catch((e) => {
+        if (!stale)
+          setStatus('读取推荐失败，请刷新或检查登录状态。' + fault('ENCORE', e))
       })
     return () => {
       stale = true
@@ -485,7 +488,11 @@ function Recommendations({
         </button>
       </div>
       <div className="list" key={selected ?? revision}>
-        {status && <p role="status">{tr(status)}</p>}
+        {status && (
+          <p role="status">
+            <Said text={status} report />
+          </p>
+        )}
         {songs.map((song, i) => (
           <button
             key={i}
@@ -775,11 +782,15 @@ function Player({
       .catch((error) => {
         const offline =
           !navigator.onLine || /INTERNET_DISCONNECTED/.test(String(error))
+        const code = fault('ENCORE', error)
         if (request.current === token)
           setError(
             offline
               ? tr('现在没有网络，只能播放本机的音乐。')
-              : tr('无法加载') + label + tr('首页，请检查网络或重新登录'),
+              : tr('无法加载') +
+                  label +
+                  tr('首页，请检查网络或重新登录') +
+                  code,
           )
       })
       .finally(() => setLoadingHome(false))
@@ -848,7 +859,7 @@ function Player({
     fade(audio.current!, volume)
     audio.current!.play().catch((e) => {
       if (e.name !== 'AbortError')
-        setError(tr('播放失败，请检查音频格式或链接'))
+        setError(tr('播放失败，请检查音频格式或链接') + fault('MUTE', e))
     })
   }
   function toggle() {
@@ -919,6 +930,7 @@ function Player({
               ...pass,
               left: pass.left - 1,
             })
+          fault('TEMPO', Error('Refused: ' + result.error))
           setError(tr(result.error || '歌曲不可用'))
           return
         }
@@ -930,9 +942,11 @@ function Player({
         setActual({ level: result.level, br: result.br })
         setError('')
         if (paused) return
-      } catch {
+      } catch (e) {
         if (token === request.current)
-          setError(tr('获取') + label + tr('音源失败，请重试'))
+          setError(
+            tr('获取') + label + tr('音源失败，请重试') + fault('TEMPO', e),
+          )
         return
       }
     } else {
@@ -1006,8 +1020,9 @@ function Player({
         setTracks(more)
         void select(0, more)
       }
-    } catch {
-      if (turn === heart.turn) setError(tr('暂时没有找到推荐，请稍后再试'))
+    } catch (e) {
+      if (turn === heart.turn)
+        setError(tr('暂时没有找到推荐，请稍后再试') + fault('SOLO', e))
     } finally {
       setSearching(false)
     }
@@ -1044,7 +1059,7 @@ function Player({
     if (mode !== 'heart' || heart.busy || tracks.length - index > 4) return
     void alike()
       .then((more) => more?.length && setTracks((old) => [...old, ...more]))
-      .catch(() => {})
+      .catch((e) => void fault('SOLO', e))
   }, [mode, index, tracks.length])
   function turnMode() {
     if (mode === 'heart') stopHeart()
@@ -1084,8 +1099,13 @@ function Player({
       setError('')
     } else setIndex(remaining.indexOf(track))
     if (visitors)
-      void loadHome([], false).catch(() =>
-        setError(tr('无法加载') + label + tr('首页，请检查网络或重新登录')),
+      void loadHome([], false).catch((e) =>
+        setError(
+          tr('无法加载') +
+            label +
+            tr('首页，请检查网络或重新登录') +
+            fault('ENCORE', e),
+        ),
       )
   }
   function cloudTracks(songs: Song[]): Track[] {
@@ -1338,7 +1358,12 @@ function Player({
           fade(e.currentTarget, volume)
           remember(e.currentTarget, true)
         }}
-        onError={() => setError(tr('无法加载音频，请检查格式或链接'))}
+        onError={(e) =>
+          setError(
+            tr('无法加载音频，请检查格式或链接') +
+              fault('MUTE', e.currentTarget.error),
+          )
+        }
         onTimeUpdate={(e) => {
           if (!e.currentTarget.readyState) return
           setPosition(e.currentTarget.currentTime)
@@ -1659,7 +1684,11 @@ function Player({
         </section>
       </Plate>
       <footer className={'deck' + (playing ? ' live' : '')}>
-        {error && <output>{tr(error)}</output>}
+        {error && (
+          <output>
+            <Said text={error} report />
+          </output>
+        )}
         <Seek ratio={position / track.duration}>
           <input
             aria-label={tr('进度')}
@@ -1907,5 +1936,13 @@ followTint()
 const root = createRoot(document.getElementById('root')!)
 watchLanguage(() => {
   if (lyricsPage) document.title = tr('MARATONE · 桌面歌词')
-  root.render(lyricsPage ? <DeskLyrics /> : <App />)
+  root.render(
+    lyricsPage ? (
+      <DeskLyrics />
+    ) : (
+      <Boundary>
+        <App />
+      </Boundary>
+    ),
+  )
 })
