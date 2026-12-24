@@ -52,7 +52,8 @@ function caption(win) {
 
 const windows = process.platform === 'win32'
 if (!app.requestSingleInstanceLock()) app.quit()
-else
+else {
+  require('./cache.cjs').settle()
   app.whenReady().then(() => {
     const win = new BrowserWindow({
       width: 1240,
@@ -98,4 +99,5 @@ else
     })
     win.loadFile(path.join(__dirname, '../dist/index.html'))
   })
+}
 app.on('window-all-closed', () => app.quit())

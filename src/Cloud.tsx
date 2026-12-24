@@ -33,7 +33,8 @@ import {
 import { MvMark, Tall } from './frame'
 import { linkOf } from './links'
 import { queued } from './queued'
-import { rollUp, unroll } from './unroll'
+import { Drawer } from './drawer'
+import { pullOut, pushIn } from './pull'
 
 type Named = { id: number; name: string }
 /** a number of 19 digits is a text */
@@ -987,6 +988,7 @@ export function Cloud({
       </article>
       {task && (
         <Editor
+          title={labels[task.kind]}
           cancel={() => {
             setTask(undefined)
             setNewTarget(false)
@@ -1000,7 +1002,6 @@ export function Cloud({
               void run(() => apply(form))
             }}
           >
-            <h2>{labels[task.kind]}</h2>
             {task.kind === 'create' && (
               <select name="where">
                 <option value="local">{tr('本机')}</option>
@@ -1102,22 +1103,30 @@ function More({ show }: { show: () => void }) {
   return <p ref={ref}>…</p>
 }
 function Editor({
+  title,
   children,
   cancel,
 }: {
+  title: string
   children: React.ReactNode
   cancel: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   useLayoutEffect(() => {
     const el = dialog.current!
-    unroll(el)
+    pullOut(el)
     // it goes without being closed
-    return () => rollUp(el)
+    return () => pushIn(el)
   }, [])
   return (
-    <dialog ref={dialog} onCancel={cancel}>
-      {children}
-    </dialog>
+    <Drawer
+      ref={dialog}
+      word="PLAYLIST"
+      title={title}
+      close={cancel}
+      onCancel={cancel}
+    >
+      <div className="drawer-body">{children}</div>
+    </Drawer>
   )
 }

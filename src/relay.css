@@ -3,7 +3,8 @@
    Split frame: an acid console half printed in black, a hard seam with the
    node tabs crossing it, and the record's cover edge to edge on the right.
    On acid, black is action and selection; on charcoal (cover half, dialogs,
-   the immersive wall) acid is action and chalk is selection. The node's
+   the immersive wall) acid is action and chalk is selection. The menus are
+   drawers with a spine in the accent's colour (drawer.css). The node's
    faction colour = identity. Every motion is stepped; every mount
    animation ends where its base state already is.
    ═══════════════════════════════════════════════════════════════════ */
@@ -48,7 +49,6 @@
   --cyan: #34e6e0;
   --pink: #ff2f6e;
   --fac: #ff5a1f;
-  --on-fac: #151517;
   --ui:
     "Bahnschrift", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI",
     "PingFang SC", "Noto Sans CJK SC", "Noto Sans SC", system-ui, sans-serif;
@@ -125,9 +125,6 @@
   z-index: 9;
   background: var(--keys);
   pointer-events: none;
-}
-:root:is([data-caption="min"], [data-caption="max"]) dialog::backdrop {
-  background: var(--keys), rgba(8, 8, 12, 0.76);
 }
 /* macOS has its three lights on the left instead, a phone has nothing */
 :root:is([data-os="darwin"], [data-os="android"]) {
@@ -240,6 +237,8 @@ dialog,
 .topbar,
 .rail,
 .bay,
+.tail,
+.tail-grip,
 .cloud,
 .waiting:not(.boot-wait),
 .web-slot,
@@ -847,102 +846,109 @@ dialog,
 .orbit-track circle:focus-visible {
   stroke: rgba(228, 229, 232, 0.12);
 }
-/* the title and the artist, printed on the funnel's wall at three o'clock: they
-   start at the far end and run towards the eye, in the slot the shader cuts for
-   them. --reach is how much of the wall they have (rings.tsx), in short sides. */
-:is(.ring-view, .ring-drag, .ring-snap) .orbit-tag {
-  display: block;
-}
-.orbit-tag {
+/* the title and the artist (name.tsx): the console's own, in the same place and
+   type, in green. The plate that slides over the console brings them along, so
+   they change colour at its edge. In the ring they come smaller where they would
+   lie on the cover (--fit). Nothing is put behind or round them: the slabs that
+   pass there take the ring's other colour (rings.tsx, `calm`). */
+.ring-name {
+  /* as in the console half, which this stands over */
+  --m: clamp(34px, 4vw, 84px);
+  --mr: max(var(--m), calc(var(--block) / 2 + 12px));
+  --line: calc(var(--lw) - var(--m) - var(--mr));
   display: none;
   position: absolute;
-  left: 50%;
-  top: 50%;
-  /* over the ring's own grip: an artist can be pressed */
-  z-index: 4;
-  pointer-events: none;
-  translate: 0 -50%;
-  transform-origin: 0 50%;
-  /* out to the wall (RHO), then along it: it leans out by atan(1 / FLARE). Set at
-     twice the size, so it is still sharp at the near end */
-  transform: translateX(calc(var(--m) * 0.285)) rotateY(-33.69deg)
-    translateX(calc(var(--m) * 0.03)) scale(0.5);
-  --u: calc(var(--m) * 2);
-}
-.credit {
-  display: grid;
-  align-content: center;
-  gap: calc(var(--u) * 0.008);
-  width: calc(var(--u) * var(--reach, 0.32));
-  /* as wide as the slot in the shader */
-  --t: var(--z-ring-title, 1);
-  height: calc(var(--u) * 0.124 * var(--t));
+  top: max(var(--head), calc(44px * var(--z-top, 1)));
+  left: var(--m);
+  z-index: 1;
+  width: var(--line);
   color: var(--acid);
-  white-space: nowrap;
+  pointer-events: none;
 }
-.credit b {
-  --size: clamp(
-    0.024 * var(--t),
-    var(--reach, 0.32) / var(--em) * 0.98,
-    0.07 * var(--t)
+:is(.ring-view, .ring-drag, .ring-snap) .ring-name {
+  display: block;
+}
+/* being pulled open, the plate has not come to the left edge yet */
+html:not(.ring-view) .ring-name {
+  margin-left: calc(var(--pull, 0px) - var(--lw));
+}
+.ring-snap:not(.ring-view) .ring-name {
+  transition: margin-left 170ms var(--slide);
+}
+.ring-name-in {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  transform-origin: 0 0;
+  transition: scale 260ms var(--slide);
+}
+.ring-view:not(.ring-drag, .ring-snap, .ring-opening, .ring-closing)
+  .ring-name-in {
+  scale: var(--fit, 1);
+  /* however small the title comes, the artist can be read */
+  --print: calc(13px / var(--fit, 1));
+}
+.ring-title {
+  --size: min(
+    calc((var(--line) - var(--tag, 0px)) / var(--em)),
+    calc(var(--cap) * var(--k, 1) * 1vh)
   );
-  overflow: hidden;
-  padding-bottom: 0.04em;
-  font: 400 calc(var(--u) * var(--size)) / 1 var(--tall);
-  text-overflow: ellipsis;
+  margin-left: -0.015em;
+  font: 400 clamp(26px, var(--size), 300px) / 1 var(--tall);
+  overflow-wrap: anywhere;
 }
-/* two lines: closer to the artist, and taller line boxes, or the strokes of Chinese are cut at the foot */
-.credit.two {
-  gap: calc(var(--u) * 0.004);
+/* the sheet and the quality take their part of the line there */
+#root:has(.bay.open) .ring-title {
+  --k: 0.58;
 }
-.credit.two b {
-  --size: clamp(
-    0.03 * min(1, var(--t)),
-    var(--reach, 0.32) / var(--em) * 0.98,
-    0.036 * var(--t)
-  );
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-height: 1.1;
-  text-wrap: balance;
-  white-space: normal;
+#root:has(.title .quality) .ring-title {
+  --tag: 146px;
 }
-.credit small {
-  overflow: hidden;
-  font: calc(var(--u) * 0.0165 * var(--t)) / 1.1 var(--mono);
-  letter-spacing: 0.12em;
-  color: var(--text);
-  text-overflow: ellipsis;
+#root:has(.title .quality) .ring-title.fine {
+  --tag: 226px;
 }
-.credit b i::after,
-.credit small::after,
-.credit button::after {
+.ring-title i {
+  font-style: normal;
+}
+.ring-title i::after,
+.ring-by i::after,
+.ring-by button::after {
   content: attr(data-t);
 }
-/* small print, but a finger's height to press: from the title's foot to past
-   the slot's edge */
-.credit small:has(> button) {
-  margin: calc(var(--u) * -0.022) 0 calc(var(--u) * -0.034);
-  padding: calc(var(--u) * 0.022) 0 calc(var(--u) * 0.034);
+.ring-by {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-height: 22.4px;
+  font: 600 max(16px, var(--print, 0px)) / 1.3 var(--ui);
+  transition: font-size 260ms var(--slide);
 }
-.credit button {
-  margin: calc(var(--u) * -0.022) 0.6em calc(var(--u) * -0.034) 0;
-  padding: calc(var(--u) * 0.022) 0 calc(var(--u) * 0.034);
-  background: none;
-  color: inherit;
+/* there the heart and the plus stand in the same row */
+#root:has(.meta > .keep) .ring-by {
+  min-height: 26px;
+}
+.ring-by :is(button, i) {
+  max-width: 260px;
+  overflow: hidden;
   font: inherit;
-  letter-spacing: inherit;
+  font-style: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ring-by button {
+  position: relative;
   pointer-events: auto;
-  cursor: pointer;
 }
-.credit button:is(:hover, :active, :focus-visible):not(:disabled) {
-  background: none;
-  color: var(--acid);
+.ring-by button:is(:hover, :focus-visible):not(:disabled) {
+  text-decoration: underline 1px;
+  text-underline-offset: 3px;
 }
-.credit button:focus-visible {
+.ring-by button:focus-visible {
   outline: 0;
-  text-decoration: underline;
+}
+.ring-by button:disabled {
+  opacity: 1;
 }
 /* black strip over the ring: the codes, then the MV mark and the time, then the
    loop mode and the volume, then the window's caption buttons. In the split the
@@ -1436,6 +1442,9 @@ html:not(.ring-view) .plate-head .codes {
   font: 600 14px/1 var(--ui);
   white-space: nowrap;
 }
+.recent-tracks {
+  margin-top: 14px;
+}
 .recent-tracks button {
   display: grid;
   width: 100%;
@@ -1444,13 +1453,12 @@ html:not(.ring-view) .plate-head .codes {
   gap: 12px;
   padding: 10px;
   text-align: left;
-  border-top: 1px solid var(--ink);
+  border-top: 1px solid var(--line);
 }
 .recent-tracks button:hover,
 .recent-tracks button:focus-visible {
-  box-shadow: inset 0 0 0 1px var(--c-text, transparent);
-  background: var(--fac);
-  color: var(--on-fac);
+  background: var(--acid);
+  color: #151517;
 }
 .recent-tracks :is(b, small) {
   display: block;
@@ -2457,28 +2465,25 @@ output {
 }
 .cloud .tools > button,
 .cloud .tools > input,
-dialog .tools > button {
+.drawer .tools > button {
   display: flex;
   align-items: center;
   gap: 6px;
   height: 32px;
   padding: 0 12px;
   border: 0;
-  border-radius: 3px;
-  background: var(--slab);
+  background: none;
   font-size: 13px;
 }
-/* on the acid paper: ruled, square, unfilled */
-.cloud .tools > button {
-  border-radius: 0;
-  background: none;
+:is(.cloud, .drawer) .tools > button {
   box-shadow: inset 0 0 0 1px var(--line);
 }
-.cloud .tools > input {
-  border-radius: 0;
-  background: none;
+.drawer .tools > button {
+  height: 40px;
+  padding: 0 18px;
+  font-weight: 600;
 }
-.cloud .tools > button:hover:not(:disabled, .acid, .active) {
+:is(.cloud, .drawer) .tools > button:hover:not(:disabled, .acid, .active) {
   background: var(--chalk);
   color: var(--ink);
 }
@@ -2749,92 +2754,7 @@ dialog .tools > button {
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto 32px;
 }
 
-/* ───────── dialogs: faction header, charcoal body, chamfered corner ───────── */
-dialog {
-  width: min(560px, calc((100vw - 48px) / var(--zz, 1)));
-  max-height: calc((100vh - 80px) / var(--zz, 1));
-  padding: 0 0 18px;
-  border: 0;
-  background: var(--panel);
-  color: var(--text);
-  clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%);
-  overflow: auto;
-  counter-reset: sec;
-}
-dialog::backdrop {
-  background: rgba(8, 8, 12, 0.76);
-}
-dialog[data-form]::before {
-  content: attr(data-form);
-  display: block;
-  padding: 9px 18px 7px;
-  background: var(--void);
-  font: 9px/1 var(--mono);
-  letter-spacing: 0.22em;
-  color: var(--dim);
-}
-dialog h2 {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 52px;
-  padding: 8px 10px 8px 18px;
-  background: var(--fac);
-  color: var(--on-fac);
-  font-size: 19px;
-  font-weight: 700;
-}
-dialog h2 button {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 32px;
-  padding: 0 8px 0 10px;
-  border-radius: 3px;
-  background: rgba(0, 0, 0, 0.14);
-}
-dialog h2 button:hover {
-  background: var(--ink);
-  color: var(--text);
-}
-dialog > :not(h2),
-dialog > form > :not(h2) {
-  margin-left: 18px;
-  margin-right: 18px;
-}
-dialog > form {
-  margin: 0;
-}
-dialog > form > h2 {
-  margin-bottom: 4px;
-}
-dialog h3 {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  margin-top: 18px;
-  margin-bottom: 8px;
-  font-size: 14px;
-  font-weight: 600;
-}
-dialog h3::before {
-  counter-increment: sec;
-  content: counter(sec, decimal-leading-zero);
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 20px;
-  border-radius: 2px;
-  background: var(--chalk);
-  color: var(--ink);
-  font: 10px/1 var(--mono);
-}
-dialog h3 svg.lucide {
-  width: 16px;
-  height: 16px;
-  color: var(--dim);
-}
+/* ───────── what stands in a drawer (drawer.css), and in the other dialogs ───────── */
 dialog p {
   margin-top: 8px;
   margin-bottom: 8px;
@@ -2843,68 +2763,6 @@ dialog p {
 }
 dialog p[role="status"] {
   color: var(--text);
-}
-/* the settings: the chapters on the left, one line per setting on the right,
-   split by hairlines */
-.settings {
-  width: min(840px, calc((100vw - 32px) / var(--zz, 1)));
-  overflow: hidden;
-}
-.settings[open] {
-  display: flex;
-  flex-direction: column;
-}
-.settings h2 {
-  flex: none;
-}
-.settings .setup {
-  display: grid;
-  grid-template-columns: 172px minmax(0, 1fr);
-  gap: 22px;
-  height: min(560px, calc((100vh - 80px) / var(--zz, 1) - 130px));
-  margin-right: 0;
-}
-.setup > nav {
-  display: flex;
-  flex-direction: column;
-  padding-top: 14px;
-}
-.setup > nav button {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 10px;
-  min-height: 36px;
-  padding: 0 10px;
-  font-size: 13px;
-  font-weight: 600;
-  text-align: left;
-  color: var(--dim);
-}
-.setup > nav button small {
-  font: 10px/1 var(--mono);
-}
-.setup > nav button:hover {
-  color: var(--text);
-}
-.setup > nav button[aria-current] {
-  background: var(--chalk);
-  color: #151517;
-}
-.setup-body {
-  position: relative;
-  padding-right: 18px;
-  overflow: hidden auto;
-}
-.setup-body section {
-  padding: 14px 0 16px;
-}
-.setup-body h3 {
-  margin: 0 0 6px;
-}
-/* a click on the last chapter brings it to the top as well */
-.setup-body section:last-child {
-  min-height: 100%;
 }
 .setting {
   position: relative;
@@ -2935,6 +2793,13 @@ dialog p[role="status"] {
   font-size: 12px;
   line-height: 1.4;
   color: var(--dim);
+}
+/* the place of a folder, all of it */
+.setting .path {
+  display: block;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  user-select: text;
 }
 .setting > i:not(.load-line) {
   flex: none;
@@ -3133,33 +2998,35 @@ dialog :is(.language, .pick) select {
 .remote {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px;
+  margin: 14px 0;
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 .remote button {
   display: grid;
   justify-items: center;
   gap: 6px;
-  padding: 12px 6px 10px;
-  border-radius: 3px;
-  background: var(--slab);
+  padding: 14px 6px 12px;
   font-size: 12px;
   text-align: center;
 }
+.remote button + button {
+  border-left: 1px solid var(--line);
+}
 .remote button:hover:not(:disabled) {
-  background: var(--chalk);
-  color: var(--ink);
+  background: var(--acid);
+  color: #151517;
 }
 button.platform {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  width: calc(100% - 36px);
-  height: 42px;
-  margin-top: 4px;
-  padding: 0 14px;
-  border-radius: 3px;
-  background: var(--slab);
+  width: 100%;
+  height: 54px;
+  padding: 0 14px 0 0;
+  border-top: 1px solid var(--line);
+  font-size: 17px;
   font-weight: 600;
+  transition: padding 120ms steps(3);
 }
 button.platform span {
   font-size: 12px;
@@ -3167,11 +3034,12 @@ button.platform span {
   color: var(--dim);
 }
 button.platform:hover {
-  background: var(--chalk);
-  color: var(--ink);
+  padding-left: 14px;
+  background: var(--acid);
+  color: #151517;
 }
 button.platform:hover span {
-  color: var(--chalk-dim);
+  color: inherit;
 }
 dialog label {
   position: relative;
@@ -3200,9 +3068,9 @@ dialog .from-folder {
   display: flex;
   align-items: center;
   gap: 12px;
-  width: calc(100% - 36px);
+  width: 100%;
   margin-top: 8px;
-  padding: 10px 12px;
+  padding: 12px 14px;
   border: 1px solid var(--line);
   text-align: left;
 }
@@ -3219,15 +3087,15 @@ dialog .from-folder:hover {
   color: var(--dim);
   font-size: 12px;
 }
-dialog input:not([type="file"]),
+dialog input:not([type="file"], [type="radio"], [type="range"], [type="color"]),
 dialog select {
   display: block;
-  width: calc(100% - 36px);
-  height: 40px;
+  width: 100%;
+  height: 44px;
   margin-top: 10px;
-  padding: 0 12px;
+  padding: 0 14px;
   border: 1px solid transparent;
-  border-radius: 3px;
+  border-radius: 0;
   background: var(--slab);
   outline: 0;
 }
@@ -3240,16 +3108,20 @@ dialog input:focus {
 }
 dialog form > button.acid {
   display: block;
-  width: calc(100% - 36px);
-  height: 44px;
-  margin-top: 12px;
-  border-radius: 3px;
+  width: 100%;
+  height: 48px;
+  margin-top: 14px;
   font-weight: 700;
   text-align: center;
 }
-dialog .tools {
+.drawer .tools {
   justify-content: flex-end;
   margin-top: 16px;
+}
+.drawer .tools > span:first-child {
+  flex: 1;
+  font-size: 13px;
+  color: var(--dim);
 }
 
 /* ───────── 沉浸模式: the curved wall (dialog.arc, full window) ───────── */
@@ -4059,13 +3931,7 @@ dialog.arc.idle {
 
 /* plate: the ring and its camera run themselves (rings.tsx) and move smoothly,
    not in steps: at this size a stepped turn reads as dropped frames. The disc
-   holds still; the title types in, then the artist. */
-.credit b {
-  animation: cut-in 420ms steps(8) 240ms both;
-}
-.credit small {
-  animation: cut-in 300ms steps(6) 520ms both;
-}
+   holds still. */
 
 /* 沉浸模式 motion: the slot board draws in, its slots fill in a sweep,
    the log types out; the HUD types in after the wall drops, and the wall

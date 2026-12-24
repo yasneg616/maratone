@@ -1,5 +1,6 @@
 package local.maratone.player;
 
+import android.annotation.TargetApi;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
@@ -29,6 +30,8 @@ import android.webkit.WebSettings;
 import android.webkit.WebStorage;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.webkit.WebViewRenderProcess;
+import android.webkit.WebViewRenderProcessClient;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -62,6 +65,9 @@ public class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private static final Pattern RANGE = Pattern.compile("bytes=(\\d+)-");
     private static final int PICK = 1;
+    /** How long a page may go on without an answer once the system has noticed, in ms;
+        that takes it 5 s after a touch. */
+    private static final int PATIENCE = 5000;
     private static MainActivity live;
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -71,6 +77,8 @@ public class MainActivity extends Activity {
     private LinearLayout visit;
     private WebView site;
     private ValueCallback<Uri[]> picking;
+    private boolean whole;
+    private boolean stuck;
 
     /** prev, toggle or next, from the notification or a headset. */
     static void command(String word) {
@@ -86,10 +94,11 @@ public class MainActivity extends Activity {
         setContentView(root);
         boolean debug = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
         WebView.setWebContentsDebuggingEnabled(debug);
-        start();
+        start("");
     }
 
-    private void start() {
+    /** `gone`: what became of the page before this one, for the page to tell. */
+    private void start(String gone) {
         page = new WebView(this);
         page.setBackgroundColor(getColor(R.color.ink));
         page.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -103,8 +112,11 @@ public class MainActivity extends Activity {
         page.addJavascriptInterface(new Bridge(), "Native");
         page.setWebViewClient(new PageClient());
         page.setWebChromeClient(new PageChrome());
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+            page.setWebViewRenderProcessClient(new Watch());
         root.addView(page, 0, fill());
-        page.loadUrl("https://" + HOST + "/index.html");
+        page.loadUrl("https://" + HOST + "/index.html"
+                + (gone.isEmpty() ? "" : "#" + Uri.encode(gone)));
     }
 
     private static FrameLayout.LayoutParams fill() {
@@ -160,6 +172,7 @@ public class MainActivity extends Activity {
 
     /** Status and navigation bar away, and the phone may be turned on its side. */
     private void immersive(boolean on) {
+        whole = on;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             WindowManager.LayoutParams window = getWindow().getAttributes();
             window.layoutInDisplayCutoutMode = on
@@ -392,10 +405,42 @@ public class MainActivity extends Activity {
 
         @Override
         public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+            // taken back by the system for its memory, mostly while nobody looks: no word of it
+            String gone = stuck ? "stuck" : detail.didCrash() ? "crashed" : whole ? "ended" : "";
+            if (whole) gone += " in immersive mode";
+            stuck = false;
             root.removeView(view);
             view.destroy();
-            start();
+            // the new page starts in the ordinary view
+            immersive(false);
+            start(gone);
             return true;
+        }
+    }
+
+    /**
+     * A page that has stopped answers neither a touch nor the back key, which asks it as
+     * well. It is ended then, and comes back with the song and the queue it had.
+     */
+    @TargetApi(Build.VERSION_CODES.Q)
+    private class Watch extends WebViewRenderProcessClient {
+        private Runnable end;
+
+        @Override
+        public void onRenderProcessUnresponsive(WebView view, WebViewRenderProcess process) {
+            // said again and again for as long as it lasts
+            if (end != null || process == null) return;
+            end = () -> {
+                if (view != page) return;
+                stuck = process.terminate();
+            };
+            main.postDelayed(end, PATIENCE);
+        }
+
+        @Override
+        public void onRenderProcessResponsive(WebView view, WebViewRenderProcess process) {
+            if (end != null) main.removeCallbacks(end);
+            end = null;
         }
     }
 

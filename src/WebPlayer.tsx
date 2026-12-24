@@ -30,6 +30,8 @@ import { Arc } from './arc'
 import { chase, ears, pace } from './hear'
 import { Beat } from './beat'
 import { overhear } from './pulse'
+import { spaceTaken } from './space'
+import { Tail } from './tail'
 import { Acts, head } from './acts'
 import { TwinMark, TwinQuestion, TwinSwitch, useTwin } from './twin'
 import { DeskSwitch, useDesk, useDeskFeed } from './desk'
@@ -781,11 +783,67 @@ export function WebPlayer({
         : media?.result
           ? tr('搜索结果 ·') + ' ' + media.result
           : tr('歌曲与推荐')
+  /** Puts on a row of the platform's own list. */
+  function choose(row: Playback['entries'][number]) {
+    if (
+      source === 'spotify' &&
+      media?.guest &&
+      row.kind !== 'open' &&
+      row.kind !== 'playlist'
+    ) {
+      authorize()
+      return
+    }
+    setMessage('')
+    setLibrary(false)
+    if (recommending) {
+      setRecommending(false)
+      setWanted(true)
+    }
+    setRequested('')
+    if (
+      standby &&
+      row.kind === 'song' &&
+      row.title === standby.title &&
+      row.artist === standby.artist
+    ) {
+      setResume({ row: standby, phase: 'start' })
+    } else {
+      setStandby(undefined)
+      setResume(undefined)
+    }
+    send('pick', row.id)
+  }
+  const entry = (row: Playback['entries'][number]) => (
+    <>
+      <Play size={15} />
+      <img
+        referrerPolicy="no-referrer"
+        src={row.image || './0.jpg'}
+        onError={(e) => {
+          if (e.currentTarget.getAttribute('src') !== './0.jpg')
+            e.currentTarget.src = './0.jpg'
+        }}
+        alt=""
+      />
+      <span>
+        <b>{row.title}</b>
+        {row.kind === 'song' && row.artist && (
+          <TwinMark title={row.title} artist={row.artist} />
+        )}
+        <small>{row.artist}</small>
+      </span>
+      <small>{row.disabled ? tr('暂不可播') : tr(kinds[row.kind])}</small>
+    </>
+  )
   function showQueue(open: boolean) {
     setWanted(open)
     setSheet(open ? 'queue' : '')
   }
   const spot = list.findIndex((row) => row.title === media?.title)
+  /** what lies behind the ring: never the playlists, but what is in them */
+  const rows = (media?.entries || []).filter((e) => e.kind !== 'library')
+  const here = rows.findIndex((row) => row.title === media?.title)
   const no = spot < 0 ? '--' : pad(spot + 1)
   const failed = status === 'failed' || status === 'stopped'
   const station = channels[source]
@@ -867,10 +925,7 @@ export function WebPlayer({
         !login &&
         media?.toggle &&
         !document.querySelector('dialog[open]:not(.arc)') &&
-        !(
-          e.target instanceof HTMLElement &&
-          e.target.closest('button,input,select')
-        )
+        !spaceTaken(e)
       ) {
         e.preventDefault()
         if (!e.repeat) command('toggle')
@@ -1271,63 +1326,9 @@ export function WebPlayer({
                             className={
                               row.title === media?.title ? 'active' : ''
                             }
-                            onClick={() => {
-                              if (
-                                source === 'spotify' &&
-                                media?.guest &&
-                                row.kind !== 'open' &&
-                                row.kind !== 'playlist'
-                              ) {
-                                authorize()
-                                return
-                              }
-                              setMessage('')
-                              setLibrary(false)
-                              if (recommending) {
-                                setRecommending(false)
-                                setWanted(true)
-                              }
-                              setRequested('')
-                              if (
-                                standby &&
-                                row.kind === 'song' &&
-                                row.title === standby.title &&
-                                row.artist === standby.artist
-                              ) {
-                                setResume({ row: standby, phase: 'start' })
-                              } else {
-                                setStandby(undefined)
-                                setResume(undefined)
-                              }
-                              send('pick', row.id)
-                            }}
+                            onClick={() => choose(row)}
                           >
-                            <Play size={15} />
-                            <img
-                              referrerPolicy="no-referrer"
-                              src={row.image || './0.jpg'}
-                              onError={(e) => {
-                                if (
-                                  e.currentTarget.getAttribute('src') !==
-                                  './0.jpg'
-                                )
-                                  e.currentTarget.src = './0.jpg'
-                              }}
-                              alt=""
-                            />
-                            <span>
-                              <b>{row.title}</b>
-                              {row.kind === 'song' && row.artist && (
-                                <TwinMark
-                                  title={row.title}
-                                  artist={row.artist}
-                                />
-                              )}
-                              <small>{row.artist}</small>
-                            </span>
-                            <small>
-                              {row.disabled ? tr('暂不可播') : tr(kinds[row.kind])}
-                            </small>
+                            {entry(row)}
                           </button>
                           {row.canEdit && !media?.guest && (
                             <button
@@ -1381,6 +1382,55 @@ export function WebPlayer({
               next: () => command('next'),
               seek: (to) => command('seek', to),
             }}
+            tail={
+              <Tail
+                label={library ? tr('歌曲与推荐') : heading}
+                count={
+                  (here < 0 ? '--' : pad(here + 1)) + '/' + pad(rows.length)
+                }
+                modes={
+                  media &&
+                  (media.repeat || media.shuffle !== undefined) && (
+                    <div className="tail-modes">
+                      {media.repeat && (
+                        <button
+                          disabled={!media.canRepeat || !!standby}
+                          onClick={() => command('repeat')}
+                        >
+                          {media.repeat === 'one' ? <Repeat1 /> : <Repeat />}
+                          {turns[media.repeat]}
+                        </button>
+                      )}
+                      {media.shuffle !== undefined && (
+                        <button
+                          aria-pressed={media.shuffle}
+                          disabled={!media.canShuffle || !!standby}
+                          onClick={() => command('shuffle')}
+                        >
+                          <Shuffle />
+                          {tr('随机播放')}
+                        </button>
+                      )}
+                    </div>
+                  )
+                }
+              >
+                <div className="list">
+                  {rows.map((row) => (
+                    <div className="web-row" key={row.id}>
+                      <button
+                        disabled={row.disabled}
+                        className={row.title === media?.title ? 'active' : ''}
+                        onClick={() => choose(row)}
+                      >
+                        {entry(row)}
+                      </button>
+                    </div>
+                  ))}
+                  {!rows.length && <p>{tr('这里还没有可以选的歌曲')}</p>}
+                </div>
+              </Tail>
+            }
             mark={
               twin && (
                 <button

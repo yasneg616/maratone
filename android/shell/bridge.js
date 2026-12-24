@@ -38,6 +38,14 @@ registerCloud(win, gate('cloud'))
 registerQQ(win, gate('qq'))
 registerKuGou(win, gate('kugou'))
 
+// What became of the page before this one, if it did not end by itself
+// (MainActivity.java). This one goes on at once, without the opening.
+const gone = decodeURIComponent(location.hash.slice(1))
+if (gone) {
+  history.replaceState(null, '', location.pathname)
+  sessionStorage.setItem('opened', '1')
+}
+
 const commands = new Set()
 const never = () => () => {}
 const none = async () => {
@@ -45,6 +53,7 @@ const none = async () => {
 }
 window.media = {
   os: 'android',
+  gone,
   async connection(action, next) {
     if (action === 'select' && platforms.includes(next)) select(next)
     else if (action !== 'status') throw Error('Invalid connection')
@@ -113,6 +122,7 @@ window.shell = {
       return true
     }
     const way =
+      document.querySelector('.tail [data-back]') ||
       document.querySelector('.seam[data-back]') ||
       document.querySelector('[data-back]')
     way?.click()

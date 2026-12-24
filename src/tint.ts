@@ -178,7 +178,7 @@ const light = (c: string) => {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b
 }
 /** WCAG: 4.5 is needed to read small type */
-const contrast = (a: string, b: string) => {
+export const contrast = (a: string, b: string) => {
   const [x, y] = [light(a), light(b)].sort((p, q) => q - p)
   return (x + 0.05) / (y + 0.05)
 }
@@ -199,7 +199,7 @@ function until(colour: string, to: string, ground: string, least: number) {
   return to
 }
 /** The accent as it can be read on charcoal, and charcoal on it. */
-const legible = (accent: string) => until(accent, '#ffffff', COAL, 4.5)
+export const legible = (accent: string) => until(accent, '#ffffff', COAL, 4.5)
 
 const cells = (blocks: string, cell: string) =>
   `url("data:image/svg+xml,${encodeURIComponent(
@@ -262,6 +262,9 @@ export function sheet(t: Tint = tint()) {
     ['lyrics', '#root:has(.bay.open .lyrics)'],
   ] as const)
     if (at(zone) !== main) out.push(rule(where, paper(at(zone), accent)))
+  // the queue behind the ring (tail.tsx), whatever is open in the console
+  if (out.some((css) => css.includes('--c-ink')))
+    out.push(rule('.tail,.tail-grip', paper(at('queue'), accent)))
   const desk = at('desk')
   if (desk !== ACID)
     out.push(rule(':root', { '--bar': desk, '--bar-ink': inkOn(desk) }))

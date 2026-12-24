@@ -366,42 +366,6 @@
   background: none;
 }
 
-/* ───────── dialogs (unroll.ts) ───────── */
-/* the bar in front of the sheet while it unrolls */
-dialog.unroll::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 9;
-  width: 100%;
-  height: 5px;
-  background: var(--a, #c4ef1c);
-  pointer-events: none;
-}
-.unroll-layer {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  overflow: hidden;
-  pointer-events: none;
-}
-.unroll-layer > i {
-  position: absolute;
-  background: var(--a, #c4ef1c);
-}
-.unroll-ghost {
-  position: fixed;
-  margin: 0;
-  max-width: none;
-  max-height: none;
-}
-.unroll-ghost,
-.unroll-ghost * {
-  animation: none !important;
-  transition: none !important;
-}
-
 /* ───────── another platform (takeover.tsx) ───────── */
 .over {
   position: fixed;

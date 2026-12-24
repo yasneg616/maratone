@@ -48,6 +48,10 @@ html.desk-page #root {
 .desk.hover:not(.locked) .desk-zone {
   background: rgba(21, 21, 23, 0.55);
   box-shadow: inset 0 0 0 1px rgba(139, 142, 150, 0.45);
+}
+/* only where the page cannot move the window itself (desktop/lyrics.cjs): the mouse
+   is gone for the page while it is over such a region */
+.desk.native.hover:not(.locked) .desk-zone {
   -webkit-app-region: drag;
 }
 .desk-zone button {

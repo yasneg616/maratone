@@ -85,6 +85,27 @@
   .ring-opening #root .plate {
     animation-name: ring-open-tall;
   }
+  /* the cover comes down over the console's title: in the corner over the ring it
+     is printed anew, smaller, as the ring stands close under it */
+  .ring-name {
+    --m: clamp(20px, 5vw, 72px);
+    --mr: var(--m);
+    top: calc(var(--top) + 18px);
+  }
+  #root:has(.plate) .ring-title {
+    --k: 0.5;
+    --tag: 0px;
+  }
+  .ring-opening .ring-name-in {
+    animation: act-run 220ms steps(8) 80ms backwards;
+  }
+  .ring-by {
+    min-height: 0;
+  }
+  .ring-by button {
+    margin: -10px 0;
+    padding: 10px 0;
+  }
 
   /* ───────── library ───────── */
   .cloud > article {
@@ -315,11 +336,6 @@
     min-width: 40px;
   }
 
-  /* the artist in the ring: at a phone's size the print would be too fine */
-  .credit small {
-    font-size: calc(var(--u) * 0.023 * var(--t));
-  }
-
   .arc-hud {
     --pads: 102px;
   }
@@ -342,35 +358,8 @@
   }
 }
 
-/* the settings: the chapters lie over the rows, and are pushed along with them */
+/* the settings */
 @media (max-width: 700px) {
-  .settings {
-    width: calc((100vw - 20px) / var(--zz, 1));
-    max-height: calc((100vh - 40px) / var(--zz, 1));
-  }
-  .settings .setup {
-    grid-template-rows: auto minmax(0, 1fr);
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0;
-    height: calc((100vh - 40px) / var(--zz, 1) - 90px);
-    margin-left: 0;
-  }
-  .setup > nav {
-    flex-direction: row;
-    gap: 2px;
-    padding: 8px 12px;
-    overflow: auto hidden;
-    border-bottom: 1px solid var(--line);
-    scrollbar-width: none;
-  }
-  .setup > nav button {
-    gap: 7px;
-    min-height: 40px;
-    white-space: nowrap;
-  }
-  .setup-body {
-    padding: 0 16px 0 18px;
-  }
   dialog :is(.language, .pick) {
     max-width: 44vw;
   }

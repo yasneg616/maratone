@@ -11,10 +11,11 @@ import {
 } from 'react'
 import { Dial, Track, useAim, type Transport } from './dial'
 import { Rings, type Hand } from './rings'
-import { useScale } from './sizes'
 import { Halves } from './halves'
 import type { Line } from './words'
 import { FindIcon, Logo, PlatformMark, SwapIcon } from './marks'
+import { Name } from './name'
+import { tailShut } from './tail'
 
 /* RELAY chrome. Each platform is a relay node; MARATONE is the terminal
    that links to it. Rules live in design/RELAY.md. */
@@ -105,7 +106,7 @@ export function rng(seed: number) {
 
 const HAN = /[\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/
 /** How wide a title is in Relay Tall, and its longest word, in type sizes. */
-function tallWidth(title: string) {
+export function tallWidth(title: string) {
   let all = 0
   let word = 0
   let longest = 0
@@ -160,9 +161,10 @@ export function Tall({ text, ghost }: { text: string; ghost?: boolean }) {
   )
   return parts?.map((part, i) => {
     const han = HAN.test(part)
-    if (ghost) return <i key={i} className={han ? 'han' : ''} data-t={part} />
+    const name = han ? (i === parts.length - 1 ? 'han end' : 'han') : ''
+    if (ghost) return <i key={i} className={name} data-t={part} />
     return han ? (
-      <i key={i} className={i === parts.length - 1 ? 'han end' : 'han'}>
+      <i key={i} className={name}>
         {part}
       </i>
     ) : (
@@ -400,15 +402,17 @@ export function Swap({ children }: { children: ReactNode }) {
 export function paintChannel(key: Channel) {
   const html = document.documentElement
   html.style.setProperty('--fac', channels[key].color)
-  html.style.setProperty('--on-fac', channels[key].on)
   html.dataset.channel = key
 }
 
+/** The system asks for less movement. */
+export const lessMotion = () =>
+  matchMedia('(prefers-reduced-motion: reduce)').matches
 export function motionOn() {
   return (
     document.documentElement.dataset.fx !== 'off' &&
     localStorage.getItem('fx') !== 'off' &&
-    !matchMedia('(prefers-reduced-motion: reduce)').matches
+    !lessMotion()
   )
 }
 
@@ -583,6 +587,7 @@ function ringMove(open: boolean, from = 0) {
   el.style.setProperty('--pull', '0px')
   el.style.setProperty('--from', from + 'px')
   const moving = motionOn()
+  if (!open) tailShut()
   if (open) {
     el.classList.add('ring-view')
     if (moving) {
@@ -790,18 +795,21 @@ export function Crosshairs() {
   )
 }
 
-/** Pink registration marks, four on a layer of their own. */
+/** Pink registration marks on a layer of their own; the corner of the title has
+    none. */
 function Marks({ x, y, k }: { x: number; y: number; k: number }) {
   return (
     <svg viewBox="-100 -100 200 200" className="orbit-marks">
       {[-1, 1].map((v) =>
-        [-1, 1].map((h) => (
-          <path
-            key={h + ',' + v}
-            transform={`translate(${h * x} ${v * y}) scale(${k})`}
-            d="M-4.4 -.2H-.7V.2H-4.4ZM.7 -.2H4.4V.2H.7ZM-.5 -1.1H.5V-.4H-.5ZM-.5 .4H.5V1.1H-.5Z"
-          />
-        )),
+        [-1, 1]
+          .slice(v < 0 ? 1 : 0)
+          .map((h) => (
+            <path
+              key={h + ',' + v}
+              transform={`translate(${h * x} ${v * y}) scale(${k})`}
+              d="M-4.4 -.2H-.7V.2H-4.4ZM.7 -.2H4.4V.2H.7ZM-.5 -1.1H.5V-.4H-.5ZM-.5 .4H.5V1.1H-.5Z"
+            />
+          )),
       )}
     </svg>
   )
@@ -811,63 +819,16 @@ function Marks({ x, y, k }: { x: number; y: number; k: number }) {
 export type Singer = { name: string; visit?: () => void }
 
 /**
- * The song in the ring view: the title with the artist under it, printed on the
- * funnel's wall at three o'clock in the slot that the shader cuts for them
- * (rings.tsx). A title that would come out small on one line takes two.
- */
-function Credit({
-  title,
-  artist,
-  artists,
-}: {
-  title: string
-  artist: string
-  artists?: Singer[]
-}) {
-  const { all, longest } = tallWidth(title)
-  const size = useScale('ring-title')
-  // drawn larger, it runs out of wall sooner
-  const two = all > 7.4 / Math.max(1, size) && longest < all * 0.8
-  const em = Math.max(two ? Math.max(longest, all * 0.58) : all, 1)
-  return (
-    <span className="orbit-tag">
-      <span
-        key={title + artist}
-        className={two ? 'credit two' : 'credit'}
-        style={{ '--em': em.toFixed(2) } as CSSProperties}
-      >
-        <b aria-hidden="true">
-          <Tall text={title} ghost />
-        </b>
-        {artists?.some((a) => a.visit) ? (
-          <small>
-            {artists.map((a, i) => (
-              <button
-                key={i}
-                aria-label={a.name}
-                data-t={(i ? '/ ' : '') + a.name}
-                disabled={!a.visit}
-                onClick={a.visit}
-              />
-            ))}
-          </small>
-        ) : (
-          <small data-t={artist} aria-hidden="true" />
-        )}
-      </span>
-    </span>
-  )
-}
-
-/**
  * The cover half. In the split it is the real cover, edge to edge, with a
  * thin acid crosshair on its centre. In the 环盘视图 (see `ringMove`) it is the
  * whole window and the whole player: the cover, reprinted in violet, is a disc
  * that plays, pauses and changes tracks (dial.tsx); round it runs the position
  * in green, and round that the glitch ring (rings.tsx) with the line being sung
- * on its wall and the title in a slot on the right. A black strip runs along the top: the codes, then `tools` (loop,
- * volume), then the window's caption buttons. `children` is the `.art` section
- * with the real cover image.
+ * on its wall. The title and the artist hang in the corner where the console has
+ * them (name.tsx), and the queue lies behind the ring's right edge (tail.tsx). A
+ * black strip runs along the top: the codes, then `tools` (loop, volume), then
+ * the window's caption buttons. `children` is the `.art` section with the real
+ * cover image.
  */
 export function Plate({
   seed,
@@ -882,6 +843,7 @@ export function Plate({
   artists,
   line,
   dial,
+  tail,
   children,
 }: {
   seed: string
@@ -897,6 +859,8 @@ export function Plate({
   artists?: Singer[]
   line?: Line
   dial: Transport
+  /** what lies behind the ring (tail.tsx) */
+  tail?: ReactNode
   children: ReactNode
 }) {
   const ring = useRingView()
@@ -918,7 +882,6 @@ export function Plate({
       <div className="orbit">
         {children}
         {/* these stand in the ring's space; rings.tsx moves the eye */}
-        <Credit title={title} artist={artist} artists={artists} />
         <div
           className="orbit-plane"
           style={{ '--z': 0.1 } as CSSProperties}
@@ -951,6 +914,8 @@ export function Plate({
           />
         )}
       </div>
+      <Name title={title} artist={artist} artists={artists} />
+      {ring.open && tail}
       {/* the cover while it changes, or while the drums shake it */}
       <canvas className="slices" aria-hidden="true" />
       <i className="plate-x" aria-hidden="true" />

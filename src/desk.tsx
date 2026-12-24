@@ -48,6 +48,9 @@ type MainBridge = {
 type PaneBridge = {
   onLine: (fn: (line: DeskLine) => void) => () => void
   hit: (on: boolean) => void
+  /** follows the mouse for as long as this is called with true; absent where the
+      system drags the window */
+  drag?: (on: boolean) => void
   command: (command: DeskCommand) => void
   close: () => void
 }
@@ -254,23 +257,49 @@ export function DeskLyrics() {
   // grabbed and dragged; locked, only the small unlock key answers.
   useEffect(() => {
     let hit = false
+    let held = false
     function want(on: boolean) {
       if (on === hit) return
       hit = on
       window.lyricsBridge?.hit(on)
     }
     function move(e: MouseEvent) {
+      // it can be ahead of the window for a moment
+      if (held) return
       const el = document.elementFromPoint(e.clientX, e.clientY)
       setHover(!!el?.closest('.desk-zone'))
       want(!!el?.closest(locked ? '.desk-unlock' : '.desk-zone'))
     }
     function out() {
+      if (held) return
       setHover(false)
       want(false)
     }
+    const drag = window.lyricsBridge?.drag
+    function take(e: PointerEvent) {
+      const el = e.target as Element
+      const zone = el.closest('.desk-zone')
+      if (!drag || locked || e.button || !zone || el.closest('button')) return
+      zone.setPointerCapture(e.pointerId)
+      held = true
+      drag(true)
+    }
+    const pull = () => held && drag!(true)
+    function drop() {
+      if (!held) return
+      held = false
+      drag!(false)
+    }
+    document.addEventListener('pointerdown', take)
+    document.addEventListener('pointermove', pull)
+    document.addEventListener('lostpointercapture', drop)
     document.addEventListener('mousemove', move)
     document.documentElement.addEventListener('mouseleave', out)
     return () => {
+      drop()
+      document.removeEventListener('pointerdown', take)
+      document.removeEventListener('pointermove', pull)
+      document.removeEventListener('lostpointercapture', drop)
       document.removeEventListener('mousemove', move)
       document.documentElement.removeEventListener('mouseleave', out)
       want(false)
@@ -279,7 +308,12 @@ export function DeskLyrics() {
   const lock = (on: boolean) => put('desk-lock', on)
   return (
     <div
-      className={'desk' + (hover ? ' hover' : '') + (locked ? ' locked' : '')}
+      className={
+        'desk' +
+        (hover ? ' hover' : '') +
+        (locked ? ' locked' : '') +
+        (window.lyricsBridge?.drag ? '' : ' native')
+      }
       style={
         line
           ? ({ '--c': line.color, '--on': line.on } as CSSProperties)

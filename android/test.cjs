@@ -330,7 +330,7 @@ async function test(part) {
     )
     assert.equal((await state()).paused, false)
     // nothing on the ring but the cover pauses
-    const print = await page.locator('.credit').boundingBox()
+    const print = await page.locator('.ring-title').boundingBox()
     await poke(print.x + print.width / 3, print.y + print.height * 0.8)
     await page.waitForTimeout(400)
     assert.equal((await state()).paused, false)
@@ -341,6 +341,27 @@ async function test(part) {
     await page.evaluate(() => {
       document.querySelector('audio').loop = false
     })
+    // the bar at the edge uncovers the queue, over all of the screen; the back key
+    // closes that first and the ring after it
+    const stage = (n) =>
+      page.waitForFunction(
+        (n) => document.querySelector('.tail').dataset.stage === n,
+        n,
+      )
+    const bar = await page.locator('.tail-grip').boundingBox()
+    await poke(bar.x + bar.width - 5, bar.y + bar.height / 2)
+    await stage('2')
+    await page.waitForTimeout(700)
+    await shot('ring-queue')
+    const sheet = await page.locator('.tail').boundingBox()
+    assert.ok(
+      Math.abs(sheet.x) < 1 &&
+        sheet.width >= (await page.evaluate(() => innerWidth)) - 1,
+      JSON.stringify(sheet),
+    )
+    assert.equal(await page.evaluate(() => shell.back()), true)
+    await stage('0')
+    assert.equal(await page.locator('html.ring-view').count(), 1)
     console.log('Turned from 0:12 to', turned.join(' and to '))
   }
   async function player() {
@@ -478,6 +499,36 @@ async function test(part) {
         !document.querySelector('.arc[open]') && !document.fullscreenElement,
     )
     if (!device) assert.equal(await page.evaluate(() => told.immersive), false)
+
+    // A page that has stopped is ended from outside, and the next one says so. In the
+    // app this one stops for good, and a touch is what the system waits for.
+    let next = page
+    if (device) {
+      const fresh = page.context().waitForEvent('page', { timeout: 60000 })
+      await page.evaluate(
+        () =>
+          void setTimeout(() => {
+            for (;;);
+          }, 300),
+      )
+      for (let i = 0; i < 5; i++) {
+        await shell('input tap 500 900')
+        await new Promise((done) => setTimeout(done, 700))
+      }
+      next = await fresh
+    } else {
+      await page.evaluate(() => sessionStorage.clear())
+      await page.goto('about:blank')
+      await page.goto(ORIGIN + '/index.html#stuck%20in%20immersive%20mode')
+    }
+    const said = next.locator('output .said')
+    await said.getByText('BLACKOUT-04').waitFor()
+    assert.equal(await next.locator('.opening').count(), 0)
+    assert.equal(await next.evaluate(() => location.hash), '')
+    await next.waitForTimeout(700)
+    await said.click()
+    await next.locator('dialog.fault pre').getByText('The page stuck').waitFor()
+    console.log('Came back after it had stopped')
   }
   /** The chart of a platform, straight from its servers, and its sign-in page. */
   async function platform(name) {
@@ -554,10 +605,10 @@ async function test(part) {
         }
       }),
     )
-    // the artist in the ring leads to their page, and the song plays on
+    // the artist over the ring leads to their page, and the song plays on
     await press('环盘视图')
     await page.waitForTimeout(1200)
-    const artist = page.locator('.credit button').first()
+    const artist = page.locator('.ring-by button').first()
     const line = await artist.boundingBox()
     await shot(name + '-ring')
     await poke(line.x + Math.min(30, line.width / 2), line.y + line.height / 2)

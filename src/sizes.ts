@@ -47,7 +47,11 @@ export const views: Record<'deck' | 'ring' | 'more', Part[]> = {
   ],
   ring: [
     part('ring', '圆环', '.orbit-press', { max: 150, free: true }),
-    part('ring-title', '圆环上的歌名', '.orbit-tag > .credit', { max: 170 }),
+    part('ring-title', '环盘里的歌名', '.ring-name-in', {
+      max: 170,
+      // it is as large as the one in the console, times this
+      free: true,
+    }),
     part('ring-lyrics', '圆环上的歌词', undefined, { max: 170 }),
     part('ring-top', '圆环顶部按钮', '.plate-tools', { max: 160 }),
   ],

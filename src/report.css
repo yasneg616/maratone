@@ -13,9 +13,9 @@ dialog.fault {
   max-height: none;
   margin: 0;
   padding: var(--top) 0 24px;
+  border: 0;
   background: none;
   color: #fff;
-  clip-path: none;
   overflow: hidden auto;
 }
 .fault[open] {
@@ -71,12 +71,10 @@ dialog.fault > * {
 }
 
 .fault h2 {
-  justify-content: flex-start;
+  display: flex;
+  align-items: center;
   gap: 14px;
-  min-height: 0;
-  padding: 0;
-  background: none;
-  color: #fff;
+  font-size: 19px;
   font-weight: 400;
 }
 .fault h2 svg {

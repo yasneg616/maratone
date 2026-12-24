@@ -1,12 +1,14 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import { hash, motionOn, rng } from './frame'
+import { hash, lessMotion, motionOn, rng } from './frame'
 import { onSize, scaleOf } from './sizes'
 import { choice, onSetting, setting } from './store'
-import { glow, tint } from './tint'
+import { colourOf, contrast, glow, legible, tint } from './tint'
 import { bySoftware, f1, surface } from './gl'
 import { Fans, TURN, type Place } from './fans'
 import { feel, rest } from './pulse'
 import { LANE, place, setLine, type Line, type Room, type Spot } from './words'
+import { fitName, nameBoxes } from './name'
+import { onTail, pushedBy, tailRoom } from './tail'
 
 /* The glitch ring of 环盘视图. One heavy disc of colour around the cover, not
    a set of thin hoops: it is a damaged picture wrapped round a centre. The
@@ -25,8 +27,8 @@ import { LANE, place, setLine, type Line, type Room, type Spot } from './words'
    The picture is printed on a very shallow funnel that is seen as if through a
    long lens: the cover lies at its far end, the rim comes only a little nearer,
    and what is off the plane of focus goes soft. Four wider shells behind the wall
-   show as outlines through its holes. The marks and the tag (DOM) stand in the
-   same space. The ring closes up as the track plays. Its two colours are fixed
+   show as outlines through its holes. The marks (DOM) stand in the same space.
+   The ring closes up as the track plays. Its two colours are fixed
    (sampled from the reference footage), whatever the platform.
    The line being sung is printed on the wall itself, at a new place every time
    (words.ts). It has no effects of its own: it moves where its piece of the wall
@@ -182,7 +184,7 @@ class Scene {
       const j = this.int(0, i)
       ;[deck[i], deck[j]] = [deck[j], deck[i]]
     }
-    // the tag's slot (3 o'clock) always starts out in the richest slab
+    // three o'clock always starts out in the richest slab
     deck.unshift('inlay')
     const weights = deck.map((k) =>
       k === 'solid' ? 1 + this.r() * 0.7 : 0.65 + this.r() * 0.5,
@@ -679,11 +681,9 @@ class Wear {
    it looks: at 0 it is a straight tube, and the wider it opens (with ROWS raised
    to match) the longer the lens and the nearer it comes to a flat disc. The rim
    stays at about 0.72: there the wall is now 1.24 times as near as the cover.
-   relay.css holds RHO, FLARE and SLOT too (.orbit, .orbit-tag). */
+   The disc and the green line in relay.css (.orbit) go with RHO. */
 const RHO = 0.285
 const FLARE = 1.5
-/** how wide the slot for the title is, as wide at the cover as at the rim */
-const SLOT = 0.124
 /** wall rows from the far end to the eye */
 const ROWS = 245
 /** how much wider each of the shells behind the wall is */
@@ -718,11 +718,11 @@ uniform vec4 spot;
 uniform vec4 twin;
 uniform vec2 up;
 uniform float focus;
-uniform vec2 logo;
 uniform float grow;
-uniform float gap;
 uniform sampler2D fans;
 uniform vec4 lift;
+uniform vec4 plain[3];
+uniform float calm;
 const float TAU = 6.28318531;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 // the cell's tone, its tone before any damage was done to it, whether a fault lies
@@ -750,6 +750,22 @@ vec4 ink(float t, float u, float v) {
   float on = lit > .42 && dash > .3 ? .3 + .6 * lit : .07;
   return vec4(c * on, 1.);
 }
+// Behind the title, the artist and the logo the wall is of one colour, the one that
+// their green stands out from: whole blocks of the other one are swapped, so it
+// looks like one more of the ring's faults. They are blocks of the window, not of
+// the wall: what drifts in there changes, and changes back when it has passed
+bool behind(float u, float v) {
+  float a = (floor(u * 180.) + .5) / 180. * TAU;
+  float q = (floor(v / 3.) + .5) * 3. / ${f1(ROWS)};
+  vec2 at = vec2(cos(a), sin(a)) * (${f1(RHO)} + ${f1(FLARE)} * q) / (1. - q);
+  for (int i = 0; i < 3; i++)
+    if (all(greaterThan(at, plain[i].xy)) && all(lessThan(at, plain[i].zw))) return true;
+  return false;
+}
+float quiet(float t) {
+  if (calm < 1.5) return t > 1.5 && t < 4.5 ? (t < 2.5 ? 1. : 5.) : t;
+  return t > .5 && t < 1.5 ? 2. : t > 4.5 ? 4. : t;
+}
 // Where (u, v) lies on a lane: across 0 to 1, down 0 to 1. The spot holds the
 // middle column, the part of a turn the lane covers, and its first and last row.
 vec2 lie(float u, float v, vec4 at, float up) {
@@ -772,12 +788,13 @@ vec3 slab(float x, float late) {
 }
 // the wall at (u, v) with the lyric on it: light on blue, dark on yellow. The
 // wall is lit from the rim; the words are thrown on it and keep their own light
-vec4 print(float u, float v, float spin, float lit) {
+vec4 print(float u, float v, float spin, float lit, bool by) {
   vec4 dim = vec4(vec3(lit), 1.);
+  by = by && behind(u, v);
   if (v >= 52.) {
     // the strays beyond the rim keep their place while the wall drifts
     float t = tone(u, v);
-    if (t > .5) return ink(t, u, v) * dim;
+    if (t > .5) return ink(by ? quiet(t) : t, u, v) * dim;
   }
   vec3 f = slab(u - spin, 0.);
   vec2 at = vec2(u - spin - f.x / ${A}., v - f.y);
@@ -804,7 +821,7 @@ vec4 print(float u, float v, float spin, float lit) {
     if (at.y < 1.) return vec4(.15, .77, .87, 1.);
     if (at.y > 30. && tone(at.x, at.y + 1.) < .5) return vec4(1., .18, .45, 1.);
   }
-  return ink(q.x, at.x, at.y) * dim;
+  return ink(by ? quiet(q.x) : q.x, at.x, at.y) * dim;
 }
 // where the eye's ray meets a shell that is rho wide at the far end: z = 1 there
 // and 0 at the eye; the wall row v, the column u, and how both change per unit
@@ -829,19 +846,6 @@ void wall(vec2 s, float rho) {
   across = z * (t - e * dot(t, p) / face) / (TAU * rad);
   u = atan(w.y, w.x) / TAU + 1.;
 }
-// the title's slot is cut along the wall, all the way to the eye
-bool slot(vec2 o) {
-  vec2 d = e * rad + o * z;
-  return d.x > 0. && abs(d.y) < gap;
-}
-// opposite, our logo stands on black at the window's edge: the cells round it
-// are missing, whole ones, so the hole has the ring's own broken outline
-bool hole(float u, float v) {
-  float a = (floor(u * 180.) + .5) / 180. * TAU;
-  float q = (floor(v / 3.) + .5) * 3. / ${f1(ROWS)};
-  float r = (${f1(RHO)} + ${f1(FLARE)} * q) / (1. - q);
-  return cos(a) * r < logo.x && abs(sin(a)) * r < logo.y;
-}
 void main() {
   vec2 f = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y);
   vec2 room = vec2(size.x, size.y - top);
@@ -850,6 +854,9 @@ void main() {
   vec4 c = vec4(0.);
   float px = 1. / m;
   float spin = rot / ${A}.;
+  bool by = false;
+  for (int i = 0; i < 3; i++)
+    if (all(greaterThan(s, plain[i].xy - .1)) && all(lessThan(s, plain[i].zw + .1))) by = true;
   if (length(s) > .2) {
     wall(s, ${f1(RHO)});
     // out of focus towards both ends; the blur is a disc of taps, turned
@@ -867,16 +874,14 @@ void main() {
     float seam = fract(at) < .045 && panel > .45 ? .6 : 1.;
     // what has come out is nearer to the eye
     lit = min(lit, 1.) * (v < 52. ? seam : 1.) * (.94 + .012 * clamp(f.y, 0., 16.));
-    bool by = s.x < logo.x + .08;
     if (z < 1.1 && v < ${R}. + wide * vr) {
       for (int i = 0; i < ${taps}; i++) {
         float a = turn + float(i) * 2.39996;
         vec2 o = vec2(cos(a), sin(a)) * sqrt((float(i) + .5) / ${taps}.) * wide;
         float w = v + dot(e, o) * vr;
-        if (w < 0. || w >= ${R}. || w + slide < 0. || slot(o)) continue;
+        if (w < 0. || w >= ${R}. || w + slide < 0.) continue;
         float col = u + dot(across, o);
-        if (by && hole(col, w)) continue;
-        c += print(col, w, spin, lit);
+        c += print(col, w, spin, lit, by);
       }
       c /= ${taps}.;
     }
@@ -893,7 +898,7 @@ void main() {
           vec2 o = vec2(cos(a), sin(a)) * px * 1.1;
           float w = v + dot(e, o) * vr;
           float col = u + dot(across, o);
-          if (w < 0. || slot(o) || (by && hole(col, w))) continue;
+          if (w < 0.) continue;
           vec3 f = slab(col - spin, 1.);
           vec2 at = vec2(col - spin - f.x / ${A}., w - f.y);
           if (f.z < .5 || at.y < 0. || at.y >= 52.) continue;
@@ -904,7 +909,7 @@ void main() {
         if (n == 0.) continue;
         float edge = 4. * n * (1. - n);
         float dim = (1. - float(k) * .17) * (.5 + .5 * clamp((1. - z) * ${f1(ROWS / BODY)}, 0., 1.));
-        vec3 hue = mix(fac, acid, y / n);
+        vec3 hue = by && behind(u, v) ? (calm < 1.5 ? fac : acid) : mix(fac, acid, y / n);
         float a = max(n * .92, edge);
         c += vec4(min(hue * (edge * 1.25 + (1. - edge) * .1), 1.) * dim * a, a) * (1. - c.a);
       }
@@ -964,10 +969,10 @@ function painter(canvas: HTMLCanvasElement, { taps, shells }: Effort) {
     twin: at('twin'),
     up: at('up'),
     focus: at('focus'),
-    logo: at('logo'),
     grow: at('grow'),
-    gap: at('gap'),
     lift: at('lift'),
+    plain: at('plain'),
+    calm: at('calm'),
   }
   gl.uniform1i(at('words'), 1)
   gl.uniform1i(at('wear'), 2)
@@ -978,6 +983,9 @@ function painter(canvas: HTMLCanvasElement, { taps, shells }: Effort) {
     gl.uniform3fv(u.fac, glow('ring'))
     gl.uniform3fv(u.acid, glow('ring2'))
     gl.uniform3fv(u.green, glow('accent'))
+    const far = (zone: 'ring' | 'ring2') =>
+      contrast(colourOf(zone), legible(colourOf('accent')))
+    gl.uniform1f(u.calm, far('ring') < far('ring2') ? ACID : FAC)
   }
   dye()
   return {
@@ -1065,10 +1073,9 @@ function painter(canvas: HTMLCanvasElement, { taps, shells }: Effort) {
         gl.uniform4f(at, turn, arc / (2 * Math.PI), row(from), row(to))
       }
       gl.uniform1f(u.focus, over.focus)
-      gl.uniform2f(u.logo, ...over.logo)
       gl.uniform4f(u.lift, lift[0].turn, lift[0].out, lift[1].turn, lift[1].out)
       gl.uniform1f(u.grow, scaleOf('ring'))
-      gl.uniform1f(u.gap, (SLOT / 2) * scaleOf('ring-title'))
+      gl.uniform4fv(u.plain, over.plain)
       sheet.paint()
     },
   }
@@ -1110,8 +1117,8 @@ type Over = {
   span: [number, number]
   spots: [Spot, Spot]
   focus: number
-  /** right edge and half height of the place kept free for our logo */
-  logo: [number, number]
+  /** three boxes, left, top, right and bottom: the title, the artist and the logo */
+  plain: Float32Array
 }
 /** Where the eye stands off the funnel's axis, and how far the wall has come. */
 type View = { x: number; y: number; slide: number }
@@ -1200,7 +1207,9 @@ export function Rings(props: {
     /** rows that the line being sung can be thrown out by */
     let free = 0
     const top = parseFloat(getComputedStyle(canvas).getPropertyValue('--top'))
-    const orbit = canvas.parentElement!.querySelector<HTMLElement>('.orbit')!
+    const plate = canvas.parentElement!
+    const orbit = plate.querySelector<HTMLElement>('.orbit')!
+    const seam = () => document.querySelector<HTMLElement>('.seam')
     const camera = new Camera()
     const { hand } = now.current
     let turned = hand.turn
@@ -1265,44 +1274,82 @@ export function Rings(props: {
       span: [0, 0],
       spots: [top0, top0],
       focus: 1.07,
-      logo: [-9, 0],
+      plain: new Float32Array(12),
     }
+    /** the boxes for `over.plain`, for a ring in the middle of the plate */
+    let plain: number[] = []
     let sung = ''
     /** the music can be heard, and gives the time */
     let kept = false
 
-    /** What the words must stay inside of and clear of, as it is now. */
-    const room = (): Room => {
+    /** What it is pushed aside by. On an upright screen it is covered: then all
+        on it stays as it is. */
+    const aside = () => (tailRoom() < plate.clientWidth * 0.8 ? tailRoom() : 0)
+    /** Where the middle of the ring is on screen, and how long a unit is there.
+        `rest`: once what lies at the right (tail.tsx) has come to rest. */
+    const centre = (rest = false) => {
       const b = canvas.getBoundingClientRect()
-      const unit = Math.min(b.width, b.height - top) * scaleOf('ring')
-      const slot = SLOT * scaleOf('ring-title') * 0.62
-      const x = b.left + b.width / 2
-      const y = b.top + top + (b.height - top) / 2
-      // the block's own place at the window's edge, wherever it is right now
-      const block = document.querySelector<HTMLElement>('.seam')
-      const side = (block?.offsetWidth || 0) / unit
-      const edge = -b.width / 2 / unit
-      over.logo = [edge + side * 0.92, side * 0.46]
+      const p = plate.getBoundingClientRect()
+      return {
+        plate: p,
+        unit: Math.min(b.width, b.height - top) * scaleOf('ring'),
+        x: rest ? p.left + (p.width - aside()) / 2 : b.left + b.width / 2,
+        y: p.top + top + (p.height - top) / 2,
+      }
+    }
+    /** The title keeps off the cover, the logo and the queue, and the wall is told
+        where they are. */
+    const name = () => {
+      const { plate: p, unit, x, y } = centre(true)
+      const side = seam()?.offsetWidth || 0
+      const logo = {
+        left: p.left,
+        right: p.left + side,
+        top: y - side / 2,
+        bottom: y + side / 2,
+      }
+      fitName(plate, { x, y, r: unit * 0.302 }, logo, p.right - aside())
+      // from the middle of the plate, which stays while the ring is pushed aside
+      const middle = p.left + p.width / 2
+      plain = [...nameBoxes(plate), logo].flatMap((b) => [
+        (b.left - middle) / unit - 0.03,
+        (b.top - y) / unit - 0.03,
+        (b.right - middle) / unit + 0.03,
+        (b.bottom - y) / unit + 0.03,
+      ])
+      owed = true
+    }
+    /** What the words must stay inside of and clear of, at rest. */
+    const room = (): Room => {
+      const { plate: p, unit, x, y } = centre(true)
+      const side = (seam()?.offsetWidth || 0) / unit
+      const wide = (p.width - aside()) / 2 / unit
       const keep = [
-        { left: edge, right: edge + side, top: -side / 2, bottom: side / 2 },
-        // the title's slot grows a little towards the rim
-        { left: 0, right: 2, top: -slot, bottom: slot },
+        { left: -wide, right: side - wide, top: -side / 2, bottom: side / 2 },
+        {
+          left: wide - side / 2,
+          right: wide,
+          top: -side / 2,
+          bottom: side / 2,
+        },
+        ...nameBoxes(plate).map((b) => ({
+          left: -wide,
+          top: -9,
+          right: (b.right - x) / unit,
+          bottom: (b.bottom - y) / unit,
+        })),
       ]
+      const now = centre().x
       const marks = [...orbit.querySelectorAll('.orbit-marks path')].map(
         (m) => {
           const r = m.getBoundingClientRect()
           return {
-            x: (r.left + r.width / 2 - x) / unit,
+            x: (r.left + r.width / 2 - now) / unit,
             y: (r.top + r.height / 2 - y) / unit,
           }
         },
       )
-      return {
-        x: b.width / 2 / unit,
-        y: (b.height - top) / 2 / unit,
-        keep,
-        marks,
-      }
+      return { x: wide, y: (p.height - top) / 2 / unit, keep, marks }
     }
     /** Finds the line on this lane a place; the same line always looks in the
         same order, so each song has its own way round the ring. */
@@ -1330,7 +1377,7 @@ export function Rings(props: {
       const last = over.spots[1 - over.lane]
       settle(over.span[1 - over.lane] ? last : undefined)
       gl?.words(over.lane, lanes[over.lane])
-      if (moving) wear.change(over.lane, over.spots, over.span)
+      if (motionOn()) wear.change(over.lane, over.spots, over.span)
       else wear.settle(over.lane)
       return true
     }
@@ -1369,28 +1416,34 @@ export function Rings(props: {
       return Math.abs(off) > 0.0003
     }
 
-    /** The ring, then the marks and the tag, all from the same place. */
+    /** The ring, then the marks, all from the same place. */
     const show = () => {
       const view = camera.view()
       if (wear.fresh) gl?.wear(wear.left)
       wear.fresh = false
-      gl?.fans(fans.write())
-      gl?.draw(rot, top, view, over, fans.lift)
       const unit =
         Math.min(canvas.clientWidth, canvas.clientHeight - top) *
         scaleOf('ring')
+      plain.forEach((n, i) => {
+        over.plain[i] = i % 2 ? n : n + pushedBy() / unit
+      })
+      gl?.fans(fans.write())
+      gl?.draw(rot, top, view, over, fans.lift)
       const at = (n: number) => `calc(50% + ${(n * unit).toFixed(2)}px)`
       orbit.style.perspectiveOrigin = at(view.x) + ' ' + at(view.y)
     }
     /** One tick of the scene. False when the picture did not change. */
     const tick = () => {
       const { seed, playing, ratio } = now.current
-      moving = motionOn()
+      // The ring's movement is its own: 界面动效 only takes the faults of a new line
+      // from it. It stands still where 圆环跟着鼓点跳 is off as well.
+      moving = motionOn() || (setting('beat') && !lessMotion())
       if (!scene || cut !== seed) {
         scene = new Scene(seed, !moving)
         fans.cut(scene.sectors)
         cut = seed
         camera.pull()
+        name()
         still = ''
       }
       if (!moving) {
@@ -1519,19 +1572,30 @@ export function Rings(props: {
       reset()
       show()
     })
-    /** The words keep clear of the edges of the new shape; the title may run
-        along the wall as far as the rim, or the window's edge. */
+    /** The words keep off the title and the edges of the new shape. */
     const reset = () => {
-      const free = room()
+      name()
       settle()
       wear.settle(over.lane)
-      const q = (far: number) =>
-        ((far - RHO) / (FLARE + far)) * Math.hypot(1, FLARE)
-      const far = Math.min(0.76, free.x - 0.03)
-      orbit.style.setProperty('--reach', (q(far) - 0.03).toFixed(4))
     }
     canvas.width = 0
     size.observe(canvas)
+    // the quality comes later than the song, and takes its room from the title
+    const longer = new ResizeObserver(() => canvas.width && name())
+    longer.observe(plate.querySelector('.ring-title')!)
+    // what lies behind it is uncovered or covered again: faults bring the line to a
+    // place that will still be in sight
+    const wake = () => {
+      owed = true
+      hand.wake?.()
+    }
+    const pushed = onTail(() => {
+      if (!canvas.width) return
+      const sings = over.span[over.lane]
+      reset()
+      if (sings) sung = '\0'
+      wake()
+    }, wake)
     // somebody is trying out how large it should be
     const resized = onSize(() => {
       if (!canvas.width) return
@@ -1553,7 +1617,9 @@ export function Rings(props: {
       clearTimeout(nap)
       rest('ring')
       size.disconnect()
+      longer.disconnect()
       resized()
+      pushed()
       window.removeEventListener('pointermove', lean)
       hand.wake = undefined
       repaint()

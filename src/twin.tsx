@@ -1,4 +1,5 @@
-import { unroll } from './unroll'
+import { Drawer } from './drawer'
+import { pullOut } from './pull'
 import { tr } from './language'
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { MvMark } from './frame'
@@ -189,34 +190,39 @@ export function TwinQuestion({ ready }: { ready: boolean }) {
       !dialog.open &&
       !document.querySelector('dialog[open], .over')
     )
-      unroll(dialog)
+      pullOut(dialog)
   })
   if (!show) return null
   return (
-    <dialog
+    <Drawer
       ref={ref}
-      aria-label={tr('查找 MV')}
-      data-form="RELAY / VIDEO"
+      word="VIDEO"
+      title={tr('帮这里的歌找 MV？')}
       onClose={() => {
         asking = false
         tell()
       }}
     >
-      <h2>{tr('帮这里的歌找 MV？')}</h2>
-      <p>
-        {tr('Spotify 和 Apple Music 不提供 MV。允许后，会用歌名和歌手名到网易云和 QQ 音乐查找同一首歌的 MV：正在播放的歌，以及列表里看得到的歌。')}
-      </p>
-      <p>
-        {tr('查找时不登录任何账号，结果只保存在本机。之后可以在歌曲列表上方关闭。')}
-      </p>
-      <div className="tools">
-        <button type="button" onClick={() => allow(false)}>
-          {tr('不用')}
-        </button>
-        <button type="button" className="acid" onClick={() => allow(true)}>
-          {tr('允许查找')}
-        </button>
+      <div className="drawer-body">
+        <p>
+          {tr(
+            'Spotify 和 Apple Music 不提供 MV。允许后，会用歌名和歌手名到网易云和 QQ 音乐查找同一首歌的 MV：正在播放的歌，以及列表里看得到的歌。',
+          )}
+        </p>
+        <p>
+          {tr(
+            '查找时不登录任何账号，结果只保存在本机。之后可以在歌曲列表上方关闭。',
+          )}
+        </p>
+        <div className="tools">
+          <button type="button" onClick={() => allow(false)}>
+            {tr('不用')}
+          </button>
+          <button type="button" className="acid" onClick={() => allow(true)}>
+            {tr('允许查找')}
+          </button>
+        </div>
       </div>
-    </dialog>
+    </Drawer>
   )
 }

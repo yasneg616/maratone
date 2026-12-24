@@ -3,6 +3,7 @@
 const { app, globalShortcut, ipcMain, session, shell } = require('electron')
 const { randomUUID } = require('node:crypto')
 const { createServer } = require('node:http')
+const cached = require('./cache.cjs')
 
 const HOME = 'https://github.com/yasneg616/maratone'
 const pages = { home: HOME }
@@ -99,6 +100,7 @@ module.exports = function system(win) {
       await Promise.all(stores().map((s) => s.clearCache()))
       return cache()
     },
+    ...cached.actions(win),
     page(name) {
       if (Object.hasOwn(pages, name)) void shell.openExternal(pages[name])
     },

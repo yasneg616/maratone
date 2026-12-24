@@ -1,6 +1,7 @@
 // 桌面歌词: a transparent, frameless, always-on-top window that shows the
 // line being sung. The player window feeds it lines; the lyrics window can
-// only report where the mouse is (so it can pass clicks through) and close.
+// only report where the mouse is (so it can pass clicks through), have itself
+// dragged, and close.
 const { app, BrowserWindow, ipcMain, screen } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -70,6 +71,10 @@ module.exports = function lyrics(win) {
     if (process.platform !== 'linux')
       pane.setIgnoreMouseEvents(on, { forward: true })
   }
+  function save(own) {
+    const [x, y] = own.getPosition()
+    fs.writeFile(file, JSON.stringify({ x, y }), () => {})
+  }
   function tell() {
     if (!win.isDestroyed()) win.webContents.send('lyrics:state', !!pane)
   }
@@ -111,12 +116,10 @@ module.exports = function lyrics(win) {
     own.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     own.webContents.on('will-navigate', (e) => e.preventDefault())
     own.once('ready-to-show', () => own.showInactive())
-    own.on('moved', () => {
-      const [x, y] = own.getPosition()
-      fs.writeFile(file, JSON.stringify({ x, y }), () => {})
-    })
+    own.on('moved', () => save(own))
     own.on('closed', () => {
       if (pane === own) pane = null
+      grip = undefined
       tell()
     })
     own.loadFile(path.join(__dirname, '../dist/index.html'), {
@@ -154,6 +157,28 @@ module.exports = function lyrics(win) {
   })
   ipcMain.on('lyrics:hit', (e, on) => {
     if (fromPane(e)) through(on !== true)
+  })
+  // The page asks to follow the mouse while it is held. Were the words a title bar
+  // instead, the mouse would belong to the system there and be gone for the page:
+  // it would let the clicks fall through, find the mouse again, and so on.
+  let grip
+  ipcMain.on('lyrics:drag', (e, on) => {
+    if (!fromPane(e)) return
+    const at = screen.getCursorScreenPoint()
+    if (on !== true) {
+      if (grip) save(pane)
+      grip = undefined
+    } else if (!grip) {
+      const [x, y] = pane.getPosition()
+      grip = { x: x - at.x, y: y - at.y }
+    } else
+      pane.setBounds({
+        x: at.x + grip.x,
+        y: at.y + grip.y,
+        // said again: between screens of two scales it would grow
+        width: W,
+        height: H,
+      })
   })
   win.on('closed', () => {
     if (pane && !pane.isDestroyed()) pane.destroy()

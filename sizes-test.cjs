@@ -125,7 +125,7 @@ async function run() {
     // the ring has its own page of sliders
     await panel.getByRole('button', { name: '环盘', exact: true }).click()
     await page.waitForSelector('html.ring-view')
-    await panel.getByRole('slider', { name: '圆环上的歌名' }).fill('140')
+    await panel.getByRole('slider', { name: '环盘里的歌名' }).fill('140')
     await panel.getByRole('slider', { name: '圆环', exact: true }).fill('120')
     assert.deepEqual(await saved(), { top: 115, 'ring-title': 140, ring: 120 })
     await panel.getByRole('button', { name: '播放台', exact: true }).click()

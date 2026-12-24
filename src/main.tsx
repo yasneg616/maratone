@@ -1,4 +1,5 @@
-import { unroll } from './unroll'
+import { Drawer, Head } from './drawer'
+import { pullOut } from './pull'
 import { tr, watchLanguage } from './language'
 import { Settings, useSettings, useTray } from './settings'
 import {
@@ -13,6 +14,8 @@ import {
 } from './store'
 import { Opening } from './opening'
 import { wire } from './sound'
+import { spaceTaken } from './space'
+import { Tail } from './tail'
 import { useUpdates } from './update'
 import {
   memo,
@@ -55,7 +58,6 @@ import {
   FolderPlus,
   HeartPulse,
   Library,
-  Link2,
   Play,
   Plus,
   Radio,
@@ -185,6 +187,8 @@ declare global {
       }) => void
       /** Android: whether the network costs by what goes over it */
       metered?: () => boolean
+      /** what became of the page before this one, when it stopped or crashed */
+      gone?: string
     }
   }
 }
@@ -307,7 +311,7 @@ function SystemPanel({ connect }: { connect: (next: Platform) => void }) {
     <>
       {known && (
         <>
-          <h3>{tr('Windows 当前媒体会话')}</h3>
+          <Head text={tr('Windows 当前媒体会话')} />
           <p>{info}</p>
           <div className="remote">
             {['previous', 'toggle', 'next', 'read'].map((action, i) => (
@@ -322,7 +326,7 @@ function SystemPanel({ connect }: { connect: (next: Platform) => void }) {
           </p>
         </>
       )}
-      <h3>{tr('账号通道')}</h3>
+      <Head text={tr('账号通道')} />
       <p>{tr('切换平台将停止当前播放并载入该平台的队列。')}</p>
       {offered().map((key) => (
         <button key={key} className="platform" onClick={() => connect(key)}>
@@ -682,6 +686,8 @@ function Player({
       : (last?.demo ?? 0),
   )
   const active = useRef<Track | undefined>(undefined)
+  const latest = useRef({ tracks, index })
+  latest.current = { tracks, index }
   const [playing, setPlaying] = useState(false)
   const [position, setPosition] = useState(last?.position ?? 0)
   const [volume, setVolume] = useState(() => {
@@ -889,11 +895,28 @@ function Player({
       },
       force,
     )
+    keepQueue()
+  }
+  /** The queue goes with the song that is kept, and never without it: the next
+      start looks for the one in the other. */
+  function keepQueue() {
+    const { tracks, index } = latest.current
+    const song = tracks[index]?.song
+    if (song && active.current?.song?.id === song.id)
+      history.keep(tracks, index)
   }
   function detach(player: HTMLAudioElement) {
     remember(player, true)
     active.current = undefined
   }
+  useEffect(() => {
+    if (!window.media.gone) return
+    setError(
+      tr('页面停住了，已经重新载入，可以接着播放。') +
+        fault('BLACKOUT', 'The page ' + window.media.gone, ' '),
+    )
+    window.media.gone = ''
+  }, [])
   useEffect(() => {
     const token = request.current
     const player = audio.current!
@@ -966,22 +989,7 @@ function Player({
     const timer = setInterval(() => fade(player, volume), 40)
     return () => clearInterval(timer)
   }, [volume, playing, fades])
-  useEffect(() => {
-    if (
-      !track.song ||
-      active.current?.song?.id !== track.song.id ||
-      !history.list().length
-    )
-      return
-    const start = Math.max(0, index - 49)
-    const songs = tracks
-      .slice(start, start + 100)
-      .map((t) => t.song)
-      .filter(Boolean)
-    try {
-      localStorage.setItem(queueKey, JSON.stringify(songs))
-    } catch {}
-  }, [tracks, playing, index])
+  useEffect(keepQueue, [tracks, playing, index])
   function play() {
     history.started()
     ++request.current
@@ -1095,8 +1103,6 @@ function Player({
   }>({ turn: 0, busy: false }).current
   const [found, setFound] = useState<keyof typeof stations>()
   const [searching, setSearching] = useState(false)
-  const latest = useRef({ tracks, index })
-  latest.current = { tracks, index }
   /** Songs that are not in the queue yet. */
   async function alike() {
     const turn = heart.turn
@@ -1192,6 +1198,15 @@ function Player({
       .then((more) => more?.length && setTracks((old) => [...old, ...more]))
       .catch((e) => void fault('SOLO', e))
   }, [mode, index, tracks.length])
+  /** One certain way to play, picked behind the ring. */
+  function playBy(next: Mode) {
+    if (next === 'heart') {
+      if (mode !== 'heart') void startHeart()
+      return
+    }
+    if (mode === 'heart' || searching) stopHeart()
+    setMode(next)
+  }
   function turnMode() {
     if (mode === 'heart') stopHeart()
     else setMode(mode === 'all' ? 'one' : mode === 'one' ? 'shuffle' : 'all')
@@ -1354,12 +1369,12 @@ function Player({
   }
   const pick = useCallback((i: number) => picked.current(i), [])
   function open(name: string) {
-    // it is measured before it unrolls
+    // it is measured before it is pulled out
     flushSync(() => {
       setInvalid(false)
       setPanel(name)
     })
-    unroll(dialog.current!)
+    pullOut(dialog.current!)
   }
   // not its place in the queue: that changes while the song goes on
   const trackKey = (track.song?.id ?? track.src) + ':' + track.title
@@ -1369,10 +1384,7 @@ function Player({
         e.code === 'Space' &&
         !dialog.current?.open &&
         !document.querySelector('dialog[open]:not(.arc)') &&
-        !(
-          e.target instanceof HTMLElement &&
-          e.target.closest('button,input,select')
-        )
+        !spaceTaken(e)
       ) {
         e.preventDefault()
         if (!e.repeat) toggle()
@@ -1441,24 +1453,35 @@ function Player({
     : kinds[track.source] || 'LOCAL'
   // two controls that stand in the deck, and in the ring's strip while that is
   // open (the deck is gone then)
+  const ways: Record<Mode, React.ReactNode> = {
+    all: (
+      <>
+        <Repeat />
+        {tr('列表循环')}
+      </>
+    ),
+    one: (
+      <>
+        <Repeat1 />
+        {tr('单曲循环')}
+      </>
+    ),
+    shuffle: (
+      <>
+        <Shuffle />
+        {tr('随机播放')}
+      </>
+    ),
+    heart: (
+      <>
+        <HeartPulse />
+        {tr('心动模式')}
+      </>
+    ),
+  }
   const loop = (
     <button className="mode" title={tr('切换播放方式')} onClick={turnMode}>
-      {
-        {
-          all: <Repeat />,
-          one: <Repeat1 />,
-          shuffle: <Shuffle />,
-          heart: <HeartPulse />,
-        }[mode]
-      }
-      {
-        {
-          all: tr('列表循环'),
-          one: tr('单曲循环'),
-          shuffle: tr('随机播放'),
-          heart: tr('心动模式'),
-        }[mode]
-      }
+      {ways[mode]}
     </button>
   )
   const pulse = {
@@ -1492,6 +1515,10 @@ function Player({
   const jump = (to: number) =>
     setPosition((audio.current!.currentTime = to * track.duration))
   const video = track.song?.mv ? track.song : undefined
+  const queued =
+    mode === 'heart' && found
+      ? tr('心动模式') + ' · ' + tr(stations[found])
+      : tr('播放队列')
   // a track without lyrics shows the queue in their place
   const shown = sheet === 'lyrics' && !track.song ? 'queue' : sheet
   return (
@@ -1733,11 +1760,7 @@ function Player({
               ) : (
                 <>
                   <div className="caption">
-                    <span>
-                      {mode === 'heart' && found
-                        ? tr('心动模式') + ' · ' + tr(stations[found])
-                        : tr('播放队列')}
-                    </span>
+                    <span>{queued}</span>
                     <small>
                       {tracks.length} {tr('首')}
                     </small>
@@ -1783,6 +1806,38 @@ function Player({
           seek: still ? undefined : jump,
           platter: record,
         }}
+        tail={
+          <Tail
+            label={queued}
+            count={pad(index + 1) + '/' + pad(tracks.length)}
+            action={
+              <button disabled={tracks.length < 3} onClick={shuffle}>
+                <Shuffle /> {tr('打乱队列')}
+              </button>
+            }
+            modes={
+              <div
+                className="tail-modes"
+                role="radiogroup"
+                aria-label={tr('播放方式')}
+              >
+                {(Object.keys(ways) as Mode[]).map((way) => (
+                  <button
+                    key={way}
+                    role="radio"
+                    aria-checked={mode === way}
+                    disabled={way === 'heart' && (!ready || searching)}
+                    onClick={() => playBy(way)}
+                  >
+                    {ways[way]}
+                  </button>
+                ))}
+              </div>
+            }
+          >
+            <Queue tracks={tracks} index={index} pick={pick} />
+          </Tail>
+        }
         mark={
           video && (
             <button
@@ -2002,116 +2057,108 @@ function Player({
           exit={() => setArc(false)}
         />
       )}
-      <dialog
+      <Drawer
         ref={dialog}
-        data-form={panel === '音源通道' ? 'REQ-03 · SOURCE' : 'REQ-04 · INGEST'}
+        word={panel === '音源通道' ? 'SOURCE' : 'INGEST'}
+        title={tr(panel)}
         onClose={() => setPanel('')}
       >
-        <h2>
-          {tr(panel)}
-          <button
-            aria-label={tr('关闭')}
-            onClick={() => dialog.current!.close()}
-          >
-            <Key>ESC</Key>
-            <X />
-          </button>
-        </h2>
-        {panel === '音源通道' ? (
-          <SystemPanel
-            connect={(next) => {
-              dialog.current!.close()
-              if (next === source) browse({})
-              else switchTo(next, true)
-            }}
-          />
-        ) : (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              try {
-                const text = String(new FormData(e.currentTarget).get('url'))
-                // a playlist is nothing to play by itself: it is opened
-                if (linkOf(text)) {
-                  dialog.current!.close()
-                  find(text)
-                  return
-                }
-                const url = new URL(text)
-                if (url.protocol !== 'https:' || url.username || url.password)
-                  throw Error()
-                add([
-                  {
-                    title: url.pathname.split('/').pop() || url.hostname,
-                    artist: url.hostname,
-                    source: '网络直链',
-                    src: url.href,
-                    cover: 2,
-                    duration: 0,
-                  },
-                ])
-                e.currentTarget.reset()
-              } catch {
-                setInvalid(true)
-              }
-            }}
-          >
-            <label>
-              <FileAudio />
-              {tr('选择本地音乐')}
-              <input
-                type="file"
-                accept="audio/*"
-                multiple
-                onChange={(e) => {
-                  add(
-                    Array.from(e.target.files || [], (f) => ({
-                      title: f.name.replace(/\.[^.]+$/, ''),
-                      artist: tr('本地文件'),
-                      src: URL.createObjectURL(f),
-                      cover: 1,
-                      source: '本地音乐',
+        <div className="drawer-body">
+          {panel === '音源通道' ? (
+            <SystemPanel
+              connect={(next) => {
+                dialog.current!.close()
+                if (next === source) browse({})
+                else switchTo(next, true)
+              }}
+            />
+          ) : (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                try {
+                  const text = String(new FormData(e.currentTarget).get('url'))
+                  // a playlist is nothing to play by itself: it is opened
+                  if (linkOf(text)) {
+                    dialog.current!.close()
+                    find(text)
+                    return
+                  }
+                  const url = new URL(text)
+                  if (url.protocol !== 'https:' || url.username || url.password)
+                    throw Error()
+                  add([
+                    {
+                      title: url.pathname.split('/').pop() || url.hostname,
+                      artist: url.hostname,
+                      source: '网络直链',
+                      src: url.href,
+                      cover: 2,
                       duration: 0,
-                    })),
-                  )
-                  e.target.value = ''
-                }}
-              />
-            </label>
-            {hasFolders() && (
-              <button
-                type="button"
-                className="from-folder"
-                onClick={async () => {
-                  const [first] = await addFolder()
-                  if (!first) return
-                  dialog.current!.close()
-                  browse({ page: { type: 'folder', folder: first } })
-                }}
-              >
-                <FolderPlus />
-                <span>
-                  {tr('添加音乐文件夹')}
-                  <small>{tr('会一直留在音乐库里，子文件夹也会读取。')}</small>
-                </span>
-              </button>
-            )}
-            <h3>
-              <Link2 />
-              {tr('音频直链或歌单链接')}
-            </h3>
-            <input name="url" required placeholder="https://…/audio.mp3" />
-            <p>
-              {invalid
-                ? tr('请输入不含账号密码的 HTTPS 地址')
-                : tr(
-                    '可以填音频文件的直链，也可以粘贴网易云、QQ 音乐或酷狗的歌单分享链接。',
-                  )}
-            </p>
-            <button className="acid">{tr('加入并播放')}</button>
-          </form>
-        )}
-      </dialog>
+                    },
+                  ])
+                  e.currentTarget.reset()
+                } catch {
+                  setInvalid(true)
+                }
+              }}
+            >
+              <label>
+                <FileAudio />
+                {tr('选择本地音乐')}
+                <input
+                  type="file"
+                  accept="audio/*"
+                  multiple
+                  onChange={(e) => {
+                    add(
+                      Array.from(e.target.files || [], (f) => ({
+                        title: f.name.replace(/\.[^.]+$/, ''),
+                        artist: tr('本地文件'),
+                        src: URL.createObjectURL(f),
+                        cover: 1,
+                        source: '本地音乐',
+                        duration: 0,
+                      })),
+                    )
+                    e.target.value = ''
+                  }}
+                />
+              </label>
+              {hasFolders() && (
+                <button
+                  type="button"
+                  className="from-folder"
+                  onClick={async () => {
+                    const [first] = await addFolder()
+                    if (!first) return
+                    dialog.current!.close()
+                    browse({ page: { type: 'folder', folder: first } })
+                  }}
+                >
+                  <FolderPlus />
+                  <span>
+                    {tr('添加音乐文件夹')}
+                    <small>
+                      {tr('会一直留在音乐库里，子文件夹也会读取。')}
+                    </small>
+                  </span>
+                </button>
+              )}
+              <Head text={tr('音频直链或歌单链接')} />
+              <input name="url" required placeholder="https://…/audio.mp3" />
+              <p>
+                {invalid
+                  ? tr('请输入不含账号密码的 HTTPS 地址')
+                  : tr(
+                      '可以填音频文件的直链，也可以粘贴网易云、QQ 音乐或酷狗的歌单分享链接。',
+                    )}
+              </p>
+              <button className="acid">{tr('加入并播放')}</button>
+            </form>
+          )}
+        </div>
+      </Drawer>
     </>
   )
 }

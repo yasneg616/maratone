@@ -8,7 +8,8 @@ import {
   type WheelEvent,
 } from 'react'
 import { RotateCcw, X } from 'lucide-react'
-import { Key, useRingView } from './frame'
+import { Spine } from './drawer'
+import { Key, useRingView, Tall } from './frame'
 import {
   ALL,
   partOf,
@@ -247,20 +248,24 @@ export function Sizer() {
         role="region"
         aria-label={tr('界面大小')}
         tabIndex={-1}
-        data-form="REQ-06 · SIZE"
-        // the title in the ring stands on the right
-        data-left={ring.open || undefined}
         style={
           spot && { left: spot.x, top: spot.y, right: 'auto', bottom: 'auto' }
         }
       >
-        <h2 onPointerDown={drag}>
-          {tr('界面大小')}
-          <button aria-label={tr('完成')} onClick={() => setOpen(false)}>
+        <Spine word="SIZE" push={drag} />
+        <header onPointerDown={drag}>
+          <h2>
+            <Tall text={tr('界面大小')} />
+          </h2>
+          <button
+            className="drawer-shut"
+            aria-label={tr('完成')}
+            onClick={() => setOpen(false)}
+          >
             <Key>ESC</Key>
             <X />
           </button>
-        </h2>
+        </header>
         <div className="sizer-all">
           <b>{tr(ALL.name)}</b>
           <SizeSlider id="all" />

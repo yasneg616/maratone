@@ -1,0 +1,285 @@
+/* 播放序列, beside the 环盘视图 (tail.tsx): a green strip that is pulled out of the
+   window's right edge. On its way it is the name, upright; out, it is the queue,
+   printed in black like the console's. Its paper is that of the console (relay.css,
+   § two papers). The rules say `.plate .tail` as relay.css comes after this. */
+.plate .tail {
+  --m: 20px;
+  --mr: 20px;
+  position: absolute;
+  top: var(--top);
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  width: clamp(322px, calc((100cqh - var(--top)) * 0.4), min(440px, 46cqw));
+  overflow: hidden;
+  visibility: hidden;
+  touch-action: pan-y;
+  user-select: none;
+}
+.plate .tail:not([data-stage="0"]) {
+  visibility: visible;
+}
+
+/* ───────── the name ─────────
+   The strip stands as far beside the window's edge as it has not been pulled yet
+   (tail.tsx). The letters lie on their side, their feet to the left, and are as
+   wide as the strip lets them be (--wide). */
+.tail-band {
+  --from: 4.6cqh;
+  container-type: size;
+  position: absolute;
+  inset: 0;
+  background: var(--ink);
+}
+.tail-band > b {
+  --size: calc(var(--type) * 100cqh);
+  position: absolute;
+  top: var(--from);
+  left: 50%;
+  font: 400 var(--size) / 1 var(--tall);
+  white-space: nowrap;
+  writing-mode: vertical-rl;
+  text-orientation: sideways;
+  /* the capitals are not in the middle of their line */
+  margin-left: calc(var(--size) * -0.484);
+  transform-origin: 48.4% 0;
+  scale: var(--wide, 1) 1;
+}
+.tail-band i {
+  display: inline-block;
+  font-style: normal;
+}
+.tail-band b > i::after,
+.tail-sheet > header > b::after {
+  content: attr(data-t);
+}
+.tail-plus {
+  --arm: max(11px, 1.9cqh);
+  position: absolute;
+  top: calc((var(--from) - var(--arm)) / 2);
+  left: calc(50% - var(--arm) / 2);
+  width: var(--arm);
+  height: var(--arm);
+  background:
+    linear-gradient(var(--text) 0 0) 50% / 100% 2px no-repeat,
+    linear-gradient(var(--text) 0 0) 50% / 2px 100% no-repeat;
+}
+.tail-band > b ~ .tail-plus {
+  top: 89.4cqh;
+}
+.tail-band > .logo {
+  --d: min(5.4cqh, 15cqw);
+  position: absolute;
+  bottom: 3.4cqh;
+  right: 7cqw;
+  width: var(--d);
+  height: var(--d);
+}
+/* out: it goes as a title does (acts.tsx), each letter from its foot to its head */
+.tail-band b > i {
+  transition: clip-path 110ms cubic-bezier(0.4, 0.1, 0.6, 1)
+    calc(var(--i) * 14ms);
+  clip-path: inset(0);
+}
+[data-stage="2"] > .tail-band b > i {
+  transition: clip-path 130ms cubic-bezier(0.4, 0.1, 0.6, 1)
+    calc(var(--i) * 32ms);
+  clip-path: inset(0 0 0 100%);
+}
+.tail-band > :is(.tail-plus, .logo) {
+  transition: scale 130ms steps(4);
+}
+[data-stage="2"] > .tail-band > :is(.tail-plus, .logo) {
+  scale: 0;
+}
+[data-stage="2"] > .tail-band > b ~ :is(.tail-plus, .logo) {
+  transition-delay: 220ms;
+}
+
+/* ───────── the queue ───────── */
+.tail-sheet {
+  /* its rows come from the top, right behind the letters (acts.css) */
+  --late: 150ms;
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  align-content: start;
+}
+.tail:not([data-stage="2"]) > .tail-sheet {
+  display: none;
+}
+.tail-sheet:has(> .tail-modes) {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+.tail-sheet > header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 18px var(--mr) 14px var(--m);
+  white-space: nowrap;
+  animation: act-run 180ms steps(6) 90ms backwards;
+}
+.tail-sheet > header > b {
+  font: 400 21px/1 var(--grid);
+  letter-spacing: 0.04em;
+}
+.tail-sheet > header > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+.tail-sheet > header > button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 9px;
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: 12px;
+}
+.tail-sheet > header svg.lucide {
+  width: 13px;
+  height: 13px;
+}
+.tail-sheet > header > .tail-shut {
+  padding: 0 6px;
+}
+.tail-shut .sprite {
+  width: 20px;
+  color: inherit;
+}
+.tail-modes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 0 var(--mr) 14px var(--m);
+}
+.tail-modes > button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 36px;
+  padding: 0 11px;
+  background: var(--slab);
+  font-size: 12px;
+  white-space: nowrap;
+  animation: act-run 150ms steps(5) calc(120ms + sibling-index() * 26ms)
+    backwards;
+}
+.tail-modes svg.lucide {
+  width: 15px;
+  height: 15px;
+}
+:is(.tail-modes, .tail-sheet > header) > button:hover:not(:disabled) {
+  background: var(--slab-hi);
+}
+.tail-modes
+  > button:is([aria-checked="true"], [aria-pressed="true"]):not(:disabled) {
+  background: var(--chalk);
+  color: var(--ink);
+}
+/* it is narrow: the artist stands under the title */
+.tail .list > button {
+  gap: 8px;
+}
+.tail :is(.list > button div, .web-row span) {
+  flex-wrap: wrap;
+  gap: 3px 8px;
+}
+.tail :is(.list > button div, .web-row span) > small {
+  flex: 1 0 100%;
+}
+
+/* ───────── the bar: it stands where the ring ends, level with the logo ───────── */
+.plate .tail-grip {
+  position: absolute;
+  top: calc(var(--top) + (100cqh - var(--top)) / 2);
+  right: 0;
+  z-index: 4;
+  display: grid;
+  place-items: center end;
+  width: 46px;
+  height: var(--block);
+  translate: 0 -50%;
+  touch-action: none;
+  user-select: none;
+  cursor: ew-resize;
+}
+.tail-grip::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 12px;
+  background: var(--ink);
+  transition: width 120ms steps(4);
+}
+.tail-grip:is(:hover, :active, :focus-visible)::before {
+  width: 46px;
+}
+.tail-grip:focus-visible {
+  outline: 0;
+}
+.tail-grip .sprite {
+  position: relative;
+  width: 24px;
+  margin-right: 11px;
+  rotate: 180deg;
+  visibility: hidden;
+}
+.tail-grip:is(:hover, :active, :focus-visible) .sprite {
+  visibility: visible;
+}
+/* once the strip is out there is nothing more to pull */
+.tail-grip[aria-expanded="true"] {
+  visibility: hidden;
+  transition: visibility 0s 120ms;
+}
+.tail-grip[aria-expanded="true"]::before {
+  width: 0;
+}
+.tail-grip[aria-expanded="true"] .sprite {
+  visibility: hidden;
+}
+:is(.ring-drag, .ring-closing) .tail-grip {
+  visibility: hidden;
+}
+
+/* upright */
+@media (max-aspect-ratio: 1/1), (max-width: 899px) and (min-height: 560px) {
+  .plate .tail {
+    width: clamp(340px, 46cqw, 480px);
+  }
+  .tail-sheet > header > button {
+    height: 40px;
+  }
+  .tail-modes > button {
+    height: 44px;
+  }
+  /* the ring is turned by hand right beside it, so it takes no more than it shows */
+  .plate .tail-grip,
+  .tail-grip:is(:hover, :active, :focus-visible)::before {
+    width: 28px;
+  }
+  .tail-grip .sprite {
+    margin-right: 2px;
+  }
+}
+/* a phone has room for one of the two */
+@media (max-width: 699px) {
+  .plate .tail {
+    --m: clamp(16px, 4vw, 40px);
+    --mr: var(--m);
+    width: 100cqw;
+  }
+  /* the block stands over the ring's foot, and would over the list's */
+  #root:has(.tail:not([data-stage="0"])) .seam {
+    visibility: hidden;
+  }
+}

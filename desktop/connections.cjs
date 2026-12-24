@@ -3,6 +3,7 @@ const { spawn } = require('node:child_process')
 const { join } = require('node:path')
 const { createInterface } = require('node:readline')
 const { AsyncLocalStorage } = require('node:async_hooks')
+const { forPage } = require('./cache.cjs')
 
 // Spotify and Apple Music play in WebView2, which only Windows has
 const platforms =
@@ -38,7 +39,10 @@ module.exports = function connections(win) {
     const child = spawn(
       exe,
       [hwnd, active, join(app.getPath('userData'), 'embedded', active)],
-      { windowsHide: true },
+      {
+        windowsHide: true,
+        env: { ...process.env, ...forPage(active) },
+      },
     )
     browser = child
     child.stdin.on('error', () => {})

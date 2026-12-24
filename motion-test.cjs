@@ -7,10 +7,10 @@ const path = require('node:path')
 const failed = require('./test-failed.cjs')
 const chinese = require('./test-chinese.cjs')
 
-/** An account with one playlist of forty songs, all with the same sound. */
+/** An account with one playlist of 140 songs, all with the same sound. */
 function account({ session }) {
   const store = session.fromPartition('persist:netease-web')
-  const ids = Array.from({ length: 40 }, (_, i) => i + 1)
+  const ids = Array.from({ length: 140 }, (_, i) => i + 1)
   const song = (id) => ({
     id,
     name: '曲目' + id,
@@ -61,7 +61,7 @@ function account({ session }) {
 /** Notes what comes into the layers that belong to the movements. */
 function watch() {
   window.came = new Set()
-  const layers = '.act-layer, .unroll-layer, .over'
+  const layers = '.act-layer, .pulled-layer, .over'
   new MutationObserver((all) => {
     for (const { target, addedNodes } of all)
       for (const node of addedNodes) {
@@ -119,7 +119,7 @@ async function test(fx) {
       await p.waitForFunction(
         () =>
           !document.querySelector(
-            '.act-layer:not(.queued) > *, .queued-fx > *, .over, .unroll-layer, .act-gone',
+            '.act-layer:not(.queued) > *, .queued-fx > *, .over, .pulled-layer, .act-gone',
           ),
       )
       assert.deepEqual(
@@ -209,11 +209,11 @@ async function test(fx) {
     await button('设置').click()
     await p.locator('.setup nav').waitFor()
     assert.equal(
-      await p.locator('dialog.unroll').count(),
+      await p.locator('dialog.pulled').count(),
       fx === 'on' ? 1 : 0,
-      'the settings unroll',
+      'the settings are pulled out',
     )
-    await p.waitForFunction(() => !document.querySelector('dialog.unroll'))
+    await p.waitForFunction(() => !document.querySelector('dialog.pulled'))
     await p.keyboard.press('Escape')
     assert.equal(await open.count(), 0, 'the settings are still open')
     await button('设置').click()
@@ -222,6 +222,47 @@ async function test(fx) {
     await p.keyboard.press('Escape')
     assert.equal(await open.count(), 0)
     await moved('the settings again')
+
+    // taken by its spine: over a chapter too, which that does not turn to. A small
+    // push lets it come back, a long one closes it; so does a press beside it
+    await button('设置').click()
+    await p.waitForFunction(() => !document.querySelector('dialog.pulled'))
+    const spine = () =>
+      open.evaluate((d) => {
+        const box = (q) => d.querySelector(q).getBoundingClientRect()
+        return {
+          x: Math.round(d.getBoundingClientRect().x),
+          shape: ['width', 'height'].map((k) => box('.drawer-name > b')[k]),
+        }
+      })
+    const rest = await spine()
+    const push = async (at, by, then) => {
+      await p.mouse.move(at.x, at.y)
+      await p.mouse.down()
+      await p.mouse.move(at.x + by / 2, at.y)
+      await p.mouse.move(at.x + by, at.y)
+      await then?.()
+      await p.waitForTimeout(120)
+      await p.mouse.up()
+    }
+    const chapter = await p.locator('.setup nav button').last().boundingBox()
+    const on = { x: chapter.x + 60, y: chapter.y + chapter.height / 2 }
+    await push(on, 70, async () =>
+      assert.deepEqual(await spine(), { ...rest, x: rest.x + 70 }),
+    )
+    await p.waitForTimeout(300)
+    assert.deepEqual(await spine(), rest)
+    assert.match(
+      await p.locator('.setup nav [aria-current]').textContent(),
+      /^01/,
+    )
+    await push({ x: rest.x + 60, y: 90 }, 240)
+    assert.equal(await open.count(), 0, 'pushed back in')
+    await still()
+    await button('设置').click()
+    await p.mouse.click(12, 400)
+    assert.equal(await open.count(), 0, 'pressed beside it')
+    await moved('the settings by hand')
 
     // the pointer takes the ground of the rows along
     await queue.click()
@@ -236,6 +277,40 @@ async function test(fx) {
       () => !!document.querySelector('.list[data-slab]'),
     )
     assert.equal(slab, fx === 'on', 'the ground under the pointer')
+    // far down in a long queue the ground goes from row to row as well, and what is
+    // printed of the list for that lies on the list
+    await p.evaluate(() => {
+      window.apart = []
+      const place = (list, n) => {
+        const { y, height } = list.getBoundingClientRect()
+        const row = [...list.querySelectorAll(':scope > button')].find((b) =>
+          b.textContent.includes('曲目' + n),
+        )
+        return [y, height, row?.getBoundingClientRect().y]
+      }
+      const look = () => {
+        requestAnimationFrame(look)
+        const twin = document.querySelector('.act-layer .list.act-copy')
+        if (!twin) return
+        const list = place(
+          document.querySelector('.manifest > .list:not(.act-copy)'),
+          101,
+        )
+        const off = place(twin, 101).map((n, i) => Math.abs(n - list[i]))
+        window.apart.push(Math.max(...off))
+      }
+      look()
+    })
+    for (const n of [100, 102]) {
+      await p.locator('.list > button').nth(n).click()
+      await called('曲目' + (n + 1))
+      await still()
+    }
+    const apart = await p.evaluate(() => window.apart)
+    if (fx === 'on') assert(apart.length, 'the ground of the rows was not seen')
+    assert(!apart.some((n) => !(n < 1.5)), 'off the list by ' + apart)
+    await came()
+
     await p.locator('.list > button').nth(2).click()
     await called('曲目3')
     await moved('a row')
@@ -256,6 +331,41 @@ async function test(fx) {
       await moved('to ' + key)
     }
     await called('曲目3')
+    // the queue is there again, and all of it
+    assert.equal(before, 140)
+    if (!(await p.locator('.manifest > .list').count())) await queue.click()
+    await still()
+    assert.equal(await p.locator('.manifest > .list > button').count(), 141)
+
+    // The ring has a switch of its own: it goes on where the movements of the page
+    // are off, and stands still where both are.
+    if (fx === 'off') {
+      await p.evaluate(() => {
+        window.drawn = 0
+        const { prototype } = WebGLRenderingContext
+        const draw = prototype.drawArrays
+        prototype.drawArrays = function (...all) {
+          window.drawn++
+          return draw.apply(this, all)
+        }
+      })
+      await button('播放').click()
+      await p.keyboard.press('o')
+      await p.waitForSelector('html.ring-view')
+      const pictures = async (beat) => {
+        await p.evaluate((beat) => {
+          localStorage.setItem('beat', beat)
+          window.dispatchEvent(new Event('storage'))
+        }, beat)
+        await p.waitForTimeout(800)
+        await p.evaluate(() => (window.drawn = 0))
+        await p.waitForTimeout(1500)
+        return p.evaluate(() => window.drawn / 1.5)
+      }
+      const [going, resting] = [await pictures('on'), await pictures('off')]
+      console.log('Pictures of the ring a second:', going, 'and', resting)
+      assert(going > 2 * resting + 5, 'the ring moves by its own switch')
+    }
     assert.deepEqual(errors, [])
     console.log('PASS: movements ' + fx)
   } catch (e) {

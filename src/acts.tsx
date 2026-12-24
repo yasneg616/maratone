@@ -97,8 +97,7 @@ function copy(from: HTMLElement): Copy {
       twin.loading = 'eager'
       twin.decoding = 'sync'
     }
-    if (el.scrollTop || el.scrollLeft)
-      scrolled.push([twin, el.scrollTop, el.scrollLeft])
+    let top = el.scrollTop
     const long = el.childElementCount > 24
     if (el.scrollHeight > el.clientHeight + 1) seen = crop(seen, rect(el))
     let first = true
@@ -110,16 +109,20 @@ function copy(from: HTMLElement): Copy {
       if (long) {
         const r = rect(node)
         if (r.y + r.h < seen.y || r.y > seen.y + seen.h) continue
-        // the room of what is left out over it
+        // The room of what is left out over it. What of that was scrolled away is
+        // scrolled that much less: as room it would make the box itself taller.
         if (first) {
-          const top = rect(el.firstElementChild!).y
+          const room = (r.y - rect(el.firstElementChild!).y) / zoom(el)
+          const gone = Math.min(room, top)
           const { paddingTop } = getComputedStyle(el)
-          twin.style.paddingTop = `calc(${paddingTop} + ${px((r.y - top) / zoom(el))})`
+          twin.style.paddingTop = `calc(${paddingTop} + ${px(room - gone)})`
+          top -= gone
           first = false
         }
       }
       twin.append(take(node, seen))
     }
+    if (top || el.scrollLeft) scrolled.push([twin, top, el.scrollLeft])
     return twin
   }
   const box = rect(from)

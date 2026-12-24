@@ -1,4 +1,5 @@
-import { unroll } from './unroll'
+import { Drawer, Head } from './drawer'
+import { pullOut, reprint } from './pull'
 import { LanguageSelect, tr } from './language'
 import {
   useEffect,
@@ -9,7 +10,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react'
-import { X } from 'lucide-react'
+import { createPortal } from 'react-dom'
 import { qualities } from './Cloud'
 import {
   addFolder,
@@ -18,7 +19,6 @@ import {
   openFolder,
   useFolders,
 } from './folders'
-import { Key } from './frame'
 import { openSizer, SizeSlider } from './sizer'
 import { applySizes } from './sizes'
 import { TuneIcon } from './marks'
@@ -47,12 +47,15 @@ export type TrayBridge = (state: {
   on: boolean
   labels: Record<'show' | TrayCommand | 'quit', string>
 }) => void
+/** Where the temporary files are, and where they will be (desktop/cache.cjs). */
+type Place = { at: string; own: boolean; next: string; lost: boolean }
 /** What only the desktop shell can do (desktop/system.cjs). */
 type System = {
   (action: 'login', on?: boolean): Promise<boolean | null>
   (action: 'top', on: boolean): Promise<boolean>
   (action: 'keys', on: boolean): Promise<number>
   (action: 'cache' | 'clear'): Promise<number>
+  (action: 'where' | 'move' | 'back'): Promise<Place>
   (action: 'page', name: 'home'): Promise<void>
 }
 const shell = () =>
@@ -103,7 +106,7 @@ function Row({
   children,
 }: {
   label: string
-  hint?: string
+  hint?: ReactNode
   children: ReactNode
 }) {
   return (
@@ -407,6 +410,57 @@ function Cache({ system }: { system: System }) {
     </Row>
   )
 }
+/** The folder that they are kept in. It is opened when the player starts, so another
+    one counts from the next time. */
+function CacheFolder({ system }: { system: System }) {
+  const [place, setPlace] = useState<Place>()
+  const [bad, setBad] = useState(false)
+  const ask = (action: 'where' | 'move' | 'back') =>
+    void system(action).then(
+      (now) => {
+        setPlace(now)
+        setBad(false)
+      },
+      () => setBad(true),
+    )
+  useEffect(() => ask('where'), [])
+  const said = bad
+    ? tr('这个文件夹不能写入，换一个试试。')
+    : place?.next
+      ? tr('退出后重新打开 MARATONE 生效。旧的缓存会自动删除。')
+      : place?.lost
+        ? tr('选好的文件夹现在用不了，先存在默认位置。')
+        : tr('只移动缓存，登录和歌单留在原处。')
+  return (
+    <Row
+      label={tr('缓存目录')}
+      hint={
+        <>
+          <span className="path" title={place?.next || place?.at}>
+            {place ? place.next || place.at : '…'}
+          </span>
+          <span role="status">{said}</span>
+        </>
+      }
+    >
+      <em className="acts">
+        {place?.own && (
+          <button type="button" className="act" onClick={() => ask('back')}>
+            {tr('恢复默认')}
+          </button>
+        )}
+        <button
+          type="button"
+          className="act"
+          disabled={!place}
+          onClick={() => ask('move')}
+        >
+          {tr('更改')}
+        </button>
+      </em>
+    </Row>
+  )
+}
 /** Names of songs go to two other platforms, so it is not simply a switch: see
     twin.tsx, which asks the same question where it comes up. */
 function FindVideos() {
@@ -615,7 +669,7 @@ function Sheet({ report }: { report: () => void }) {
         <Switch
           name="beat"
           label={tr('圆环跟着鼓点跳')}
-          hint={tr('方块和封面也会跟着。关闭后，圆环按自己的节奏变化。')}
+          hint={tr('方块和封面也会跟着。关闭后，圆环按自己的节奏变化；界面动效也关闭时，圆环静止。')}
         />
         <Pick
           name="beat-size"
@@ -626,7 +680,7 @@ function Sheet({ report }: { report: () => void }) {
         <Switch
           name="fx"
           label={tr('界面动效')}
-          hint={tr('故障、马赛克和换行动画。')}
+          hint={tr('故障、马赛克和换行动画，方块和封面的跳动也算。圆环不受影响。')}
         />
         <Pick
           name="opening"
@@ -701,6 +755,7 @@ function Sheet({ report }: { report: () => void }) {
           hint={tr('只存在本机。关闭后不再记录，也不会接着上次的歌。')}
         />
         {system && <Cache system={system} />}
+        {system && <CacheFolder system={system} />}
         <Reset />
       </>,
     ],
@@ -765,7 +820,15 @@ function Sheet({ report }: { report: () => void }) {
   }, [here])
   return (
     <div className="setup">
-      <nav aria-label={tr('设置')} ref={strip}>
+      <nav
+        aria-label={tr('设置')}
+        ref={strip}
+        style={
+          {
+            '--at': sections.findIndex(([id]) => id === here),
+          } as CSSProperties
+        }
+      >
         {sections.map(([id, name], i) => (
           <button
             key={id}
@@ -776,6 +839,7 @@ function Sheet({ report }: { report: () => void }) {
               const part = box.children[i] as HTMLElement
               box.scrollTop = part.offsetTop
               setHere(id)
+              reprint(part)
             }}
           >
             <small aria-hidden="true">{String(i + 1).padStart(2, '0')}</small>
@@ -786,7 +850,7 @@ function Sheet({ report }: { report: () => void }) {
       <div className="setup-body" ref={body} onScroll={look}>
         {sections.map(([id, name, rows]) => (
           <section key={id} data-part={id} aria-label={name}>
-            <h3>{name}</h3>
+            <Head text={name} />
             {rows}
           </section>
         ))}
@@ -804,7 +868,7 @@ export function Settings() {
   useEffect(() => {
     // the key , opens it as well
     if (open)
-      unroll(dialog.current!, document.querySelector<HTMLElement>('.tune'))
+      pullOut(dialog.current!, document.querySelector<HTMLElement>('.tune'))
   }, [open])
   // the code under a message was pressed
   useEffect(() => {
@@ -839,27 +903,24 @@ export function Settings() {
       >
         <TuneIcon />
       </button>
-      {open && (
-        <dialog
-          ref={dialog}
-          className="settings"
-          data-form="REQ-05 · SETUP"
-          onClose={() => setOpen(false)}
-        >
-          <h2>
-            {tr('设置')}
-            <button
-              aria-label={tr('关闭')}
-              onClick={() => dialog.current!.close()}
+      {/* not in the strip: it would take the drawer's focus for its own */}
+      {createPortal(
+        <>
+          {open && (
+            <Drawer
+              ref={dialog}
+              className="settings"
+              word="SETUP"
+              title={tr('设置')}
+              onClose={() => setOpen(false)}
             >
-              <Key>ESC</Key>
-              <X />
-            </button>
-          </h2>
-          <Sheet report={() => setFault(true)} />
-        </dialog>
+              <Sheet report={() => setFault(true)} />
+            </Drawer>
+          )}
+          {fault && <Report close={() => setFault(false)} />}
+        </>,
+        document.body,
       )}
-      {fault && <Report close={() => setFault(false)} />}
     </>
   )
 }

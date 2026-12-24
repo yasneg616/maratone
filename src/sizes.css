@@ -92,10 +92,6 @@ html[data-sized] {
       display: none;
     }
   }
-  /* the list of what was played opens from inside the line of marks */
-  & .tally dialog {
-    zoom: calc(var(--z-dialog, 1) / var(--z-tally, 1));
-  }
   & .lyrics > button {
     font-size: calc(15px * var(--z-lyrics, 1));
   }
@@ -148,6 +144,28 @@ html[data-sized] {
   }
   & .plate-tools {
     zoom: var(--z-ring-top, 1);
+  }
+  /* the console's title at the size it has there, times its own */
+  & .ring-title {
+    font-size: min(
+      calc(
+        clamp(26px, var(--size), 300px) * var(--z-title, 1) *
+          var(--z-ring-title, 1)
+      ),
+      calc((var(--line) - var(--tag, 0px)) / var(--word, 1))
+    );
+  }
+  & #root:has(.title .quality) .ring-title {
+    --tag: calc(146px * var(--z-meta, 1));
+  }
+  & #root:has(.title .quality) .ring-title.fine {
+    --tag: calc(226px * var(--z-meta, 1));
+  }
+  & .ring-by {
+    zoom: calc(var(--z-meta, 1) * var(--z-ring-title, 1));
+  }
+  & .tail-sheet {
+    zoom: var(--z-list, 1);
   }
   & .plate-head {
     height: max(var(--top), calc(36px * var(--z-ring-top, 1)));
@@ -341,54 +359,46 @@ html[data-sized] {
   right: 24px;
   bottom: 24px;
   z-index: 60;
-  display: flex;
-  flex-direction: column;
-  width: min(392px, calc(100vw - 16px));
+  display: grid;
+  grid-template: auto auto auto minmax(0, 1fr) auto / 74px minmax(0, 1fr);
+  width: min(452px, calc(100vw - 16px));
   max-height: min(620px, calc(100vh - 64px));
   background: var(--panel);
   outline: 1px solid #0e0e10;
-  clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%);
   -webkit-app-region: no-drag;
 }
-.sizer[data-left] {
-  right: auto;
-  left: 24px;
+.sizer > :not(.drawer-spine, .drawer-name) {
+  grid-column: 2;
 }
-.sizer::before {
-  content: attr(data-form);
-  flex: none;
-  padding: 9px 18px 7px;
-  background: var(--void);
-  font: 9px/1 var(--mono);
-  letter-spacing: 0.22em;
-  color: var(--dim);
+.sizer > .drawer-name {
+  grid-row: 1 / -1;
+  margin: 14px 12px;
 }
-.sizer h2 {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 44px;
-  padding: 4px 8px 4px 18px;
-  background: var(--fac);
-  color: var(--on-fac);
-  font-size: 17px;
-  font-weight: 700;
+.sizer > :is(.drawer-spine, header) {
   cursor: move;
   touch-action: none;
-  user-select: none;
 }
-.sizer h2 button {
+.sizer > .drawer-spine > i {
+  display: none;
+}
+.sizer > .drawer-spine > .logo {
+  right: 23px;
+  bottom: 16px;
+  width: 28px;
+  height: 28px;
+}
+.sizer > header {
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 32px;
-  padding: 0 8px 0 10px;
-  background: rgba(0, 0, 0, 0.14);
+  justify-content: space-between;
+  padding: 10px 10px 6px 18px;
+  user-select: none;
 }
-.sizer h2 button:hover {
-  background: var(--ink);
-  color: var(--text);
+.sizer h2 {
+  font: 400 30px/1.05 var(--tall);
+}
+.sizer h2 i {
+  font-style: normal;
 }
 .sizer-all,
 .sizer-rows > div {

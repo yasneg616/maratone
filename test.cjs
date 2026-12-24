@@ -85,6 +85,33 @@ async function test() {
     await click('暂停')
     await click('下一首')
     assert.equal(await page.textContent('h1'), 'Afterburn')
+    // Space plays and pauses, whatever the mouse pressed last; only what Tab has
+    // led to is pressed by it
+    const plays = (on) =>
+      page.waitForFunction(
+        (on) => document.querySelector('audio').paused !== on,
+        on,
+      )
+    await plays(true)
+    await page.keyboard.press('Space')
+    await plays(false)
+    await page.locator('.deck input[aria-label=音量]').click()
+    await page.keyboard.press('Space')
+    await plays(true)
+    await page.waitForTimeout(200)
+    assert.equal(await page.textContent('h1'), 'Afterburn')
+    await page.getByRole('button', { name: '播放队列', exact: true }).focus()
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Shift+Tab')
+    await page.keyboard.press('Space')
+    await page.locator('.list:not(.act-layer *)').waitFor({ state: 'detached' })
+    await plays(true)
+    await page.keyboard.press('Space')
+    await page.locator('.list:not(.act-layer *)').waitFor()
+    await page.evaluate(() => {
+      document.querySelector('.deck input[aria-label=音量]').focus()
+      document.activeElement.blur()
+    })
     await click('上一首')
     await page.waitForFunction(
       () =>
@@ -107,7 +134,10 @@ async function test() {
     await click('添加音频')
     await page.fill('input[name=url]', 'file:///wrong')
     await click('加入并播放')
-    assert.equal(await page.locator('.list:not(.act-layer *) button').count(), 4)
+    assert.equal(
+      await page.locator('.list:not(.act-layer *) button').count(),
+      4,
+    )
     // a long queue scrolls in its own place and stays off the rail
     const fit = await page.evaluate(() => {
       const list = document.querySelector('.list')
@@ -151,6 +181,12 @@ async function test() {
       console.log('Live HTTPS playback passed')
     }
     // 环盘视图: the deck is gone, and the cover is the one big control
+    const printed = await page.evaluate(() => {
+      const { x, y, width } = document
+        .querySelector('h1')
+        .getBoundingClientRect()
+      return [x, y, width]
+    })
     await click('环盘视图')
     await page.waitForFunction(
       () => document.documentElement.className === 'ring-view',
@@ -163,16 +199,27 @@ async function test() {
       })
     const song = () =>
       page.evaluate(() => document.querySelector('h1').textContent)
-    // the title and artist stand in the ring's slot; of the block only the mark
-    const credit = await page.evaluate(() => ({
-      title: [...document.querySelectorAll('.credit b i')]
-        .map((i) => i.dataset.t)
-        .join(''),
-      real: document.querySelector('h1').textContent,
-      artist: document.querySelector('.credit small').dataset.t,
-    }))
-    assert.equal(credit.title, credit.real)
-    assert.ok(credit.artist)
+    // the title and the artist are where the console has them, in green, and not on
+    // the ring; of the block only the mark is left
+    const name = await page.evaluate(() => {
+      const letters = [...document.querySelectorAll('.ring-title i')]
+      const box = document.querySelector('.ring-name-in')
+      const { x, y } = letters[0].getBoundingClientRect()
+      return {
+        title: letters.map((i) => i.dataset.t).join(''),
+        real: document.querySelector('h1').textContent,
+        artist: document.querySelector('.ring-by i').dataset.t,
+        ink: getComputedStyle(letters[0]).color,
+        lines: letters[0].getClientRects().length,
+        fit: +getComputedStyle(box).scale || 1,
+        at: [x, y],
+      }
+    })
+    assert.equal(name.title, name.real)
+    assert.ok(name.artist)
+    assert.equal(name.ink, 'rgb(196, 239, 28)')
+    assert.ok(Math.abs(name.at[0] - printed[0]) < 2, JSON.stringify(name))
+    assert.equal(await page.locator('.orbit-tag').count(), 0)
     const block = (size) =>
       page.waitForFunction(
         (size) =>
@@ -258,6 +305,133 @@ async function test() {
     await page.waitForFunction(
       () => document.querySelector('.orbit-disc').style.translate === '',
     )
+    // 播放序列: a second pull draws a strip out at the right. On its way it is the
+    // name, as wide as the strip; out, it is the queue
+    const tail = page.locator('.tail')
+    const bar = page.getByRole('button', { name: '播放序列', exact: true })
+    const pull = async (by, half) => {
+      const b = await bar.boundingBox()
+      const from = [b.x + b.width - 6, b.y + b.height / 2]
+      await page.mouse.move(...from)
+      await page.mouse.down()
+      for (let i = 1; i <= 8; i++)
+        await page.mouse.move(from[0] + (by * i) / 8, from[1])
+      await page.waitForTimeout(150)
+      await half?.()
+      await page.mouse.up()
+    }
+    const stage = (n) =>
+      page.waitForFunction(
+        (n) => document.querySelector('.tail').dataset.stage === n,
+        n,
+      )
+    await pull(-50)
+    await stage('0')
+    assert.equal(await tail.locator('.list').count(), 0)
+    // how much of the strip is out, and how the name stands on it
+    const print = () =>
+      tail.evaluate((e) => {
+        const [strip, word] = ['.tail-band', '.tail-band > b'].map((q) =>
+          e.querySelector(q).getBoundingClientRect(),
+        )
+        return {
+          out: innerWidth - strip.x,
+          shape: [word.width, word.height, word.x - strip.x].map(Math.round),
+        }
+      })
+    let half
+    await pull(-200, async () => {
+      await stage('1')
+      assert.equal(await tail.locator('.list').count(), 0)
+      half = await print()
+      assert.ok(Math.abs(half.out - 200) < 1, JSON.stringify(half))
+      await page.screenshot({ path: 'test-output/ring-name.png' })
+    })
+    await stage('2')
+    // it is drawn out with the strip, and never changes its shape
+    const whole = await print()
+    assert.ok(whole.out > 300, JSON.stringify(whole))
+    assert.deepEqual(half.shape, whole.shape)
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll('.tail-band b > i')].every((letter) =>
+        /100%/.test(getComputedStyle(letter).clipPath),
+      ),
+    )
+    const rows = tail.locator('.list > button')
+    const all = await rows.count()
+    assert.ok(all > 1)
+    // the cover is in the middle of what is left
+    await page.waitForFunction(() => {
+      const middle = (q) => {
+        const r = document.querySelector(q).getBoundingClientRect()
+        return [r.left, r.left + r.width / 2]
+      }
+      return Math.abs(middle('.orbit-press')[1] - middle('.tail')[0] / 2) < 1.5
+    })
+    // no part of the title lies on the cover, or under the sheet
+    await page.waitForTimeout(400)
+    assert.ok(
+      await page.evaluate(() => {
+        const c = document.querySelector('.orbit-press').getBoundingClientRect()
+        const sheet = document.querySelector('.tail').getBoundingClientRect()
+        const x = c.left + c.width / 2
+        const y = c.top + c.height / 2
+        return [...document.querySelectorAll('.ring-title i, .ring-by > *')]
+          .flatMap((i) => [...i.getClientRects()])
+          .every((r) => {
+            const dx = Math.max(r.left - x, 0, x - r.right)
+            const dy = Math.max(r.top - y, 0, y - r.bottom)
+            return Math.hypot(dx, dy) > c.width / 2 && r.right < sheet.left
+          })
+      }),
+    )
+    await page.screenshot({ path: 'test-output/ring-queue.png' })
+    const active = () =>
+      rows.evaluateAll((all) =>
+        all.findIndex((row) => row.className === 'active'),
+      )
+    const other = ((await active()) + 1) % all
+    await rows.nth(other).click()
+    await page.waitForFunction(
+      (n) =>
+        document.querySelectorAll('.tail .list > button')[n].className ===
+        'active',
+      other,
+    )
+    const way = (name) => tail.getByRole('radio', { name, exact: true })
+    await way('单曲循环').click()
+    assert.equal(await page.locator('audio').evaluate((a) => a.loop), true)
+    await way('列表循环').click()
+    assert.equal(await page.locator('audio').evaluate((a) => a.loop), false)
+    // Space is not taken by what the mouse pressed here either
+    await page.waitForFunction(() => !document.querySelector('audio').paused)
+    await page.keyboard.press('Space')
+    await page.waitForFunction(() => document.querySelector('audio').paused)
+    await page.keyboard.press('Escape')
+    await stage('0')
+    await page.keyboard.press('q')
+    await stage('2')
+    // the bar is gone while the queue is out; pushed back by one of its rows it is
+    // the name again, and no song is chosen by that
+    await bar.waitFor({ state: 'hidden' })
+    const same = await page.textContent('h1')
+    const row = await rows.nth(((await active()) + 1) % all).boundingBox()
+    await page.mouse.move(row.x + 40, row.y + 9)
+    await page.mouse.down()
+    await page.mouse.move(row.x + 90, row.y + 9)
+    await page.mouse.move(row.x + 220, row.y + 9)
+    await stage('1')
+    await rows.first().waitFor({ state: 'hidden' })
+    await page.mouse.up()
+    await stage('0')
+    assert.equal(await page.textContent('h1'), same)
+    await bar.click()
+    await stage('2')
+    await tail
+      .getByRole('button', { name: '收起播放序列', exact: true })
+      .click()
+    await stage('0')
+    await bar.waitFor()
     await click('列表循环')
     assert.equal(await page.locator('audio').evaluate((a) => a.loop), true)
     await click('单曲循环')

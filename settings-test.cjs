@@ -430,6 +430,50 @@ async function settings() {
     await desk.screenshot({ path: 'test-output/desk-large.png' })
     await flip('锁定桌面歌词')
     await close()
+    // The page moves the lyrics itself. Over a title bar the mouse would be the
+    // system's: the page would take it for gone, and show and hide the keys in turn.
+    const bar = await desk.locator('.run-bar').last().boundingBox()
+    const [x, y] = [bar.x + bar.width / 2, bar.y + bar.height / 2]
+    await desk.mouse.move(x, y)
+    await desk.waitForSelector('.desk.hover')
+    const region = await desk
+      .locator('.desk-zone')
+      .evaluate((e) => getComputedStyle(e).getPropertyValue('app-region'))
+    assert.equal(region, process.platform === 'linux' ? 'drag' : 'none')
+    if (process.platform !== 'linux') {
+      const mouse = (x, y) =>
+        app.evaluate(
+          ({ BrowserWindow, screen }, [x, y]) => {
+            screen.getCursorScreenPoint = () => ({ x, y })
+            if (global.went) return
+            global.went = []
+            const pane = BrowserWindow.getAllWindows().find((w) =>
+              w.webContents.getURL().endsWith('#lyrics'),
+            )
+            pane.getPosition = () => [100, 200]
+            pane.setBounds = ({ x, y }) => global.went.push([x, y])
+          },
+          [x, y],
+        )
+      await mouse(500, 500)
+      await desk.mouse.down()
+      for (const [dx, dy] of [
+        [10, 5],
+        [900, -400],
+      ]) {
+        await mouse(500 + dx, 500 + dy)
+        await desk.mouse.move(x + dx, y + dy)
+        await desk.waitForTimeout(80)
+      }
+      assert.equal(await desk.locator('.desk.hover').count(), 1)
+      await desk.mouse.up()
+      await desk.mouse.move(x, y)
+      await desk.waitForTimeout(80)
+      assert.deepEqual(await app.evaluate(() => global.went), [
+        [110, 205],
+        [1000, -200],
+      ])
+    }
     // silence is not kept
     await press('静音切换')
     await page.reload()
@@ -927,7 +971,136 @@ async function language() {
   }
 }
 
-const parts = { updates, settings, words, report, codes, language }
+/** The temporary files go where somebody wants them, and nothing else does. */
+async function folder() {
+  const home = path.join(box, 'folder')
+  const mine = path.join(box, 'Another drive')
+  const ours = path.join(mine, 'MARATONE Cache')
+  fs.mkdirSync(mine)
+  fs.writeFileSync(path.join(mine, 'my own.txt'), 'stays')
+  const server = require('node:http').createServer((_, answer) =>
+    answer
+      .writeHead(200, { 'Cache-Control': 'max-age=9999' })
+      .end(Buffer.alloc(3e6, 'sound')),
+  )
+  await new Promise((done) => server.listen(0, '127.0.0.1', done))
+  const from = `http://127.0.0.1:${server.address().port}/`
+  /** how many bytes lie in a folder */
+  const weight = (at) =>
+    fs.existsSync(at)
+      ? fs
+          .readdirSync(at, { recursive: true })
+          .map((f) => fs.statSync(path.join(at, f)))
+          .reduce((sum, f) => sum + (f.isFile() ? f.size : 0), 0)
+      : 0
+  const kept = path.join(home, 'Cache')
+  const linked = () => fs.lstatSync(kept).isSymbolicLink()
+  /** One start of the player, in which something is played and `act` is done. */
+  async function run(act) {
+    const it = await launch('folder')
+    const { app, page } = it
+    try {
+      await app.evaluate(async ({ session }, from) => {
+        for (const name of ['', 'persist:netease-web']) {
+          const store = name
+            ? session.fromPartition(name)
+            : session.defaultSession
+          await (await store.fetch(from + 'song' + name)).arrayBuffer()
+        }
+      }, from)
+      const pick = (folder) =>
+        app.evaluate(({ dialog }, folder) => {
+          dialog.showOpenDialog = async () => ({
+            canceled: !folder,
+            filePaths: folder ? [folder] : [],
+          })
+        }, folder)
+      await it.open('隐私与存储')
+      const row = page.locator('.setting', { hasText: '缓存目录' })
+      const reads = async (place, words) => {
+        await row.locator('.path').getByText(place, { exact: true }).waitFor()
+        await row.getByText(words).waitFor()
+      }
+      await act({ ...it, pick, row, reads })
+      assert.deepEqual(it.errors, [])
+    } catch (error) {
+      await failed(app, 'folder', error)
+    } finally {
+      await app.close()
+    }
+  }
+  const later = /退出后重新打开/
+  try {
+    await run(async ({ app, press, pick, reads }) => {
+      await app.evaluate(({ session }) =>
+        session.defaultSession.cookies.set({
+          url: 'https://example.com',
+          name: 'signed',
+          value: 'in',
+          expirationDate: Date.now() / 1000 + 9999,
+        }),
+      )
+      await reads(home, '只移动缓存')
+      await pick()
+      await press('更改')
+      await reads(home, '只移动缓存')
+      // a place that is none
+      await pick(path.join(mine, 'my own.txt'))
+      await press('更改')
+      await reads(home, '不能写入')
+      await pick(mine)
+      await press('更改')
+      await reads(ours, later)
+    })
+    assert.equal(linked(), false)
+    assert.ok(weight(kept) > 2e6)
+    await run(async ({ app, page, press, pick, reads }) => {
+      await reads(ours, '只移动缓存')
+      await page.screenshot({ path: 'test-output/settings-folder.png' })
+      assert.equal(linked(), true)
+      assert.ok(weight(path.join(ours, 'player')) > 2e6)
+      assert.ok(weight(path.join(ours, 'netease')) > 2e6)
+      // the sign-ins have not gone along
+      const signs = await app.evaluate(({ session }) =>
+        session.defaultSession.cookies.get({ name: 'signed' }),
+      )
+      assert.equal(signs.length, 1)
+      const size = page.getByText(/^\d+ MB$/)
+      assert.ok(parseInt(await size.textContent()) >= 5)
+      await press('清除')
+      await page.getByText(/^[01] MB$/).waitFor()
+      // our own folder is picked: it is the same place
+      await pick(ours)
+      await press('更改')
+      await reads(ours, '只移动缓存')
+      await press('恢复默认')
+      await reads(home, later)
+    })
+    await run(async ({ reads }) => {
+      await reads(home, '只移动缓存')
+      assert.equal(linked(), false)
+      assert.ok(weight(kept) > 2e6)
+      assert.deepEqual(fs.readdirSync(mine), ['my own.txt'])
+    })
+    // a drive is not plugged in: what was left on it is not forgotten
+    const note = path.join(home, 'cache-folder.json')
+    const gone = path.join(box, 'Not plugged in')
+    fs.writeFileSync(
+      note,
+      JSON.stringify({ folder: path.join(mine, 'my own.txt'), left: [gone] }),
+    )
+    await run(async ({ press, reads }) => {
+      await reads(home, '现在用不了')
+      await press('恢复默认')
+      await reads(home, '只移动缓存')
+    })
+    assert.ok(JSON.parse(fs.readFileSync(note, 'utf8')).left.includes(gone))
+  } finally {
+    server.close()
+  }
+}
+
+const parts = { updates, settings, words, report, codes, language, folder }
 const chosen = process.argv[2] ? [process.argv[2]] : Object.keys(parts)
 Promise.allSettled(chosen.map((name) => parts[name]())).then((all) => {
   all.forEach(({ reason }, i) => {

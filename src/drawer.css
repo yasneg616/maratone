@@ -1,0 +1,317 @@
+/* The drawers (drawer.tsx): every menu that lies over the page. One spine in the
+   accent's colour, printed in black, then charcoal: one left edge, hairlines, two
+   sizes of our own letters and one of the system's. The window's own keys stay free,
+   as the drawer hangs under the strip that they lie in. */
+.drawer {
+  --spine: 148px;
+  --pad: 32px;
+  container: drawer / size;
+  position: fixed;
+  inset: calc(var(--top) / var(--zz, 1)) 0 auto auto;
+  width: min(660px, calc((100vw - 56px) / var(--zz, 1)));
+  height: calc((100vh - var(--top)) / var(--zz, 1));
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--panel);
+  outline: 0;
+  overflow: hidden;
+}
+.drawer::backdrop {
+  background: rgba(8, 8, 12, 0.7);
+}
+:root:is([data-caption="min"], [data-caption="max"]) .drawer::backdrop {
+  background: var(--keys), rgba(8, 8, 12, 0.7);
+}
+.drawer-in {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) auto / var(--spine) minmax(0, 1fr);
+  height: 100%;
+  counter-reset: sec;
+}
+
+/* ───────── the spine ───────── */
+.drawer-spine {
+  position: relative;
+  grid-area: 1 / 1 / -1 / 2;
+  background: var(--acid);
+  color: #151517;
+  cursor: ew-resize;
+  touch-action: pan-y;
+  user-select: none;
+}
+.drawer-spine > i {
+  position: absolute;
+  bottom: 26px;
+  left: 20px;
+  width: 15px;
+  height: 15px;
+  background:
+    linear-gradient(currentColor 0 0) 50% / 100% 2px no-repeat,
+    linear-gradient(currentColor 0 0) 50% / 2px 100% no-repeat;
+}
+.drawer-spine > .logo {
+  position: absolute;
+  right: 18px;
+  bottom: 18px;
+  width: 32px;
+  height: 32px;
+}
+/* the letters lie on their side, their feet to the left, like those of the strip */
+.drawer-name {
+  position: relative;
+  container-type: size;
+  grid-area: 1 / 1 / 3 / 2;
+  margin: 20px 18px 16px;
+  color: #151517;
+  overflow: hidden;
+  pointer-events: none;
+}
+.drawer-name > b {
+  --size: min(100cqh / var(--em), 100cqw / 0.9);
+  position: absolute;
+  top: 0;
+  left: 50%;
+  margin-left: calc(var(--size) * -0.484);
+  font: 400 calc(var(--size)) / 1 var(--tall);
+  white-space: nowrap;
+  writing-mode: vertical-rl;
+  text-orientation: sideways;
+}
+.drawer-name > b::after {
+  content: attr(data-t);
+}
+
+/* ───────── its head ───────── */
+.drawer-in > header {
+  grid-area: 1 / 2;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  min-width: 0;
+  padding: 18px 18px 16px var(--pad);
+}
+.drawer h2 {
+  min-width: 0;
+  font: 400 50px/1.04 var(--tall);
+  text-wrap: balance;
+  overflow-wrap: break-word;
+}
+.drawer :is(h2, h3) i {
+  font-style: normal;
+}
+.drawer-shut {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 8px 0 10px;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.drawer-shut:hover {
+  background: var(--acid);
+  box-shadow: none;
+  color: #151517;
+}
+
+/* ───────── what is in it ───────── */
+.drawer-body {
+  grid-area: 2 / 2 / -1 / 3;
+  min-width: 0;
+  padding: 4px var(--pad) 28px;
+  overflow: hidden auto;
+}
+.drawer h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 30px 0 10px;
+  font: 400 28px/1.05 var(--tall);
+}
+.drawer h3::before {
+  counter-increment: sec;
+  content: counter(sec, decimal-leading-zero);
+  min-width: 20px;
+  font: 12px/1 var(--mono);
+  color: var(--acid);
+}
+.drawer-body > :is(h3, form > h3):first-child {
+  margin-top: 6px;
+}
+
+/* the settings: their chapters are printed on the spine, one line per setting on the
+   charcoal, split by hairlines */
+.settings {
+  --spine: 208px;
+  --row: 33px;
+  width: min(960px, calc((100vw - 56px) / var(--zz, 1)));
+}
+.settings .drawer-spine > * {
+  display: none;
+}
+.setup {
+  display: contents;
+}
+.setup > nav {
+  position: relative;
+  grid-area: 3 / 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 12px 0 14px;
+  color: #151517;
+  overflow: hidden auto;
+  scrollbar-width: none;
+  touch-action: pan-y;
+  user-select: none;
+}
+/* the ground of the chapter that is being read: it slides from one to the next */
+.setup > nav::before {
+  content: "";
+  position: absolute;
+  top: 12px;
+  left: 0;
+  width: 100%;
+  height: var(--row);
+  background: #151517;
+  translate: 0 calc(var(--at) * var(--row));
+  transition: translate 240ms var(--slide);
+}
+.setup > nav button {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  height: var(--row);
+  padding: 0 14px 0 20px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.setup > nav button small {
+  font: 11px/1 var(--mono);
+}
+.setup > nav button:hover {
+  text-decoration: underline 2px;
+  text-underline-offset: 4px;
+}
+.setup > nav button[aria-current] {
+  color: var(--acid);
+  text-decoration: none;
+  transition: color 80ms steps(1) 60ms;
+}
+.setup > nav :focus-visible {
+  outline-color: currentColor;
+}
+.setup-body {
+  position: relative;
+  grid-area: 2 / 2 / -1 / 3;
+  min-width: 0;
+  padding: 0 var(--pad);
+  overflow: hidden auto;
+}
+.setup-body section {
+  padding: 0 0 30px;
+}
+.setup-body h3 {
+  margin: 0;
+  padding: 8px 0 10px;
+}
+/* a click on the last chapter brings it to the top as well */
+.setup-body section:last-child {
+  min-height: 100%;
+}
+
+/* ───────── on a narrow window ─────────
+   The spine is a band at the top, its word upright on it, and the chapters lie in
+   one line under it, on the same colour. */
+@media (max-width: 700px) {
+  .drawer {
+    width: calc(100vw / var(--zz, 1));
+  }
+}
+@container drawer (width < 540px) {
+  .drawer-in {
+    grid-template: 58px auto auto minmax(0, 1fr) / minmax(0, 1fr);
+  }
+  .drawer-spine {
+    grid-area: 1 / 1 / 3 / 2;
+  }
+  .drawer-spine > i {
+    display: none;
+  }
+  .drawer-spine > .logo,
+  .settings .drawer-spine > .logo {
+    display: block;
+    top: 13px;
+    right: 16px;
+    bottom: auto;
+  }
+  .drawer-name {
+    grid-area: 1 / 1;
+    margin: 9px 64px 9px 18px;
+  }
+  .drawer-name > b {
+    --size: min(100cqh / 0.9, 100cqw / var(--em));
+    top: calc(var(--size) * -0.06);
+    left: 0;
+    margin: 0;
+    writing-mode: horizontal-tb;
+  }
+  .setup > nav {
+    grid-area: 2 / 1;
+    flex-direction: row;
+    padding: 0 8px;
+    overflow: auto hidden;
+    touch-action: pan-x;
+  }
+  .setup > nav::before {
+    content: none;
+  }
+  .setup > nav button {
+    gap: 7px;
+    height: 42px;
+    padding: 0 10px;
+  }
+  .setup > nav button[aria-current] {
+    background: #151517;
+  }
+  .drawer-in > header {
+    grid-area: 3 / 1;
+    padding: 16px 12px 10px 18px;
+  }
+  .drawer h2 {
+    font-size: 38px;
+  }
+  .drawer-shut {
+    height: 40px;
+  }
+  .drawer-body,
+  .setup-body {
+    grid-area: 4 / 1;
+    padding-inline: 18px;
+  }
+}
+
+/* ───────── on its way (pull.ts) ───────── */
+.pulled-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  overflow: hidden;
+  pointer-events: none;
+}
+.pulled-layer > i {
+  position: absolute;
+  background: var(--a, #c4ef1c);
+}
+.pulled-ghost,
+.pulled-ghost * {
+  animation: none !important;
+  transition: none !important;
+}
