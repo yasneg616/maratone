@@ -55,12 +55,9 @@ const lrc = (which) =>
   LINES.map((line, i) => `[00:0${i * 3}.00]${line[which]}`).join('\n')
 
 let refusing = false
-/** no platform can be reached */
-let cut = false
 
 /** What MainActivity.net does, with a jar that starts empty. */
 async function answer(route) {
-  if (cut) return route.fulfill({ status: 502, headers: { 'x-failed': '1' } })
   const asked = route.request().headers()
   const ask = (name) => decodeURIComponent(asked[name] || '')
   const { pathname, searchParams } = new URL(ask('x-url'))
@@ -539,7 +536,10 @@ async function test(part) {
       page.on('pageerror', (e) => errors.push(e.message))
       page.setDefaultTimeout(60000)
     } else {
-      cut = true
+      // of this page alone: the other parts run at the same time
+      await page.route(ORIGIN + '/net/**', (route) =>
+        route.fulfill({ status: 502, headers: { 'x-failed': '1' } }),
+      )
       await page.evaluate(() => sessionStorage.clear())
       await page.goto('about:blank')
       await page.goto(ORIGIN + '/index.html#stuck%20in%20immersive%20mode')
@@ -549,7 +549,7 @@ async function test(part) {
     // it is not talked over by a home page that cannot be fetched
     await page.waitForTimeout(2500)
     assert.match((await said.allTextContents()).join(), /BLACKOUT-04/)
-    cut = false
+    if (!device) await page.unroute(ORIGIN + '/net/**')
     assert.equal(await page.locator('.opening').count(), 0)
     assert.equal(await page.evaluate(() => location.hash), '')
     await page.waitForTimeout(700)
