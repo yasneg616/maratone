@@ -75,6 +75,10 @@ function sweep(folder) {
 
 /** Before the first session is opened, and only by the one program that runs. */
 exports.settle = function settle() {
+  // On a Mac nothing arrived in the other folder when it was tried: most likely the
+  // system lets the part of Chromium that keeps the cache write beside the sign-ins
+  // only, wherever a link there leads. So the settings do not offer it.
+  if (process.platform === 'darwin') return
   try {
     const saved = JSON.parse(fs.readFileSync(note(), 'utf8'))
     if (typeof saved.folder === 'string') wish.folder = saved.folder

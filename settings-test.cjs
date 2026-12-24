@@ -1030,6 +1030,19 @@ async function folder() {
     }
   }
   const later = /退出后重新打开/
+  // it does not work there, and so it is not offered (desktop/cache.cjs)
+  if (process.platform === 'darwin') {
+    server.close()
+    const it = await launch('folder')
+    try {
+      await it.open('隐私与存储')
+      await it.page.getByText('临时文件', { exact: true }).waitFor()
+      assert.equal(await it.page.getByText('缓存目录').count(), 0)
+    } finally {
+      await it.app.close()
+    }
+    return
+  }
   try {
     await run(async ({ app, press, pick, reads }) => {
       await app.evaluate(({ session }) =>

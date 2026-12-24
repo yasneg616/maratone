@@ -411,7 +411,7 @@ function Cache({ system }: { system: System }) {
   )
 }
 /** The folder that they are kept in. It is opened when the player starts, so another
-    one counts from the next time. */
+    one counts from the next time. Not on a Mac: see desktop/cache.cjs. */
 function CacheFolder({ system }: { system: System }) {
   const [place, setPlace] = useState<Place>()
   const [bad, setBad] = useState(false)
@@ -669,7 +669,9 @@ function Sheet({ report }: { report: () => void }) {
         <Switch
           name="beat"
           label={tr('圆环跟着鼓点跳')}
-          hint={tr('方块和封面也会跟着。关闭后，圆环按自己的节奏变化；界面动效也关闭时，圆环静止。')}
+          hint={tr(
+            '方块和封面也会跟着。关闭后，圆环按自己的节奏变化；界面动效也关闭时，圆环静止。',
+          )}
         />
         <Pick
           name="beat-size"
@@ -680,7 +682,9 @@ function Sheet({ report }: { report: () => void }) {
         <Switch
           name="fx"
           label={tr('界面动效')}
-          hint={tr('故障、马赛克和换行动画，方块和封面的跳动也算。圆环不受影响。')}
+          hint={tr(
+            '故障、马赛克和换行动画，方块和封面的跳动也算。圆环不受影响。',
+          )}
         />
         <Pick
           name="opening"
@@ -755,7 +759,9 @@ function Sheet({ report }: { report: () => void }) {
           hint={tr('只存在本机。关闭后不再记录，也不会接着上次的歌。')}
         />
         {system && <Cache system={system} />}
-        {system && <CacheFolder system={system} />}
+        {system && window.media.os !== 'darwin' && (
+          <CacheFolder system={system} />
+        )}
         <Reset />
       </>,
     ],

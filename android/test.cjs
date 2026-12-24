@@ -199,7 +199,7 @@ async function phone() {
 }
 
 async function test(part) {
-  const { page, shell, screen, close } = await (device ? phone() : browser())
+  let { page, shell, screen, close } = await (device ? phone() : browser())
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.setDefaultTimeout(process.env.CI ? 60000 : device ? 30000 : 8000)
@@ -501,33 +501,52 @@ async function test(part) {
     if (!device) assert.equal(await page.evaluate(() => told.immersive), false)
 
     // A page that has stopped is ended from outside, and the next one says so. In the
-    // app this one stops for good, and a touch is what the system waits for.
-    let next = page
+    // app this one stops for good, and a touch is what the system waits for. It does
+    // not call a page stopped that a debugger holds on to: nobody is connected then.
     if (device) {
-      const fresh = page.context().waitForEvent('page', { timeout: 60000 })
       await page.evaluate(
         () =>
           void setTimeout(() => {
             for (;;);
-          }, 300),
+          }, 6000),
       )
-      for (let i = 0; i < 5; i++) {
-        await shell('input tap 500 900')
-        await new Promise((done) => setTimeout(done, 700))
+      await close()
+      const [it] = await _android.devices()
+      const pages = async () =>
+        (await it.shell('ps -A -o PID,NAME'))
+          .toString()
+          .split('\n')
+          .filter((line) => line.includes('webview:sandboxed'))
+          .map((line) => parseInt(line))
+      const wait = (ms) => new Promise((done) => setTimeout(done, ms))
+      await wait(7000)
+      const old = await pages()
+      const from = Date.now()
+      let fresh = false
+      for (let i = 0; !fresh && Date.now() - from < 60000; i++) {
+        if (i < 3) await it.shell('input tap 500 900')
+        await wait(1000)
+        fresh = (await pages()).some((pid) => !old.includes(pid))
       }
-      next = await fresh
+      await it.close()
+      assert.ok(fresh, 'a page that has stopped was left as it was')
+      console.log('Ended after', Date.now() - from, 'ms')
+      await wait(5000)
+      ;({ page, shell, screen, close } = await phone())
+      page.on('pageerror', (e) => errors.push(e.message))
+      page.setDefaultTimeout(60000)
     } else {
       await page.evaluate(() => sessionStorage.clear())
       await page.goto('about:blank')
       await page.goto(ORIGIN + '/index.html#stuck%20in%20immersive%20mode')
     }
-    const said = next.locator('output .said')
+    const said = page.locator('output .said')
     await said.getByText('BLACKOUT-04').waitFor()
-    assert.equal(await next.locator('.opening').count(), 0)
-    assert.equal(await next.evaluate(() => location.hash), '')
-    await next.waitForTimeout(700)
+    assert.equal(await page.locator('.opening').count(), 0)
+    assert.equal(await page.evaluate(() => location.hash), '')
+    await page.waitForTimeout(700)
     await said.click()
-    await next.locator('dialog.fault pre').getByText('The page stuck').waitFor()
+    await page.locator('dialog.fault pre').getByText('The page stuck').waitFor()
     console.log('Came back after it had stopped')
   }
   /** The chart of a platform, straight from its servers, and its sign-in page. */

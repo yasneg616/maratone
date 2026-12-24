@@ -148,7 +148,7 @@ MARATONE 是一台**中继终端**，每个平台是一个**中继节点**：
 - **错误代码**（`src/faults.ts`，用户的要求，2026-12-23）：提示里除了说明，还有一行小字「`TEMPO-403 · desktop/netease.cjs:21`」。前面的词说明当时在做什么，数字说明为什么没成功，清单在 `docs/ERRORS.md`；后面是出错的文件和行号。点这行字就打开反馈页，代码在那里是白底黑字的大字，发出去的内容里带着那一行源代码的链接。每个 `catch` 都要写成 `提示 + fault('词', error)`，不能把错误吞掉；自己取消的请求（`AbortError`）不算。主进程的错误传到页面只剩一句话，所以 `desktop/where.cjs` 把位置接在句尾；页面打包后只有一个文件，由 `places.mjs` 在打包时另外生成一张对照表 `assets/places.js`（约 120 KB，出错时才读），源代码地图本身不发布。
 - **画面崩溃**：`Boundary` 接住绘制时的错误，整个窗口换成同一张红色页面，代码是 `BLACKOUT`，主按钮是「重新启动」（重新载入页面），不写字也能发送。
 - 所有设置值在 `src/store.ts`，默认值也只写在那里。开关用 `setting`/`useSetting`/`put`，选项用 `choice`/`useChoice`/`choose`，文字用 `text`/`useText`/`note`。均衡器和输出设备在 `src/sound.ts`：第一次选均衡器时才把 `<audio>` 接进滤波器，接上后换输出设备要换 `AudioContext` 的。
-- 缓存目录（`desktop/cache.cjs`，B 站观众的愿望，2026-12-24）：Electron 不能单独指定缓存的位置，所以在单实例锁拿到之后、第一个 session 打开之前，把每个 session 的 `Cache` 换成指向 `<选的文件夹>/MARATONE Cache/…` 的链接（Windows 用 junction，不需要管理员）。登录、歌单都不动。Spotify、Apple Music 的网页用 `--disk-cache-dir` 指过去。换过的地方下次启动时清掉，只删自己建的那几个子文件夹；选的文件夹用不了（没插的盘、网络盘）就先用默认位置，并在设置里说明。
+- 缓存目录（`desktop/cache.cjs`，B 站观众的愿望，2026-12-24）：Electron 不能单独指定缓存的位置，所以在单实例锁拿到之后、第一个 session 打开之前，把每个 session 的 `Cache` 换成指向 `<选的文件夹>/MARATONE Cache/…` 的链接（Windows 用 junction，不需要管理员）。登录、歌单都不动。Spotify、Apple Music 的网页用 `--disk-cache-dir` 指过去。换过的地方下次启动时清掉，只删自己建的那几个子文件夹；选的文件夹用不了（没插的盘、网络盘）就先用默认位置，并在设置里说明。macOS 上试的时候（GitHub 的 Intel 机器）缓存没有写进新文件夹，多半是系统只让 Chromium 管缓存的那个进程写在登录资料旁边，所以 Mac 不提供这一项。
 - 更新：`desktop/update.cjs` 查询、下载、核对，`src/update.tsx` 显示。便携版运行时会锁住自己的 `MARATONE.exe`，连改名都不行，所以由 `native/Swap.cs` 在播放器完全退出后换上新文件，再按需要重新打开；换不了时打开旧版并带上 `--update-failed`。发布时必须附 `MARATONE.exe` 和 `SHA256SUMS.txt`，文件名不能改，标签是 `vX.Y.Z`，否则旧版本更新不了。有新版本时滑杆图标右上角出现一个粉色小方块。
 
 ## 5. 动效（steps()，静止态即终态；大块移动除外）
