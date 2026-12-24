@@ -909,8 +909,12 @@ function Player({
     remember(player, true)
     active.current = undefined
   }
+  // what became of the page before this one is not talked over by a home page that
+  // cannot be fetched
+  const came = useRef(false)
   useEffect(() => {
     if (!window.media.gone) return
+    came.current = true
     setError(
       tr('页面停住了，已经重新载入，可以接着播放。') +
         fault('BLACKOUT', 'The page ' + window.media.gone, ' '),
@@ -936,7 +940,7 @@ function Player({
         const offline =
           !navigator.onLine || /INTERNET_DISCONNECTED/.test(String(error))
         const code = fault('ENCORE', error)
-        if (request.current === token)
+        if (request.current === token && !came.current)
           setError(
             offline
               ? tr('现在没有网络，只能播放本机的音乐。')
