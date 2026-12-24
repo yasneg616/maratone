@@ -17,6 +17,7 @@ import android.media.AudioManager;
 import android.media.MediaMetadata;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
@@ -187,9 +188,13 @@ public class PlayService extends Service {
         if (!url.startsWith("https://")) return;
         new Thread(() -> {
             Bitmap picture = null;
-            try (InputStream in = new URL(url).openStream()) {
+            Uri at = Uri.parse(url);
+            String path = String.valueOf(at.getPath());
+            try (InputStream in = MainActivity.HOST.equals(at.getHost())
+                    ? new Files(this).open(path.replaceFirst("^/file", ""))
+                    : new URL(url).openStream()) {
                 picture = BitmapFactory.decodeStream(in);
-            } catch (IOException e) {
+            } catch (IOException | RuntimeException e) {
                 // the song goes without one
             }
             if (picture == null) return;

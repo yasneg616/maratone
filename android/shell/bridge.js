@@ -2,10 +2,11 @@
 // same window.media, and the desktop's code for each platform runs unchanged on
 // top of ./electron.js. MainActivity.java stands behind `Native`.
 import './globals.js'
-import { call, frame, popups } from './electron.js'
+import { call, frame, picked, popups } from './electron.js'
 import registerCloud from '../../desktop/netease.cjs'
 import registerQQ from '../../desktop/qq.cjs'
 import registerKuGou from '../../desktop/kugou.cjs'
+import registerLibrary from '../../desktop/library.cjs'
 
 const platforms = ['cloud', 'qq', 'kugou']
 let active
@@ -33,10 +34,19 @@ function gate(source) {
     life,
   }
 }
-const win = { webContents: { mainFrame: frame } }
+const readers = new Set()
+const win = {
+  isDestroyed: () => false,
+  webContents: {
+    mainFrame: frame,
+    /** only one thing is ever sent: how far the reading of a folder is */
+    send: (_, state) => readers.forEach((tell) => tell(state)),
+  },
+}
 registerCloud(win, gate('cloud'))
 registerQQ(win, gate('qq'))
 registerKuGou(win, gate('kugou'))
+registerLibrary(win)
 
 // What became of the page before this one, if it did not end by itself
 // (MainActivity.java). This one goes on at once, without the opening.
@@ -70,6 +80,17 @@ window.media = {
     call('qq-music', action, id, options, info),
   kugou: (action, id, options, info) =>
     call('kugou-music', action, id, options, info),
+  async library(action, id) {
+    const out = await call('library', action, id)
+    // the right to read a folder goes back to the system with it
+    if (action === 'remove')
+      Native.keep(JSON.stringify(out.map((folder) => folder.path)))
+    return out
+  },
+  onLibrary(callback) {
+    readers.add(callback)
+    return () => readers.delete(callback)
+  },
   /** for the notification and the keys of a headset */
   now: (song) => Native.now(JSON.stringify(song)),
   /** whether the network is one that is paid for by what goes over it */
@@ -107,6 +128,7 @@ document.exitFullscreen = async () => {
 window.shell = {
   command: (word) => commands.forEach((run) => run(word)),
   closed: () => popups.forEach((popup) => popup.gone()),
+  folder: picked,
   /** The back key: closes what lies on top. False when there is nothing left. */
   back() {
     const dialog = [...document.querySelectorAll('dialog[open]')].at(-1)

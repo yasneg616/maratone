@@ -2,7 +2,7 @@ import { tr } from './language'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { Folder, Song } from './Cloud'
 
-/* The music folders of this computer, as the library and the settings show them.
+/* The music folders of this computer or phone, as the library and the settings show them.
    desktop/library.cjs keeps the list and reads the files. */
 
 let folders: Folder[] = []
@@ -12,7 +12,7 @@ function take(next: Folder[]) {
   folders = next
   eyes.forEach((f) => f())
 }
-/** false on a phone, which hands out single files only */
+/** false in a browser, which hands out single files only */
 export const hasFolders = () => !!window.media.library
 
 export function useFolders() {
@@ -63,10 +63,11 @@ export async function openFolder(folder: Folder) {
   const missing = parts.some((p) => p.missing)
   return {
     name: folder.id ? folder.name : tr(folder.name),
-    description: folder.path,
+    // where a phone keeps everything is not a place that anybody knows
+    description: folder.path.replace(/^\/storage\/emulated\/\d+\//, ''),
     songs: [...songs.values()],
     note: missing
-      ? tr('找不到这个文件夹。如果在移动硬盘上，请先接上再重新扫描。')
+      ? tr('找不到这个文件夹。如果在移动硬盘或存储卡上，请先接上再重新扫描。')
       : refused
         ? tr('有些文件的格式无法播放，没有列出：') + refused
         : undefined,

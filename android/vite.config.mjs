@@ -16,8 +16,12 @@ export default {
     alias: {
       electron: here('shell/electron.js'),
       'node:crypto': here('shell/crypto.js'),
+      'node:fs/promises': here('shell/files.js'),
+      'node:path': here('shell/path.js'),
+      'node:url': here('shell/files.js'),
     },
   },
+  define: { 'process.platform': '"android"' },
   plugins: [
     places(),
     {

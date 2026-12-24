@@ -47,7 +47,7 @@ export const views: Record<'deck' | 'ring' | 'more', Part[]> = {
   ],
   ring: [
     part('ring', '圆环', '.orbit-press', { max: 150, free: true }),
-    part('ring-title', '环盘里的歌名', '.ring-name-in', {
+    part('ring-title', '环盘里的歌名', ':is(.ring-name-in, .arm)', {
       max: 170,
       // it is as large as the one in the console, times this
       free: true,

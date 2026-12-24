@@ -45,6 +45,8 @@ dialog.fault > * {
   position: relative;
   padding: 30px var(--pad) 32px;
   background: var(--red);
+  /* the second cut runs over the edge, and nothing is to be found there */
+  overflow-x: clip;
 }
 .fault-band > * {
   margin-right: 0;

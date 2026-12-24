@@ -370,22 +370,41 @@ async function test() {
     })
     // no part of the title lies on the cover, or under the sheet
     await page.waitForTimeout(400)
-    assert.ok(
-      await page.evaluate(() => {
+    const clear = (print) =>
+      page.evaluate((print) => {
         const c = document.querySelector('.orbit-press').getBoundingClientRect()
         const sheet = document.querySelector('.tail').getBoundingClientRect()
         const x = c.left + c.width / 2
         const y = c.top + c.height / 2
-        return [...document.querySelectorAll('.ring-title i, .ring-by > *')]
-          .flatMap((i) => [...i.getClientRects()])
-          .every((r) => {
-            const dx = Math.max(r.left - x, 0, x - r.right)
-            const dy = Math.max(r.top - y, 0, y - r.bottom)
-            return Math.hypot(dx, dy) > c.width / 2 && r.right < sheet.left
-          })
-      }),
-    )
+        const all = [...document.querySelectorAll(print)]
+        return (
+          all.length > 1 &&
+          all
+            .flatMap((i) => [...i.getClientRects()])
+            .every((r) => {
+              const dx = Math.max(r.left - x, 0, x - r.right)
+              const dy = Math.max(r.top - y, 0, y - r.bottom)
+              return Math.hypot(dx, dy) > c.width / 2 && r.right < sheet.left
+            })
+        )
+      }, print)
+    assert.ok(await clear('.ring-title i, .ring-by > *'))
     await page.screenshot({ path: 'test-output/ring-queue.png' })
+    // or the title lies on the ring's wall, to the right of the cover
+    const style = async (value) => {
+      await page.keyboard.press(',')
+      await page.selectOption('select[aria-label=环盘里歌名的样式]', value)
+      await page.keyboard.press('Escape')
+      await page.waitForSelector('dialog.settings', { state: 'detached' })
+      await page.waitForTimeout(600)
+    }
+    await style('arm')
+    assert.equal(await page.locator('.ring-name').count(), 0)
+    assert.ok(await clear('.arm i, .arm small'))
+    await page.screenshot({ path: 'test-output/ring-arm.png' })
+    await style('corner')
+    assert.equal(await page.locator('.arm').count(), 0)
+    assert.ok(await clear('.ring-title i, .ring-by > *'))
     const active = () =>
       rows.evaluateAll((all) =>
         all.findIndex((row) => row.className === 'active'),

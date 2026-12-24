@@ -30,18 +30,23 @@ function md5(text) {
     }
     ;[a, b, c, d].forEach((part, i) => (sum[i] += part))
   }
-  return [...new Uint8Array(sum.buffer)]
-    .map((byte) => byte.toString(16).padStart(2, '0'))
-    .join('')
+  return hex(sum.buffer)
 }
+/** Whatever it is asked for by name, text gets an MD5: it is only told apart by it.
+    Pictures are large, and for them the page has something fast that says it later. */
 export function createHash() {
   let whole = ''
   const hash = {
-    update(text) {
-      whole += text
+    update(data) {
+      whole = typeof data === 'string' ? whole + data : data
       return hash
     },
-    digest: () => md5(whole),
+    digest: () => (typeof whole === 'string' ? md5(whole) : sha1(whole)),
   }
   return hash
 }
+const hex = (sum) =>
+  [...new Uint8Array(sum)]
+    .map((byte) => byte.toString(16).padStart(2, '0'))
+    .join('')
+const sha1 = async (bytes) => hex(await crypto.subtle.digest('SHA-1', bytes))

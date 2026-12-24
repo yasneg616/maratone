@@ -949,6 +949,112 @@ html:not(.ring-view) .ring-name {
 .ring-by button:disabled {
   opacity: 1;
 }
+/* or they are printed on the funnel's wall at three o'clock, like the arm of a record
+   player: they start at the far end and run towards the eye, in the slot the shader
+   cuts for them. --reach is how much of the wall they have (rings.tsx), in short
+   sides. */
+:is(.ring-view, .ring-drag, .ring-snap) .orbit-arm {
+  display: block;
+}
+.orbit-arm {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  /* over the ring's own grip: an artist can be pressed */
+  z-index: 4;
+  pointer-events: none;
+  translate: 0 -50%;
+  transform-origin: 0 50%;
+  /* out to the wall (RHO), then along it: it leans out by atan(1 / FLARE). Set at
+     twice the size, so it is still sharp at the near end */
+  transform: translateX(calc(var(--m) * 0.285)) rotateY(-33.69deg)
+    translateX(calc(var(--m) * 0.03)) scale(0.5);
+  --u: calc(var(--m) * 2);
+}
+.arm {
+  display: grid;
+  align-content: center;
+  gap: calc(var(--u) * 0.008);
+  width: calc(var(--u) * var(--reach, 0.32));
+  /* as wide as the slot in the shader */
+  --t: var(--z-ring-title, 1);
+  height: calc(var(--u) * 0.124 * var(--t));
+  color: var(--acid);
+  white-space: nowrap;
+}
+.arm b {
+  --size: clamp(
+    0.024 * var(--t),
+    var(--reach, 0.32) / var(--em) * 0.98,
+    0.07 * var(--t)
+  );
+  overflow: hidden;
+  padding-bottom: 0.04em;
+  font: 400 calc(var(--u) * var(--size)) / 1 var(--tall);
+  text-overflow: ellipsis;
+}
+/* two lines: closer to the artist, and taller line boxes, or the strokes of Chinese
+   are cut at the foot */
+.arm.two {
+  gap: calc(var(--u) * 0.004);
+}
+.arm.two b {
+  --size: clamp(
+    0.03 * min(1, var(--t)),
+    var(--reach, 0.32) / var(--em) * 0.98,
+    0.036 * var(--t)
+  );
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.1;
+  text-wrap: balance;
+  white-space: normal;
+}
+.arm i {
+  font-style: normal;
+}
+.arm small {
+  overflow: hidden;
+  font: calc(var(--u) * 0.0165 * var(--t)) / 1.1 var(--mono);
+  letter-spacing: 0.12em;
+  color: var(--text);
+  text-overflow: ellipsis;
+}
+.arm b i::after,
+.arm small::after,
+.arm button::after {
+  content: attr(data-t);
+}
+/* small print, but a finger's height to press: from the title's foot to past
+   the slot's edge */
+.arm small:has(> button) {
+  margin: calc(var(--u) * -0.022) 0 calc(var(--u) * -0.034);
+  padding: calc(var(--u) * 0.022) 0 calc(var(--u) * 0.034);
+}
+.arm button {
+  margin: calc(var(--u) * -0.022) 0.6em calc(var(--u) * -0.034) 0;
+  padding: calc(var(--u) * 0.022) 0 calc(var(--u) * 0.034);
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.arm button:is(:hover, :active, :focus-visible):not(:disabled) {
+  background: none;
+  color: var(--acid);
+}
+.arm button:focus-visible {
+  outline: 0;
+  text-decoration: underline;
+}
+/* it comes out of the cover as the ring opens */
+.ring-opening .arm > * {
+  animation: act-run 260ms steps(8) 200ms backwards;
+}
 /* black strip over the ring: the codes, then the MV mark and the time, then the
    loop mode and the volume, then the window's caption buttons. In the split the
    half of it that lies over the cover shows: the row stays as long as the window
@@ -1113,6 +1219,8 @@ html:not(.ring-view) .plate-head .codes {
   display: none;
 }
 .item-label {
+  /* Korean stands higher than its line */
+  padding-block: 4px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -1794,6 +1902,12 @@ html:not(.ring-view) .plate-head .codes {
   letter-spacing: 0;
   color: var(--dim);
 }
+/* the ring of an Å stands over its line, and the row is no higher for it */
+.list > button :is(b, small),
+.web-row :is(b, small) {
+  margin-top: -3px;
+  padding-top: 3px;
+}
 .list > button:hover:not(:disabled, .active),
 .web-row > button:hover:not(:disabled, .active) {
   background: var(--slab);
@@ -2257,6 +2371,40 @@ output {
   font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
+}
+/* with something to choose in it */
+output.slow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 4px 4px 14px;
+  text-wrap: balance;
+}
+output.slow > button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 10px;
+  background: #151517;
+  color: var(--pink);
+  font: inherit;
+  pointer-events: auto;
+}
+output.slow > button:has(svg) {
+  margin-left: -6px;
+  padding: 0;
+  background: none;
+  color: inherit;
+}
+output.slow > button:is(:hover, :focus-visible) {
+  background: #fff;
+  color: #151517;
+}
+output.slow svg {
+  width: 16px;
+  height: 16px;
 }
 .ring-view #root:has(.plate) output {
   visibility: visible;
@@ -3146,8 +3294,9 @@ dialog.arc {
   max-height: none;
   margin: 0;
   padding: 0;
+  /* or the browser draws its own, all round the wall */
+  border: 0;
   background: #050409;
-  clip-path: none;
   overflow: hidden;
   outline: 0;
   user-select: none;

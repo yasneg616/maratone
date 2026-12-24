@@ -681,9 +681,12 @@ class Wear {
    it looks: at 0 it is a straight tube, and the wider it opens (with ROWS raised
    to match) the longer the lens and the nearer it comes to a flat disc. The rim
    stays at about 0.72: there the wall is now 1.24 times as near as the cover.
-   The disc and the green line in relay.css (.orbit) go with RHO. */
+   The disc and the green line in relay.css (.orbit) go with RHO, and the title that
+   lies on the wall (.orbit-arm) with all three. */
 const RHO = 0.285
 const FLARE = 1.5
+/** how wide the slot for that title is, as wide at the cover as at the rim */
+const SLOT = 0.124
 /** wall rows from the far end to the eye */
 const ROWS = 245
 /** how much wider each of the shells behind the wall is */
@@ -719,6 +722,7 @@ uniform vec4 twin;
 uniform vec2 up;
 uniform float focus;
 uniform float grow;
+uniform float gap;
 uniform sampler2D fans;
 uniform vec4 lift;
 uniform vec4 plain[3];
@@ -846,6 +850,11 @@ void wall(vec2 s, float rho) {
   across = z * (t - e * dot(t, p) / face) / (TAU * rad);
   u = atan(w.y, w.x) / TAU + 1.;
 }
+// the slot of a title on the wall is cut along it, all the way to the eye
+bool slot(vec2 o) {
+  vec2 d = e * rad + o * z;
+  return d.x > 0. && abs(d.y) < gap;
+}
 void main() {
   vec2 f = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y);
   vec2 room = vec2(size.x, size.y - top);
@@ -879,7 +888,7 @@ void main() {
         float a = turn + float(i) * 2.39996;
         vec2 o = vec2(cos(a), sin(a)) * sqrt((float(i) + .5) / ${taps}.) * wide;
         float w = v + dot(e, o) * vr;
-        if (w < 0. || w >= ${R}. || w + slide < 0.) continue;
+        if (w < 0. || w >= ${R}. || w + slide < 0. || slot(o)) continue;
         float col = u + dot(across, o);
         c += print(col, w, spin, lit, by);
       }
@@ -898,7 +907,7 @@ void main() {
           vec2 o = vec2(cos(a), sin(a)) * px * 1.1;
           float w = v + dot(e, o) * vr;
           float col = u + dot(across, o);
-          if (w < 0.) continue;
+          if (w < 0. || slot(o)) continue;
           vec3 f = slab(col - spin, 1.);
           vec2 at = vec2(col - spin - f.x / ${A}., w - f.y);
           if (f.z < .5 || at.y < 0. || at.y >= 52.) continue;
@@ -970,6 +979,7 @@ function painter(canvas: HTMLCanvasElement, { taps, shells }: Effort) {
     up: at('up'),
     focus: at('focus'),
     grow: at('grow'),
+    gap: at('gap'),
     lift: at('lift'),
     plain: at('plain'),
     calm: at('calm'),
@@ -1075,6 +1085,7 @@ function painter(canvas: HTMLCanvasElement, { taps, shells }: Effort) {
       gl.uniform1f(u.focus, over.focus)
       gl.uniform4f(u.lift, lift[0].turn, lift[0].out, lift[1].turn, lift[1].out)
       gl.uniform1f(u.grow, scaleOf('ring'))
+      gl.uniform1f(u.gap, over.gap)
       gl.uniform4fv(u.plain, over.plain)
       sheet.paint()
     },
@@ -1119,6 +1130,8 @@ type Over = {
   focus: number
   /** three boxes, left, top, right and bottom: the title, the artist and the logo */
   plain: Float32Array
+  /** half as wide as the slot for a title on the wall, or 0 */
+  gap: number
 }
 /** Where the eye stands off the funnel's axis, and how far the wall has come. */
 type View = { x: number; y: number; slide: number }
@@ -1210,6 +1223,8 @@ export function Rings(props: {
     const plate = canvas.parentElement!
     const orbit = plate.querySelector<HTMLElement>('.orbit')!
     const seam = () => document.querySelector<HTMLElement>('.seam')
+    /** the title that lies on the wall, if it is not in the corner */
+    const arm = orbit.querySelector<HTMLElement>('.orbit-arm')
     const camera = new Camera()
     const { hand } = now.current
     let turned = hand.turn
@@ -1275,6 +1290,7 @@ export function Rings(props: {
       spots: [top0, top0],
       focus: 1.07,
       plain: new Float32Array(12),
+      gap: 0,
     }
     /** the boxes for `over.plain`, for a ring in the middle of the plate */
     let plain: number[] = []
@@ -1311,12 +1327,20 @@ export function Rings(props: {
       fitName(plate, { x, y, r: unit * 0.302 }, logo, p.right - aside())
       // from the middle of the plate, which stays while the ring is pushed aside
       const middle = p.left + p.width / 2
-      plain = [...nameBoxes(plate), logo].flatMap((b) => [
+      plain = [logo, ...nameBoxes(plate)].flatMap((b) => [
         (b.left - middle) / unit - 0.03,
         (b.top - y) / unit - 0.03,
         (b.right - middle) / unit + 0.03,
         (b.bottom - y) / unit + 0.03,
       ])
+      if (arm) {
+        over.gap = (SLOT / 2) * scaleOf('ring-title')
+        // it has the wall as far as the rim, or the grip at the window's edge
+        const grip = aside() ? 0 : 46
+        const far = Math.min(0.76, (p.right - aside() - grip - x) / unit - 0.03)
+        const q = ((far - RHO) / (FLARE + far)) * Math.hypot(1, FLARE)
+        arm.style.setProperty('--reach', (q - 0.03).toFixed(4))
+      }
       owed = true
     }
     /** What the words must stay inside of and clear of, at rest. */
@@ -1332,6 +1356,17 @@ export function Rings(props: {
           top: -side / 2,
           bottom: side / 2,
         },
+        // the slot on the screen grows a little towards the rim
+        ...(arm
+          ? [
+              {
+                left: 0,
+                right: 2,
+                top: -1.24 * over.gap,
+                bottom: 1.24 * over.gap,
+              },
+            ]
+          : []),
         ...nameBoxes(plate).map((b) => ({
           left: -wide,
           top: -9,
@@ -1582,7 +1617,8 @@ export function Rings(props: {
     size.observe(canvas)
     // the quality comes later than the song, and takes its room from the title
     const longer = new ResizeObserver(() => canvas.width && name())
-    longer.observe(plate.querySelector('.ring-title')!)
+    const title = plate.querySelector('.ring-title')
+    if (title) longer.observe(title)
     // what lies behind it is uncovered or covered again: faults bring the line to a
     // place that will still be in sight
     const wake = () => {

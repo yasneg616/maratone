@@ -1,28 +1,18 @@
-import { useLayoutEffect, useRef } from 'react'
-import { fitTitle, motionOn, Tall, type Singer } from './frame'
+import {
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore,
+  type CSSProperties,
+  type RefObject,
+} from 'react'
+import { fitTitle, motionOn, TALL, Tall, tallWidth, type Singer } from './frame'
 import { OUT } from './moves'
+import { useScale } from './sizes'
+import { useChoice } from './store'
 
-/**
- * The song in the 环盘视图: the title and the artist of the console, in the very
- * same place and type, in green on the ring's black. The plate that is drawn over
- * the console wipes the one into the other, so they never leave: they change
- * colour along its edge. The ring is seen right behind them; where it passes there
- * it is of the colour that they stand out from (rings.tsx).
- */
-export function Name({
-  title,
-  artist,
-  artists,
-}: {
-  title: string
-  artist: string
-  artists?: Singer[]
-}) {
-  const box = useRef<HTMLDivElement>(null)
-  const { style, fine } = fitTitle(title)
-  const key = title + '|' + artist
+/** another song is typed in; the one that the ring was opened with stands there */
+function useTyped(box: RefObject<HTMLElement | null>, key: string) {
   const was = useRef(key)
-  // another song is typed in; the one that the ring was opened with stands there
   useLayoutEffect(() => {
     if (was.current === key) return
     was.current = key
@@ -42,6 +32,90 @@ export function Name({
       ),
     )
   }, [key])
+}
+
+/** Whether the title is an arm on the ring (below), and not in the corner. */
+export function useArm() {
+  const tall = useSyncExternalStore(
+    (f) => {
+      const query = matchMedia(TALL)
+      query.addEventListener('change', f)
+      return () => query.removeEventListener('change', f)
+    },
+    () => matchMedia(TALL).matches,
+  )
+  return useChoice('ring-name') === 'arm' && !tall
+}
+/**
+ * The song like the arm of a record player: the title with the artist under it,
+ * printed on the funnel's wall at three o'clock in the slot that the shader cuts for
+ * them (rings.tsx). A title that would come out small on one line takes two.
+ */
+export function Arm({
+  title,
+  artist,
+  artists,
+}: {
+  title: string
+  artist: string
+  artists?: Singer[]
+}) {
+  const box = useRef<HTMLDivElement>(null)
+  const { all, longest } = tallWidth(title)
+  const size = useScale('ring-title')
+  // drawn larger, it runs out of wall sooner
+  const two = all > 7.4 / Math.max(1, size) && longest < all * 0.8
+  const em = Math.max(two ? Math.max(longest, all * 0.58) : all, 1)
+  useTyped(box, title + '|' + artist)
+  return (
+    <div className="orbit-arm">
+      <div
+        ref={box}
+        className={two ? 'arm two' : 'arm'}
+        style={{ '--em': em.toFixed(2) } as CSSProperties}
+      >
+        <b aria-hidden="true">
+          <Tall text={title} ghost />
+        </b>
+        {artists?.some((a) => a.visit) ? (
+          <small>
+            {artists.map((a, i) => (
+              <button
+                key={i}
+                aria-label={a.name}
+                data-t={(i ? '/ ' : '') + a.name}
+                disabled={!a.visit}
+                onClick={a.visit}
+              />
+            ))}
+          </small>
+        ) : (
+          <small data-t={artist} aria-hidden="true" />
+        )}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * The song in the 环盘视图: the title and the artist of the console, in the very
+ * same place and type, in green on the ring's black. The plate that is drawn over
+ * the console wipes the one into the other, so they never leave: they change
+ * colour along its edge. The ring is seen right behind them; where it passes there
+ * it is of the colour that they stand out from (rings.tsx).
+ */
+export function Name({
+  title,
+  artist,
+  artists,
+}: {
+  title: string
+  artist: string
+  artists?: Singer[]
+}) {
+  const box = useRef<HTMLDivElement>(null)
+  const { style, fine } = fitTitle(title)
+  useTyped(box, title + '|' + artist)
   return (
     <div className="ring-name">
       <div className="ring-name-in" ref={box}>

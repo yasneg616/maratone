@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="elsewhere">여기서는 %s 을(를) 열 수 없습니다. 전화번호 등 다른 방법으로 로그인해 주세요</string>
+    <string name="unreadable">휴대폰 저장공간이나 SD 카드에 있는 폴더만 추가할 수 있습니다</string>
 </resources>

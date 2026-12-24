@@ -42,11 +42,13 @@ function account({ session }) {
     if (!net.up) throw Error('net::ERR_INTERNET_DISCONNECTED')
     if (url.endsWith('player/url/v1')) {
       net.songs++
-      const [id] = JSON.parse(new URLSearchParams(opts.body).get('ids'))
+      const asked = new URLSearchParams(opts.body)
+      const [id] = JSON.parse(asked.get('ids'))
+      const level = asked.get('level')
       // a new address every time, as the platforms give them
       const address = `https://m10.music.126.net/${id}-${net.songs}.wav`
       return Response.json({
-        data: [{ code: 200, id, url: address, level: 'standard' }],
+        data: [{ code: 200, id, url: address, level, br: 999000 }],
       })
     }
     const name = Object.keys(answers).find((name) => url.endsWith(name))
@@ -248,6 +250,48 @@ async function test() {
     await p.waitForTimeout(1500)
     await called('曲目3')
     await plays(1)
+
+    // the song arrives too slowly for 无损: after some stops it is said, and a lower one
+    // goes on at the same place
+    await p.selectOption('select[aria-label=音质]', 'lossless')
+    await p.waitForTimeout(400)
+    await plays((await heard()).at + 1.6)
+    const stops = async (n) => {
+      for (let i = 0; i < n; i++)
+        await p.evaluate(async () => {
+          const a = document.querySelector('audio')
+          a.dispatchEvent(new Event('waiting'))
+          await new Promise((done) => setTimeout(done, 320))
+          a.dispatchEvent(new Event('playing'))
+        })
+    }
+    await stops(2)
+    assert.equal(await p.locator('.deck output').count(), 0)
+    await stops(1)
+    await said('歌曲传得太慢')
+    await p.screenshot({ path: 'test-output/network-slow.png' })
+    const place = (await heard()).at
+    await p.getByRole('button', { name: '改用：极高' }).click()
+    await said('')
+    await p.waitForFunction(() =>
+      document.querySelector('.quality').textContent.includes('实际 极高'),
+    )
+    await plays(place)
+    assert((await heard()).at < place + 5, 'it goes on where it was')
+    assert.match(
+      await p.evaluate(() => localStorage.getItem('steps')),
+      /sound broke off 3 times, 1\.\d s, lossless 999 kbps/,
+    )
+    // whoever does not want to know is not told again
+    await plays((await heard()).at + 1.6)
+    await stops(3)
+    await said('歌曲传得太慢')
+    await p
+      .locator('.deck output')
+      .getByRole('button', { name: '关闭' })
+      .click()
+    await stops(3)
+    await said('')
 
     // what the platform refuses is no matter of the network
     await app.evaluate(({ session }) => {

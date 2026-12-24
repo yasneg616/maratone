@@ -620,6 +620,19 @@ async function test() {
     await click('沉浸模式')
     await mv('MV 1080P · SYNC')
     await p.waitForFunction(() => !document.querySelector('.arc.intro'))
+    // it reaches the edges, with nothing of the browser's own round it
+    assert.deepEqual(
+      await p.evaluate(() => {
+        const wall = document.querySelector('.arc-wall').getBoundingClientRect()
+        return [
+          wall.left,
+          wall.top,
+          Math.round(wall.width - innerWidth),
+          Math.round(wall.height - innerHeight),
+        ]
+      }),
+      [0, 0, 0, 0],
+    )
     // on a slow machine the controls have gone by now: the mouse brings them back
     await p.mouse.move(600, 300)
     await p.mouse.move(620, 310)

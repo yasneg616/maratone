@@ -504,6 +504,7 @@ function Reset() {
 }
 
 const hits = { s: '小', m: '标准', l: '大' }
+const names = { corner: '左上角', arm: '圆环上的唱针' }
 const openings = { full: '完整 · 11 秒', short: '精简 · 3 秒', off: '不播放' }
 /** Where the music of this computer lies. */
 function Folders() {
@@ -678,6 +679,14 @@ function Sheet({ report }: { report: () => void }) {
           names={hits}
           label={tr('圆环律动幅度')}
           hint={tr('扇形弹出和摆动的大小。')}
+        />
+        <Pick
+          name="ring-name"
+          names={names}
+          label={tr('环盘里歌名的样式')}
+          hint={tr(
+            '唱针：歌名带透视，贴着圆环内壁从封面伸出来。竖屏太窄，仍在左上角。',
+          )}
         />
         <Switch
           name="fx"

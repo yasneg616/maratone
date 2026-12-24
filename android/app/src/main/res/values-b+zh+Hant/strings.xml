@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="elsewhere">這裡打不開 %s，請換一種登入方式，例如手機號碼</string>
+    <string name="unreadable">只能加入手機儲存空間或記憶卡裡的資料夾</string>
 </resources>

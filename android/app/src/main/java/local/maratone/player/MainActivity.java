@@ -51,6 +51,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -62,15 +63,19 @@ import java.util.regex.Pattern;
  */
 public class MainActivity extends Activity {
     /** Reserved by Android for pages that an app serves to itself. */
-    private static final String HOST = "appassets.androidplatform.net";
+    static final String HOST = "appassets.androidplatform.net";
     private static final Pattern RANGE = Pattern.compile("bytes=(\\d+)-");
+    /** a part of a file: from where, and how much */
+    private static final Pattern PART = Pattern.compile("/(\\d+)-(\\d+)(/.*)");
     private static final int PICK = 1;
+    private static final int FOLDER = 2;
     /** How long a page may go on without an answer once the system has noticed, in ms;
         that takes it 5 s after a touch. */
     private static final int PATIENCE = 5000;
     private static MainActivity live;
 
     private final Handler main = new Handler(Looper.getMainLooper());
+    private Files files;
     private FrameLayout root;
     private WebView page;
     private String agent;
@@ -89,6 +94,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         live = this;
+        files = new Files(this);
         root = new FrameLayout(this);
         root.setBackgroundColor(getColor(R.color.ink));
         setContentView(root);
@@ -157,6 +163,13 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == FOLDER) {
+            Uri tree = result == RESULT_OK && data != null ? data.getData() : null;
+            String folder = tree == null ? null : files.take(tree);
+            if (tree != null && folder == null)
+                Toast.makeText(this, R.string.unreadable, Toast.LENGTH_LONG).show();
+            tell("folder(" + JSONObject.quote(folder) + ")");
+        }
         if (request != PICK || picking == null) return;
         Uri[] files = null;
         if (result == RESULT_OK && data != null) {
@@ -168,6 +181,14 @@ public class MainActivity extends Activity {
         }
         picking.onReceiveValue(files);
         picking = null;
+    }
+
+    private void choose() {
+        try {
+            startActivityForResult(Files.ask(), FOLDER);
+        } catch (ActivityNotFoundException e) {
+            tell("folder('')");
+        }
     }
 
     /** Status and navigation bar away, and the phone may be turned on its side. */
@@ -358,6 +379,38 @@ public class MainActivity extends Activity {
             return getSystemService(ConnectivityManager.class).isActiveNetworkMetered();
         }
 
+        /** Asks for a folder with music; shell.folder is told which. */
+        @JavascriptInterface
+        public void pick() {
+            main.post(MainActivity.this::choose);
+        }
+
+        @JavascriptInterface
+        public void keep(String folders) throws JSONException {
+            files.keep(folders);
+        }
+
+        // The page's own files. What goes wrong here is an error over there.
+        @JavascriptInterface
+        public void write(String path, String data, boolean coded) throws IOException {
+            files.write(path, data, coded);
+        }
+
+        @JavascriptInterface
+        public boolean has(String path) throws IOException {
+            return files.has(path);
+        }
+
+        @JavascriptInterface
+        public void rename(String from, String to) throws IOException {
+            files.rename(from, to);
+        }
+
+        @JavascriptInterface
+        public void remove(String path) throws IOException {
+            files.remove(path);
+        }
+
         @JavascriptInterface
         public void now(String json) throws JSONException {
             JSONObject song = new JSONObject(json);
@@ -398,9 +451,23 @@ public class MainActivity extends Activity {
             Uri url = request.getUrl();
             if (!HOST.equals(url.getHost())) return null;
             String path = url.getPath() == null ? "/" : url.getPath();
-            return path.startsWith("/net/")
-                    ? net(request.getRequestHeaders())
-                    : asset(path, ask(request.getRequestHeaders(), "Range"));
+            if (path.startsWith("/net/")) return net(request.getRequestHeaders());
+            try {
+                if (path.startsWith("/list/")) return whole("application/json",
+                        new ByteArrayInputStream(
+                                files.list(path.substring(5)).getBytes(StandardCharsets.UTF_8)));
+                Matcher part = PART.matcher(path);
+                if (path.startsWith("/part/") && part.find(5)) return whole(type(path),
+                        files.open(part.group(3), Long.parseLong(part.group(1)),
+                                Long.parseLong(part.group(2))));
+                return sent(path, path.startsWith("/file/")
+                                ? files.open(path.substring(5))
+                                : getAssets().open(path.substring(1)),
+                        ask(request.getRequestHeaders(), "Range"));
+            } catch (IOException | RuntimeException e) {
+                // not there, or the card was taken out, or the right to read it is gone
+                return failed(null);
+            }
         }
 
         @Override
@@ -432,7 +499,9 @@ public class MainActivity extends Activity {
             if (end != null || process == null) return;
             end = () -> {
                 if (view != page) return;
-                stuck = process.terminate();
+                // said first: some systems tell of the end before this comes back
+                stuck = true;
+                if (!process.terminate()) stuck = false;
             };
             main.postDelayed(end, PATIENCE);
         }
@@ -444,32 +513,45 @@ public class MainActivity extends Activity {
         }
     }
 
-    private WebResourceResponse asset(String path, String range) {
-        try {
-            InputStream file = getAssets().open(path.substring(1));
-            Map<String, String> headers = new HashMap<>();
-            headers.put("Accept-Ranges", "bytes");
-            Matcher part = RANGE.matcher(range);
-            if (!part.find())
-                return new WebResourceResponse(type(path), null, 200, "OK", headers, file);
-            // The web view goes to the start of the part by itself: it gets the
-            // whole file, and only has to hear that parts are to be had.
-            int size = file.available();
-            headers.put("Content-Range", "bytes " + part.group(1) + "-" + (size - 1) + "/" + size);
-            return new WebResourceResponse(type(path), null, 206, "Partial Content", headers, file);
-        } catch (IOException e) {
-            return failed(null);
-        }
+    private static WebResourceResponse whole(String type, InputStream file) {
+        Map<String, String> headers = new HashMap<>();
+        headers.put("Cache-Control", "no-store");
+        return new WebResourceResponse(type, null, 200, "OK", headers, file);
+    }
+
+    private static WebResourceResponse sent(String path, InputStream file, String range)
+            throws IOException {
+        Map<String, String> headers = new HashMap<>();
+        headers.put("Accept-Ranges", "bytes");
+        Matcher part = RANGE.matcher(range);
+        if (!part.find())
+            return new WebResourceResponse(type(path), null, 200, "OK", headers, file);
+        // The web view goes to the start of the part by itself: it gets the
+        // whole file, and only has to hear that parts are to be had.
+        int size = file.available();
+        headers.put("Content-Range", "bytes " + part.group(1) + "-" + (size - 1) + "/" + size);
+        return new WebResourceResponse(type(path), null, 206, "Partial Content", headers, file);
     }
 
     private static String type(String path) {
-        switch (path.substring(path.lastIndexOf('.') + 1)) {
+        switch (path.substring(path.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT)) {
             case "html": return "text/html";
             case "js": return "text/javascript";
             case "css": return "text/css";
             case "svg": return "image/svg+xml";
-            case "jpg": return "image/jpeg";
+            case "jpg":
+            case "jpeg": return "image/jpeg";
+            case "png": return "image/png";
+            case "webp": return "image/webp";
             case "wav": return "audio/wav";
+            case "mp3": return "audio/mpeg";
+            case "flac": return "audio/flac";
+            case "ogg":
+            case "oga":
+            case "opus": return "audio/ogg";
+            case "m4a": return "audio/mp4";
+            case "aac": return "audio/aac";
+            case "weba": return "audio/webm";
             case "woff2": return "font/woff2";
             case "ttf": return "font/ttf";
             default: return "application/octet-stream";

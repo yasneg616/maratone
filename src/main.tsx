@@ -109,6 +109,7 @@ import { mix, Order, type Mode } from './order'
 import { addFolder, hasFolders } from './folders'
 import { Sizer } from './sizer'
 import { again } from './again'
+import { useBreaks } from './breaks'
 import { fault, unplugged } from './faults'
 import { Boundary, Said } from './report'
 import { followTint } from './tint'
@@ -175,7 +176,7 @@ declare global {
       kugou: CloudApi
       cloud: CloudApi
       session: (action: string) => Promise<Session | null>
-      /** the music folders of this computer; a phone has none */
+      /** the music folders of this computer or phone */
       library?: LibraryApi
       onLibrary?: (
         fn: (state: { id: number; done: number; total: number }) => void,
@@ -813,6 +814,16 @@ function Player({
   }, [quality])
   /** what the platform has sent, which may be less than what was asked for */
   const [actual, setActual] = useState<{ level?: string; br?: number }>()
+  /** this song arrives more slowly than it is played */
+  const [slow, setSlow] = useState(false)
+  const hushed = useRef(false)
+  useBreaks(
+    audio,
+    [actual?.level, actual?.br && Math.round(actual.br / 1000) + ' kbps']
+      .filter(Boolean)
+      .join(' '),
+    () => setSlow(!hushed.current),
+  )
   const request = useRef(0)
   const [searchId, nextSearch] = useState(0)
   const [keyword, setKeyword] = useState('')
@@ -1542,6 +1553,13 @@ function Player({
   const jump = (to: number) =>
     setPosition((audio.current!.currentTime = to * track.duration))
   const video = track.song?.mv ? track.song : undefined
+  // the next lower one that takes much less: 无损 and Hi-Res are far above the others
+  const lower = (choices[qualityKey] as string[]).slice(
+    0,
+    (choices[qualityKey] as string[]).indexOf(actual?.level || quality),
+  )
+  const less = lower.filter((level) => level !== 'lossless').at(-1)
+  useEffect(() => setSlow(false), [trackKey, quality])
   useStep(
     `track ${index + 1}/${tracks.length}` +
       (track.song ? '' : ' own') +
@@ -1939,6 +1957,30 @@ function Player({
             <Said text={error} report />
           </output>
         )}
+        {slow && !error && (
+          <output className="slow">
+            {tr('歌曲传得太慢，断断续续。')}
+            {less && (
+              <button
+                onClick={() => {
+                  setSlow(false)
+                  choose(qualityKey, less)
+                }}
+              >
+                {tr('改用：') + tr(qualities[less])}
+              </button>
+            )}
+            <button
+              aria-label={tr('关闭')}
+              onClick={() => {
+                hushed.current = true
+                setSlow(false)
+              }}
+            >
+              <X />
+            </button>
+          </output>
+        )}
         <Seek ratio={position / track.duration}>
           <input
             aria-label={tr('进度')}
@@ -2187,6 +2229,11 @@ function Player({
                     {tr('添加音乐文件夹')}
                     <small>
                       {tr('会一直留在音乐库里，子文件夹也会读取。')}
+                      {window.media.os === 'android' &&
+                        ' ' +
+                          tr(
+                            '安卓系统不允许选择「下载」文件夹本身，可以选它里面的文件夹。',
+                          )}
                     </small>
                   </span>
                 </button>

@@ -825,7 +825,7 @@ export function Cloud({
                     )}
                     {!!folder?.id && (
                       <button
-                        title={tr('只从列表移除，电脑里的文件不会改动。')}
+                        title={tr('只从列表移除，文件本身不会改动。')}
                         onClick={() =>
                           run(async () => {
                             await dropFolder(folder.id)

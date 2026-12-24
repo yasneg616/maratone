@@ -7,7 +7,10 @@
 @media (max-aspect-ratio: 1/1), (max-width: 899px) and (min-height: 560px) {
   :root {
     --lw: 100vw;
-    --cover: min(100vw, calc(46vh * var(--z-cover, 1)));
+    --cover: max(
+      var(--top),
+      min(100vw, 46vh * var(--z-cover, 1), 100vh - 480px)
+    );
     --block: calc(clamp(72px, 9vh, 132px) * var(--z-seam, 1));
     --head: calc(var(--block) / 2 + 12px);
   }
@@ -52,6 +55,26 @@
   output {
     bottom: calc(100% + 100px);
     right: var(--m);
+  }
+  output.slow > button:first-of-type {
+    margin-left: auto;
+  }
+
+  /* what the artist and the count below it leave of the stage is the title's */
+  .bay:not(.open) .stage {
+    container-type: size;
+  }
+  .bay:not(.open) .title {
+    --size: min(
+      calc((100cqw - var(--tag, 0px)) / var(--em)),
+      calc((100cqh - 112px) / var(--rows, 1))
+    );
+  }
+  /* a title that is lower than the choice and the line over it */
+  @container (max-height: 160px) {
+    .bay:not(.open) .title:not(.fine) .quality small {
+      display: none;
+    }
   }
 
   /* ───────── the block, and the ring behind it ───────── */
@@ -112,6 +135,80 @@
     padding-right: var(--m);
   }
 }
+/* the queue and the lyrics need the room more than the cover does: where there is
+   little of it the cover folds away as for the library, and the title goes up into
+   the row of the two keys */
+@media (max-width: 699px) and (max-aspect-ratio: 1/1),
+  (max-aspect-ratio: 1/1) and (max-height: 900px),
+  (max-width: 899px) and (min-height: 560px) and (max-height: 900px) {
+  #root:has(> .bay.open, > .web-slot > .bay.open) {
+    --row: max(48px, calc(44px * var(--z-top, 1)));
+    --cover: var(--top);
+    --head: var(--row);
+  }
+  html:not(.ring-view) #root:has(> .bay.open, > .web-slot > .bay.open) .seam {
+    visibility: hidden;
+  }
+  html:not(.ring-view) #root > .bay.open,
+  html:not(.ring-view) #root > .web-slot:has(> .bay.open) {
+    margin-top: calc(-1 * var(--row));
+  }
+  /* it lies over the title and lets it through */
+  html:not(.ring-view) #root:has(> .bay.open, > .web-slot > .bay.open) .topbar {
+    background: none;
+    pointer-events: none;
+  }
+  html:not(.ring-view)
+    #root:has(> .bay.open, > .web-slot > .bay.open)
+    .topbar
+    > * {
+    pointer-events: auto;
+  }
+  html:not(.ring-view)
+    #root:has(> .bay.open, > .web-slot > .bay.open)
+    .global.open {
+    width: 100%;
+    margin-left: 0;
+  }
+  html:not(.ring-view)
+    #root:has(.global.open):has(> .bay.open, > .web-slot > .bay.open)
+    :is(.tune, .title) {
+    display: none;
+  }
+  html:not(.ring-view)
+    #root:has(.global.open):has(> .bay.open, > .web-slot > .bay.open)
+    .stage {
+    padding-top: calc(var(--row) + 4px);
+  }
+  .bay.open .stage {
+    gap: 8px;
+    padding-block: 10px 12px;
+  }
+  .bay.open .title {
+    --size: min(calc((100cqw - 104px - var(--tag, 0px)) / var(--em)), 8vh);
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    max-width: none;
+    margin-right: 104px;
+    overflow: hidden;
+  }
+  .bay.open .caption {
+    padding-block: 8px 4px;
+  }
+}
+/* and on a phone the quality is chosen where the title has a line for it */
+@media (max-width: 699px) and (max-aspect-ratio: 1/1) {
+  .bay.open .title.title {
+    --tag: 0px;
+  }
+  .bay.open .title .quality {
+    display: none;
+  }
+  .bay.open .title:has(.quality) .han.end {
+    margin-right: -0.24em;
+  }
+}
 @keyframes ring-open-tall {
   from {
     clip-path: inset(0 0 calc(100vh - var(--cover)) 0);
@@ -133,21 +230,10 @@
 
 /* a hand's width: everything in one column, and nothing smaller than a finger */
 @media (max-width: 699px) and (max-aspect-ratio: 1/1) {
-  /* the queue or the lyrics need the room more than the cover does */
-  #root:has(> .bay.open, > .web-slot > .bay.open) {
-    --cover: calc(var(--top) + 17vh * var(--z-cover, 1));
-  }
   :root {
-    --cover: min(100vw, calc(42vh * var(--z-cover, 1)));
-  }
-  /* what the artist and the count below it leave of the stage is the title's */
-  .bay:not(.open) .stage {
-    container-type: size;
-  }
-  .bay:not(.open) .title {
-    --size: min(
-      calc((100cqw - var(--tag, 0px)) / var(--em)),
-      calc((100cqh - 112px) / var(--rows, 1))
+    --cover: max(
+      var(--top),
+      min(100vw, 42vh * var(--z-cover, 1), 100vh - 425px)
     );
   }
   /* a message takes two lines rather than the edge of the screen */
@@ -236,17 +322,25 @@
   .cloud > nav > button {
     height: 42px;
   }
-  /* the playlists: a strip to push along */
+  /* the playlists: a strip to push along, with its name over the first of them */
   .cloud > nav > div:not(.railhead) {
-    flex-direction: row;
-    gap: 6px;
+    display: grid;
+    grid-auto-columns: max-content;
+    grid-auto-flow: column;
+    grid-template-rows: auto auto;
+    gap: 0 6px;
     padding-bottom: 8px;
     overflow: auto hidden;
     border-bottom: 0;
     scrollbar-width: none;
   }
+  .cloud > nav h4 {
+    width: 0;
+    padding: 10px 0 6px;
+    white-space: nowrap;
+  }
   .cloud > nav > div:not(.railhead) > button {
-    flex: none;
+    grid-row: 2;
     grid-template-columns: 36px auto;
     max-width: 200px;
     min-height: 46px;
@@ -257,6 +351,9 @@
   .cloud > nav > div:not(.railhead) > button img {
     width: 38px;
     height: 38px;
+  }
+  .cloud > nav > div:not(.railhead) > button svg {
+    justify-self: center;
   }
   .cloud > nav > div:not(.railhead) > button small {
     display: none;
@@ -270,7 +367,13 @@
     height: 42px;
   }
   .cloud .tools > button[aria-label] {
+    flex: none;
     width: 42px;
+  }
+  /* so that the key which closes all this stays in the same row */
+  .cloud .tools > input {
+    min-width: 80px;
+    width: 0;
   }
   /* the cover beside the name, and the keys in one row under both */
   .summary {
@@ -289,6 +392,9 @@
   }
   .summary h2 {
     font-size: 32px;
+  }
+  .summary p {
+    overflow-wrap: anywhere;
   }
   .summary .tools {
     grid-column: 1 / -1;

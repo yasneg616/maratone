@@ -3,13 +3,14 @@
 //                                  stand-in for MainActivity.java
 //   node android/test.cjs device   in the app itself, on the phone or emulator
 //                                  that adb sees (a debug build, already started)
-// `player`, `words`, `cloud`, `qq` and `kugou` behind that run only those parts;
-// all but the first two ask the real servers of that platform.
+// `player`, `folder`, `words`, `cloud`, `qq` and `kugou` behind that run only those
+// parts; the last three ask the real servers of that platform.
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const { chromium, _android } = require('playwright-core')
 const chinese = require('../test-chinese.cjs')
+const { songs } = require('../test-music.cjs')
 
 const APP = 'local.maratone.player'
 const ORIGIN = 'https://appassets.androidplatform.net'
@@ -120,6 +121,65 @@ async function answer(route) {
     await route.fulfill({ status: 502, headers: { 'x-failed': '1' } })
   }
 }
+/** What Files.java does, with a folder of this computer in place of the phone's. */
+function files() {
+  const box = fs.mkdtempSync(path.join(shots, 'phone-'))
+  const at = (name) => path.join(box, name)
+  const answers = {
+    file: (route, name) => send(route, at(name)),
+    list: (route, name) =>
+      route.fulfill({
+        json: fs
+          .readdirSync(at(name), { withFileTypes: true })
+          .map((entry) => [entry, fs.statSync(at(name + '/' + entry.name))])
+          .map(([entry, { size, mtimeMs }]) => [
+            entry.name,
+            entry.isDirectory(),
+            size,
+            Math.floor(mtimeMs),
+          ]),
+      }),
+    part(route, name) {
+      const [, from, length, rest] = /^\/(\d+)-(\d+)(\/.*)/.exec(name)
+      const body = fs.readFileSync(at(rest))
+      return route.fulfill({ body: body.subarray(+from, +from + +length) })
+    },
+  }
+  return {
+    box,
+    async answer(route, kind, name) {
+      try {
+        await answers[kind](route, name)
+      } catch {
+        await route.fulfill({ status: 502, headers: { 'x-failed': '1' } })
+      }
+    },
+    native: {
+      write(name, data, coded) {
+        fs.mkdirSync(path.dirname(at(name)), { recursive: true })
+        fs.writeFileSync(at(name), data, coded ? 'base64' : 'utf8')
+      },
+      has: (name) => fs.existsSync(at(name)),
+      rename: (from, to) => fs.renameSync(at(from), at(to)),
+      remove: (name) => fs.rmSync(at(name), { force: true }),
+    },
+  }
+}
+function send(route, file) {
+  const body = fs.readFileSync(file)
+  const start = /bytes=(\d+)-/.exec(route.request().headers().range)?.[1]
+  return route.fulfill({
+    status: start ? 206 : 200,
+    contentType: types[path.extname(file)],
+    headers: {
+      'Accept-Ranges': 'bytes',
+      ...(start && {
+        'Content-Range': `bytes ${start}-${body.length - 1}/${body.length}`,
+      }),
+    },
+    body: start ? body.subarray(Number(start)) : body,
+  })
+}
 async function browser() {
   const channel = fs.existsSync('/usr/bin/google-chrome')
     ? 'chrome'
@@ -154,25 +214,22 @@ async function browser() {
       now: (song) => (told.now = JSON.parse(song)),
       metered: () => !!told.metered,
       report: (url) => !!(told.report = url),
+      pick: () => setTimeout(() => shell.folder(told.folder || ''), 300),
+      keep: (folders) => (told.kept = JSON.parse(folders)),
+      write: (...all) => disk('write', ...all),
+      has: (...all) => disk('has', ...all),
+      rename: (...all) => disk('rename', ...all),
+      remove: (...all) => disk('remove', ...all),
     }
   })
+  const own = files()
+  await phone.exposeFunction('disk', (what, ...all) => own.native[what](...all))
   await phone.route(ORIGIN + '/**', (route) => {
     const { pathname } = new URL(route.request().url())
     if (pathname.startsWith('/net/')) return answer(route)
-    const file = path.join(__dirname, 'app/src/main/assets', pathname)
-    const body = fs.readFileSync(file)
-    const start = /bytes=(\d+)-/.exec(route.request().headers().range)?.[1]
-    return route.fulfill({
-      status: start ? 206 : 200,
-      contentType: types[path.extname(file)],
-      headers: {
-        'Accept-Ranges': 'bytes',
-        ...(start && {
-          'Content-Range': `bytes ${start}-${body.length - 1}/${body.length}`,
-        }),
-      },
-      body: start ? body.subarray(Number(start)) : body,
-    })
+    const [, kind, name] = /^\/(file|list|part)(\/.*)/.exec(pathname) || []
+    if (kind) return own.answer(route, kind, decodeURIComponent(name))
+    return send(route, path.join(__dirname, 'app/src/main/assets', pathname))
   })
   await phone.route('https://m7.music.126.net/7.wav', (route) =>
     route.fulfill({
@@ -183,7 +240,7 @@ async function browser() {
   )
   const page = await phone.newPage()
   await page.goto(ORIGIN + '/index.html')
-  return { page, close: () => app.close() }
+  return { page, box: own.box, close: () => app.close() }
 }
 async function phone() {
   const [it] = await _android.devices()
@@ -192,14 +249,21 @@ async function phone() {
   const page = await view.page()
   return {
     page,
-    shell: async (line) => (await it.shell(line)).toString(),
+    // it counts letters where the phone counts bytes, and the end would be missing
+    shell: async (line) =>
+      (
+        await it.shell(line + ' '.repeat(Buffer.byteLength(line) - line.length))
+      ).toString(),
+    push: (file, to) => it.push(file, to),
     screen: () => it.screenshot(),
     close: () => it.close(),
   }
 }
 
 async function test(part) {
-  let { page, shell, screen, close } = await (device ? phone() : browser())
+  let { page, box, shell, push, screen, close } = await (device
+    ? phone()
+    : browser())
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.setDefaultTimeout(process.env.CI ? 60000 : device ? 30000 : 8000)
@@ -506,6 +570,19 @@ async function test(part) {
     await page.waitForTimeout(3500)
     if (!device) assert.equal(await page.evaluate(() => told.immersive), true)
     await shot('immersive')
+    // it reaches the edges, with nothing of the browser's own round it
+    assert.deepEqual(
+      await page.evaluate(() => {
+        const wall = document.querySelector('.arc-wall').getBoundingClientRect()
+        return [
+          wall.left,
+          wall.top,
+          Math.round(wall.width - innerWidth),
+          Math.round(wall.height - innerHeight),
+        ]
+      }),
+      [0, 0, 0, 0],
+    )
     // every corner is square, here and in the rest
     assert.deepEqual(
       await page.evaluate(() =>
@@ -582,8 +659,211 @@ async function test(part) {
     const [, then] = (await log.textContent()).split('- before the restart of ')
     console.log(then.trim())
     assert.match(then, /\d track \d+\/\d+[\s\S]+still going\n- steps\n/)
+    // the next part begins without the report over it
+    await page.evaluate(() => shell.back())
+    await page.waitForSelector('dialog.fault', { state: 'detached' })
     console.log('Came back after it had stopped')
   }
+  /** A folder with music on the phone: chosen in the system's own dialog, read like
+      on a computer, played, still there after a new start, and taken off again. */
+  async function folder() {
+    const music = '/storage/emulated/0/Music/MARATONE 测试'
+    const made = fs.mkdtempSync(path.join(shots, 'music-'))
+    songs(made)
+    const every = fs
+      .readdirSync(made, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => path.join(entry.parentPath, entry.name))
+    for (const file of every) {
+      const to = music + '/' + path.relative(made, file).replaceAll('\\', '/')
+      if (device) {
+        await shell(`mkdir -p '${path.posix.dirname(to)}'`)
+        await push(file, to)
+      } else {
+        fs.mkdirSync(path.dirname(path.join(box, to)), { recursive: true })
+        fs.copyFileSync(file, path.join(box, to))
+      }
+    }
+    /** What the system shows, which is no page: it is read and pressed by its text. */
+    const system = async (words, optional) => {
+      for (let i = 0; i < (optional ? 4 : 20); i++) {
+        await shell('uiautomator dump /sdcard/window.xml')
+        const window = await shell('cat /sdcard/window.xml')
+        for (const [node] of window.matchAll(/<node [^>]*>/g)) {
+          const text = /text="([^"]*)"/.exec(node)[1]
+          if (!words.test(text)) continue
+          const [x, y, right, bottom] = /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)/
+            .exec(node)
+            .slice(1)
+            .map(Number)
+          await shell(`input tap ${(x + right) >> 1} ${(y + bottom) >> 1}`)
+          await page.waitForTimeout(900)
+          return true
+        }
+        await page.waitForTimeout(700)
+      }
+      if (!optional) throw Error('The system does not show ' + words)
+    }
+    const add = page.getByRole('button', { name: '添加音乐文件夹' })
+    const open = async () => {
+      await tap(page.locator('.rail button').nth(1))
+      await add.waitFor()
+      await page.waitForTimeout(600)
+    }
+    await open()
+    // left without a choice, nothing has changed
+    await tap(add)
+    if (device) {
+      await page.waitForTimeout(2500)
+      await shot('folder-system')
+      // the key first leads out of the folder that it was opened in
+      const front = () => shell('dumpsys activity activities | grep Resumed')
+      for (let i = 0; i < 6 && !(await front()).includes(APP); i++) {
+        await shell('input keyevent BACK')
+        await page.waitForTimeout(900)
+      }
+    }
+    await page.waitForTimeout(900)
+    assert.equal(await page.locator('.folders button').count(), 1)
+    assert.ok(await add.isEnabled(), 'it waits for a folder that never comes')
+
+    if (!device) await page.evaluate((to) => (told.folder = to), music)
+    await tap(add)
+    if (device) {
+      // it opens in the folder for music where the system lets it
+      if (!(await system(/^MARATONE 测试$/, true))) {
+        await system(/^(Music|音乐)$/)
+        await system(/^MARATONE 测试$/)
+      }
+      await system(/^(use this folder|使用此文件夹|選取這個資料夾)$/i)
+      await system(/^(allow|允许|允許)$/i)
+    }
+    const row = page.locator('.songrow')
+    await row.nth(2).waitFor({ timeout: 30000 })
+    // by number, not by file name; the folder in it comes after
+    const read = () =>
+      page
+        .locator('.songrow b')
+        .allTextContents()
+        .then((all) => all.join())
+    assert.equal(await read(), '夜航,晨光,深海 #1')
+    await page.getByText(/有些文件的格式无法播放/).waitFor()
+    // out of sight a picture is not fetched, and nobody says when it comes
+    await row.last().scrollIntoViewIfNeeded()
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll('.songrow img')].every(
+        (img) => img.complete && img.naturalWidth,
+      ),
+    )
+    const pictures = await row
+      .locator('img')
+      .evaluateAll((all) => all.map((img) => img.src))
+    // the same picture twice, kept once; the third lies beside its song
+    assert.match(pictures[0], /\/file\/home\/covers\/\w+\.jpg$/)
+    assert.equal(pictures[1], pictures[0])
+    assert.match(pictures[2], /\/CD%202\/cover\.jpg$/)
+    await fits()
+    await shot('folder')
+
+    await tap(row.first().locator('button').first())
+    await moving()
+    assert.equal(await title(), '夜航')
+    // any part of it can be gone to
+    await page.evaluate(
+      () => (document.querySelector('audio').currentTime = 20),
+    )
+    await page.waitForFunction(
+      () => document.querySelector('audio').currentTime > 20.3,
+    )
+    await tap(page.locator('.rail button').first())
+    await tap(page.getByRole('button', { name: '歌词', exact: true }).first())
+    await page.getByText('第二句').first().waitFor()
+    await shot('folder-words')
+    console.log('The sound of a file can be heard by the ring:', await heard())
+    await page.evaluate(() => shell.command('next'))
+    await page.waitForFunction(
+      () => document.querySelector('h1').textContent === '晨光',
+    )
+    await moving()
+    if (device) {
+      // the notification has the song and its picture
+      const session = await shell('dumpsys media_session')
+      assert.match(session, /晨光/)
+      await page.evaluate(() => shell.command('toggle'))
+      await close()
+      const [it] = await _android.devices()
+      // as it is ended in life: out of sight first, and some time later
+      await it.shell('input keyevent KEYCODE_HOME')
+      await new Promise((done) => setTimeout(done, 8000))
+      await it.shell(`am force-stop ${APP}`)
+      await it.shell(`am start -W -n ${APP}/.MainActivity`)
+      await new Promise((done) => setTimeout(done, 9000))
+      await it.close()
+      ;({ page, shell, push, screen, close } = await phone())
+      page.on('pageerror', (e) => errors.push(e.message))
+      page.setDefaultTimeout(60000)
+    } else await page.reload()
+    const opening = page.locator('.opening')
+    if (await opening.count()) await opening.click().catch(() => {})
+    await opening.waitFor({ state: 'detached' })
+
+    // started again: the song goes on, and the folder is still open to it
+    await page.waitForFunction(
+      () => document.querySelector('h1').textContent === '晨光',
+    )
+    await press('播放')
+    await moving()
+    await page.evaluate(() => shell.command('toggle'))
+    await tap(page.locator('.rail button').nth(1))
+    await tap(
+      page.locator('.folders').getByRole('button', { name: 'MARATONE 测试' }),
+    )
+    await page.locator('.songrow').nth(2).waitFor()
+    assert.equal(await read(), '夜航,晨光,深海 #1')
+
+    // a file that has gone is gone here too, and the rest stays
+    if (device) await shell(`rm '${music}/a.wav'`)
+    else fs.rmSync(path.join(box, music, 'a.wav'))
+    await press('重新扫描')
+    await page.waitForFunction(
+      () => document.querySelectorAll('.songrow').length === 2,
+    )
+    assert.equal(await read(), '夜航,深海 #1')
+    // taken away as a whole, it says so
+    if (device) await shell(`mv '${music}' '${music} weg'`)
+    else fs.renameSync(path.join(box, music), path.join(box, music + ' weg'))
+    await press('重新扫描')
+    await page.getByText(/找不到这个文件夹/).waitFor()
+    await shot('folder-gone')
+    if (device) await shell(`mv '${music} weg' '${music}'`)
+    else fs.renameSync(path.join(box, music + ' weg'), path.join(box, music))
+    await press('重新扫描')
+    await page.locator('.songrow').nth(1).waitFor()
+    await press('移除文件夹')
+    await page.waitForFunction(
+      () => document.querySelectorAll('.folders button').length === 1,
+    )
+    if (device) {
+      // and the system knows that it is not read any more
+      const rights = await shell('dumpsys activity permissions')
+      assert.doesNotMatch(rights, /tree\/primary%3AMusic%2FMARATONE/)
+      await shell(`rm -r '${music}'`)
+    } else {
+      assert.deepEqual(await page.evaluate(() => told.kept), [])
+      assert.ok(fs.existsSync(path.join(box, music, 'z.wav')))
+    }
+    // the next part begins at the player
+    await tap(page.locator('.rail button').first())
+  }
+  /** Whether the page gets a copy of the sound, as the ring needs one. */
+  const heard = () =>
+    page.evaluate(() => {
+      try {
+        return document.querySelector('audio').captureStream().active
+      } catch (error) {
+        return error.name
+      }
+    })
   /** The chart of a platform, straight from its servers, and its sign-in page. */
   async function platform(name) {
     // the part before this one may have ended in the ring
@@ -659,6 +939,9 @@ async function test(part) {
         }
       }),
     )
+    // the block is put away while the lyrics of the part before are open
+    const words = page.getByRole('button', { name: '歌词', exact: true })
+    if (await page.locator('.bay.open').count()) await tap(words.first())
     // the artist over the ring leads to their page, and the song plays on
     await press('环盘视图')
     await page.waitForTimeout(1200)
@@ -676,6 +959,9 @@ async function test(part) {
   }
   /** Over mobile data no video is fetched before that was agreed to. */
   async function data() {
+    // some emulators are reached over their own Wi-Fi, and would be gone without it
+    if (device && process.env.KEEP_WIFI)
+      return console.log('Not tried: a video over mobile data')
     await tap(page.locator('.rail button').first())
     await page.waitForTimeout(400)
     const asked = page.locator('.arc-ask')
@@ -921,11 +1207,8 @@ async function test(part) {
   }
   try {
     await page.waitForSelector('h1', { state: 'attached' })
-    await (part === 'player'
-      ? player()
-      : part === 'words'
-        ? words()
-        : platform(part))
+    const own = { player, folder, words }[part]
+    await (own ? own() : platform(part))
     assert.deepEqual(errors, [])
     console.log('PASS:', part, device ? 'in the app' : 'at a phone’s size')
   } catch (error) {
@@ -938,7 +1221,12 @@ async function test(part) {
 async function all() {
   fs.mkdirSync(shots, { recursive: true })
   // the made-up song is only on the stand-in's server
-  const every = ['player', ...(device ? [] : ['words']), 'cloud', 'qq', 'kugou']
+  const every = [
+    'player',
+    'folder',
+    ...(device ? [] : ['words']),
+    ...['cloud', 'qq', 'kugou'],
+  ]
   const named = every.filter((part) => process.argv.includes(part))
   const parts = named.length ? named : every
   // one platform that turns this computer away says nothing about the others
@@ -952,7 +1240,10 @@ async function all() {
   else await Promise.all(parts.map(run))
   assert.deepEqual(failed, [])
 }
-all().catch((error) => {
-  console.error(error)
-  process.exitCode = 1
-})
+all()
+  .catch((error) => {
+    console.error(error)
+    process.exitCode = 1
+  })
+  // the sign-in page that was open on the phone would keep it waiting
+  .finally(() => device && process.exit())

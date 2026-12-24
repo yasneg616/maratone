@@ -221,7 +221,8 @@ async function test() {
     await p.keyboard.press('o')
     await p.waitForSelector('html:not(.ring-view)')
 
-    // upright, with little room for it
+    // upright, with little room for it: the cover gives way, and in the smallest
+    // window that somebody can make there are still some songs to be seen
     await app.evaluate(({ BrowserWindow }) => {
       const win = BrowserWindow.getAllWindows()[0]
       win.setMinimumSize(300, 400)
@@ -232,6 +233,33 @@ async function test() {
     await p.evaluate((q) => document.querySelector(q).click(), queue)
     await at(list, 42, 'upright')
     await everywhere(list, 'upright')
+    for (const [width, height] of [
+      [420, 680],
+      [800, 680],
+    ]) {
+      await app.evaluate(
+        ({ BrowserWindow }, size) =>
+          BrowserWindow.getAllWindows()[0].setContentSize(...size),
+        [width, height],
+      )
+      await p.waitForFunction(
+        ([w, h]) => Math.abs(innerWidth - w) < 20 && innerHeight < h + 20,
+        [width, height],
+      )
+      await p.waitForTimeout(500)
+      const { high, row } = await p.evaluate((q) => {
+        const list = document.querySelector(q)
+        return { high: list.clientHeight, row: +list.dataset.high || 47 }
+      }, list)
+      console.log(width + 'x' + height, (high / row).toFixed(1), 'songs')
+      assert(high > 4 * row, 'no room for the queue')
+      assert.equal(
+        await p.evaluate(
+          () => document.querySelector('.bay h1').getClientRects().length > 0,
+        ),
+        true,
+      )
+    }
     assert.deepEqual(errors, [])
     console.log('PASS: a long queue')
   } catch (e) {

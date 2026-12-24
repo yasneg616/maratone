@@ -45,6 +45,8 @@ export const choices = {
   'mv-size': ['1080', '720', '480'],
   /** what is seen when the player is started */
   opening: ['full', 'short', 'off'],
+  /** where the 环盘视图 has the title: in the corner, or on the ring's wall */
+  'ring-name': ['corner', 'arm'],
   /** how far the ring's slabs fly on a hit */
   'beat-size': ['m', 's', 'l'],
   eq: [

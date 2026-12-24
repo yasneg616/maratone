@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="elsewhere">这里打不开 %s，请换一种登录方式，例如手机号</string>
+    <string name="unreadable">只能添加手机存储或存储卡里的文件夹</string>
 </resources>

@@ -99,19 +99,20 @@ module.exports = function library(win) {
   }
   /** Songs of one album carry the same picture; it is kept once. */
   async function keep(picture) {
-    const name = digest(picture) + '.jpg'
+    // on a phone some of this takes its time (android/shell/electron.js)
+    const name = (await digest(picture)) + '.jpg'
     const file = path.join(covers, name)
     try {
       await fs.access(file)
       return name
     } catch {}
     let data = picture
-    const image = nativeImage.createFromBuffer(Buffer.from(picture))
+    const image = await nativeImage.createFromBuffer(Buffer.from(picture))
     if (image.isEmpty()) return
     if (picture.length > 300000) {
       const { width, height } = image.getSize()
       const part = Math.min(1, 1000 / Math.min(width, height))
-      data = image.resize({ width: Math.round(width * part) }).toJPEG(88)
+      data = await image.resize({ width: Math.round(width * part) }).toJPEG(88)
     }
     await fs.mkdir(covers, { recursive: true })
     await fs.writeFile(file, data)

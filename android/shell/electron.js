@@ -7,6 +7,58 @@ export const ipcMain = {
 export const call = async (channel, ...args) =>
   handlers[channel]({ senderFrame: frame }, ...args)
 
+/** Where files.js keeps what is the player's own. */
+export const app = { getPath: () => '/home' }
+let asked
+export const dialog = {
+  showOpenDialog: () =>
+    new Promise((done) => {
+      picked('')
+      asked = done
+      Native.pick()
+    }),
+}
+/** What was chosen in the system's dialog, or nothing. */
+export function picked(folder) {
+  asked?.({ canceled: !folder, filePaths: [folder] })
+  asked = undefined
+}
+/** A page reads pictures in its own time, so all of this comes later. */
+export const nativeImage = {
+  async createFromBuffer(bytes) {
+    const file = new Blob([bytes])
+    const read = async (size) => {
+      const image = await createImageBitmap(file, size)
+      const { width, height } = image
+      return { image, width, height }
+    }
+    const { image, width, height } = await read().catch(() => ({}))
+    // it would lie in the memory until somebody tidies up
+    image?.close()
+    return {
+      isEmpty: () => !image,
+      getSize: () => ({ width, height }),
+      resize: ({ width }) => ({
+        async toJPEG(quality) {
+          const small = await read({
+            resizeWidth: width,
+            resizeQuality: 'high',
+          })
+          const paper = document.createElement('canvas')
+          paper.width = small.width
+          paper.height = small.height
+          paper.getContext('2d').drawImage(small.image, 0, 0)
+          small.image.close()
+          const out = await new Promise((done) =>
+            paper.toBlob(done, 'image/jpeg', quality / 100),
+          )
+          return new Uint8Array(await out.arrayBuffer())
+        },
+      }),
+    }
+  },
+}
+
 let count = 0
 /** A page may not set a Referer or read another site's answer, so MainActivity
     makes the request and streams the answer back under the page's own address. */

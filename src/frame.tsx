@@ -14,7 +14,7 @@ import { Rings, type Hand } from './rings'
 import { Halves } from './halves'
 import type { Line } from './words'
 import { FindIcon, Logo, PlatformMark, SwapIcon } from './marks'
-import { Name } from './name'
+import { Arm, Name, useArm } from './name'
 import { tailShut } from './tail'
 
 /* RELAY chrome. Each platform is a relay node; MARATONE is the terminal
@@ -795,14 +795,15 @@ export function Crosshairs() {
   )
 }
 
-/** Pink registration marks on a layer of their own; the corner of the title has
-    none. */
-function Marks({ x, y, k }: { x: number; y: number; k: number }) {
+/** Pink registration marks on a layer of their own; the corner has none while the
+    title is there. */
+function Marks(at: { x: number; y: number; k: number; four: boolean }) {
+  const { x, y, k, four } = at
   return (
     <svg viewBox="-100 -100 200 200" className="orbit-marks">
       {[-1, 1].map((v) =>
         [-1, 1]
-          .slice(v < 0 ? 1 : 0)
+          .slice(v < 0 && !four ? 1 : 0)
           .map((h) => (
             <path
               key={h + ',' + v}
@@ -825,7 +826,7 @@ export type Singer = { name: string; visit?: () => void }
  * that plays, pauses and changes tracks (dial.tsx); round it runs the position
  * in green, and round that the glitch ring (rings.tsx) with the line being sung
  * on its wall. The title and the artist hang in the corner where the console has
- * them (name.tsx), and the queue lies behind the ring's right edge (tail.tsx). A
+ * them, or lie on the wall like a record player's arm (name.tsx), and the queue lies behind the ring's right edge (tail.tsx). A
  * black strip runs along the top: the codes, then `tools` (loop, volume), then
  * the window's caption buttons. `children` is the `.art` section with the real
  * cover image.
@@ -868,9 +869,11 @@ export function Plate({
   const ratio = length ? Math.min(1, Math.max(0, position / length)) : 0
   const { aim, held, setAim } = useAim(ratio)
   const hand = useRef<Hand>({ turn: 0, held: false }).current
+  const arm = useArm()
   return (
     <div className={'plate' + (playing ? ' live' : '')}>
       <Rings
+        key={String(arm)}
         seed={hash(seed)}
         playing={playing}
         ratio={ratio}
@@ -882,19 +885,20 @@ export function Plate({
       <div className="orbit">
         {children}
         {/* these stand in the ring's space; rings.tsx moves the eye */}
+        {arm && <Arm title={title} artist={artist} artists={artists} />}
         <div
           className="orbit-plane"
           style={{ '--z': 0.1 } as CSSProperties}
           aria-hidden="true"
         >
-          <Marks x={60} y={42} k={0.95} />
+          <Marks x={60} y={42} k={0.95} four={arm} />
         </div>
         <div
           className="orbit-plane far"
           style={{ '--z': 0.2 } as CSSProperties}
           aria-hidden="true"
         >
-          <Marks x={94} y={28} k={1.25} />
+          <Marks x={94} y={28} k={1.25} four={arm} />
         </div>
         <Track
           ratio={aim ?? ratio}
@@ -914,7 +918,7 @@ export function Plate({
           />
         )}
       </div>
-      <Name title={title} artist={artist} artists={artists} />
+      {!arm && <Name title={title} artist={artist} artists={artists} />}
       {ring.open && tail}
       {/* the cover while it changes, or while the drums shake it */}
       <canvas className="slices" aria-hidden="true" />
