@@ -2,6 +2,7 @@ import { Component } from 'react'
 import { hash, motionOn } from './frame'
 import { both, BOTH, F, IN, Moves, OUT, random, SLIDE, spring } from './moves'
 import { apartness } from './halves'
+import { playingRow } from './queue'
 import './acts.css'
 
 /* How the player goes from one state to the next: another song, the sheet under the
@@ -437,8 +438,8 @@ const tabs = () => [
 const active = () => tabs().findIndex((b) => b.classList.contains('active'))
 /** The song that is on, where it stands in the list. */
 function row() {
-  const el = find('.manifest > .list .active')
-  return el && { el, at: rect(el) }
+  const list = find('.manifest > .list')
+  return list ? playingRow(list) : undefined
 }
 function frame() {
   const { gridTemplateColumns, gridTemplateRows } = getComputedStyle(root())
@@ -511,7 +512,7 @@ export class Acts extends Component<Place> {
       page: old && !gone ? copy(old) : undefined,
       look: plate && other && !gone ? look(plate) : undefined,
       progress: parseFloat(find('.seek')?.style.getPropertyValue('--p') || '0'),
-      row: now.sheet === last.sheet ? row()?.at : undefined,
+      row: now.sheet === last.sheet ? row() : undefined,
       mark: find('.seam-mark > svg')?.cloneNode(true) as Element | undefined,
       tab: active(),
     }
@@ -636,14 +637,14 @@ export class Acts extends Component<Place> {
     const list = find('.manifest > .list')!
     const box = rect(list)
     const seen = (r: Rect) => r.y + r.h > box.y && r.y < box.y + box.h
-    if (!seen(was.row) && !seen(now.at)) return
+    if (!seen(was.row) && !seen(now)) return
     const twin = copy(list)
     for (const b of twin.el.querySelectorAll(
       ':scope > button, :scope > .web-row > button:first-child',
     ))
       b.classList.add('active')
     this.put(twin)
-    this.crawl(m, twin.el, list, box, was.row, now.at, 90)
+    this.crawl(m, twin.el, list, box, was.row, now, 90)
   }
   private digits(m: Moves, was: string, dir: 1 | -1) {
     const all = [...root().querySelectorAll('.tally-queue .digit')]

@@ -841,6 +841,10 @@ async function report() {
     const [title, body] = read(url)
     assert.equal(title, '[歌词] ' + '错'.repeat(40) + '…')
     assert.ok(body.startsWith(long + '\n\n```text\nMARATONE '))
+    // of what was done here before, the newest is what is left
+    const done = along.split('- steps\n')[1].split('\n')
+    assert.match(done.join(), /\d\d:\d\d:\d\d window \d+x\d+/)
+    assert.equal(body.split('\n').at(-2), done.at(-1))
     await app.evaluate(() => (global.none = true))
     await box.fill('没有声音')
     await send.click()

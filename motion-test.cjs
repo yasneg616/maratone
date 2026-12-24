@@ -268,8 +268,18 @@ async function test(fx) {
     await queue.click()
     await still()
     await came()
-    for (const n of [3, 2]) {
-      const row = await p.locator('.list > button').nth(n).boundingBox()
+    // of a long queue only the rows that can be seen are there
+    const song = async (n) => {
+      await p.evaluate((n) => {
+        const list = document.querySelector('.manifest > .list')
+        list.scrollTop = (n - 2) * list.dataset.high
+      }, n)
+      return p.locator('.manifest > .list > button', {
+        has: p.getByText('曲目' + n, { exact: true }),
+      })
+    }
+    for (const n of [4, 3]) {
+      const row = await (await song(n)).boundingBox()
       await p.mouse.move(row.x + 40, row.y + row.height / 2)
       await p.waitForTimeout(80)
     }
@@ -301,9 +311,9 @@ async function test(fx) {
       }
       look()
     })
-    for (const n of [100, 102]) {
-      await p.locator('.list > button').nth(n).click()
-      await called('曲目' + (n + 1))
+    for (const n of [101, 103]) {
+      await (await song(n)).click()
+      await called('曲目' + n)
       await still()
     }
     const apart = await p.evaluate(() => window.apart)
@@ -311,7 +321,7 @@ async function test(fx) {
     assert(!apart.some((n) => !(n < 1.5)), 'off the list by ' + apart)
     await came()
 
-    await p.locator('.list > button').nth(2).click()
+    await (await song(3)).click()
     await called('曲目3')
     await moved('a row')
     // it is remembered once it can be heard
@@ -335,7 +345,11 @@ async function test(fx) {
     assert.equal(before, 140)
     if (!(await p.locator('.manifest > .list').count())) await queue.click()
     await still()
-    assert.equal(await p.locator('.manifest > .list > button').count(), 141)
+    await song(141)
+    await p.waitForFunction(() => {
+      const rows = document.querySelectorAll('.manifest > .list > button')
+      return parseInt(rows[rows.length - 1].textContent) === 141
+    })
 
     // The ring has a switch of its own: it goes on where the movements of the page
     // are off, and stands still where both are.

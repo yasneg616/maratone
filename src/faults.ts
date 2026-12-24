@@ -72,6 +72,13 @@ function reason(text: string, error: unknown) {
   return '04'
 }
 
+/** It was the way there that failed, and it may be open again in a while; not what
+    was asked for. */
+export const unplugged = (error: unknown) =>
+  error instanceof MediaError
+    ? error.code === MediaError.MEDIA_ERR_NETWORK || !navigator.onLine
+    : /^(0[123]|50[234])$/.test(reason(String(error), error))
+
 type Table = { files: string[]; lines: number[][] }
 let table: Promise<Table | undefined> | undefined
 /** The places in the program's own files, out of what the browser says of the built

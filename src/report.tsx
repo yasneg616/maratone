@@ -10,6 +10,7 @@ import {
 import { version } from '../package.json'
 import { fault, useFaults, type Fault } from './faults'
 import { Key } from './frame'
+import { steps } from './steps'
 import './report.css'
 
 /* Something is wrong: one red band across a black window, where it is written
@@ -58,20 +59,30 @@ function source({ code, place }: Fault) {
   const [, file, row] = /^([\w./-]+\.\w+):(\d+)/.exec(place) || []
   return file ? `${code} → ${HOME}/blob/v${version}/${file}#L${row}` : ''
 }
-const whole = (text: string, info: string[], faults: Fault[]) =>
+const whole = (text: string, info: string[], faults: Fault[], done: string[]) =>
   [
     text.trim(),
     faults.length && source(faults.at(-1)!),
-    info.length && ['```text', ...info, ...faults.map(line), '```'].join('\n'),
+    info.length &&
+      ['```text', ...info, ...faults.map(line), ...done, '```'].join('\n'),
   ]
     .filter(Boolean)
     .join('\n\n')
-function address(title: string, text: string, info: string[], all: Fault[]) {
-  for (let faults = all; ; faults = faults.slice(1)) {
-    const body = whole(text, info, faults)
+function address(
+  title: string,
+  text: string,
+  info: string[],
+  faults: Fault[],
+  done: string[],
+) {
+  for (;;) {
+    const body = whole(text, info, faults, done)
     const url = FORM + new URLSearchParams({ title, body })
-    // the oldest of what went wrong is left out first
-    if (url.length <= LONGEST || !faults.length) return url
+    if (url.length <= LONGEST) return url
+    // the oldest is left out first, and what was done before what went wrong
+    if (done.length) done = done.slice(1)
+    else if (faults.length) faults = faults.slice(1)
+    else return url
   }
 }
 
@@ -132,6 +143,7 @@ export function Report({
   const [kind, setKind] = useState(down ? 3 : 0)
   const [text, setText] = useState(draft)
   const [info, setInfo] = useState<string[]>([])
+  const [done] = useState(steps)
   const [along, setAlong] = useState(true)
   const first = down ? 'down' : 'ask'
   const [said, setSaid] = useState<keyof typeof words>(first)
@@ -157,7 +169,11 @@ export function Report({
     failed: tr('没能打开浏览器。请复制内容，自己贴到 GitHub。'),
     stuck: tr('没能复制，请手动选取文字。'),
   }
-  const sending = [along ? info : [], along ? faults : []] as const
+  const sending = [
+    along ? info : [],
+    along ? faults : [],
+    along ? done : [],
+  ] as const
   // a crash says enough by itself
   const empty = !text.trim() && !down
   const title = () => {
@@ -280,7 +296,7 @@ export function Report({
           <i aria-hidden="true">{along ? 'ON' : 'OFF'}</i>
         </button>
         <pre data-off={along ? undefined : ''}>
-          {[...info, ...faults.map(line)].join('\n')}
+          {[...info, ...faults.map(line), ...done].join('\n')}
         </pre>
       </div>
     </dialog>

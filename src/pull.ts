@@ -1,5 +1,6 @@
 import { rect } from './acts'
 import { motionOn } from './frame'
+import { step } from './steps'
 import { BOTH, IN, Moves, OUT, SLIDE, spring } from './moves'
 
 /* How a drawer (drawer.tsx) comes and goes. A cord runs from the key that was pressed
@@ -84,6 +85,7 @@ export function pullOut(d: HTMLDialogElement, from?: HTMLElement | null) {
   ways.set(d, way)
   clear?.()
   d.style.translate = ''
+  step('drawer')
   d.showModal()
   if (!known) {
     // Escape does not call close()

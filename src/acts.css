@@ -208,6 +208,11 @@
 .list > button {
   --i: max(0, var(--n) - var(--first, 0));
 }
+/* rows that are only set as somebody scrolls to them have been printed long ago */
+.list[data-still] > button,
+.list[data-still] > button::before {
+  animation: none !important;
+}
 /* a bar of ink runs over a row and leaves it behind */
 .list > button,
 .web-row,

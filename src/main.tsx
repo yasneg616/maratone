@@ -53,7 +53,6 @@ import {
   useSheet,
 } from './frame'
 import {
-  AudioLines,
   FileAudio,
   FolderPlus,
   HeartPulse,
@@ -102,15 +101,18 @@ import { ear, overhear } from './pulse'
 import { Acts, head } from './acts'
 import { Takeover } from './takeover'
 import { Beat } from './beat'
+import { Queue } from './queue'
 import { Queued } from './queued'
 import { Slab } from './slab'
 import { platter, type Platter } from './scratch'
 import { mix, Order, type Mode } from './order'
 import { addFolder, hasFolders } from './folders'
 import { Sizer } from './sizer'
-import { fault } from './faults'
+import { again } from './again'
+import { fault, unplugged } from './faults'
 import { Boundary, Said } from './report'
 import { followTint } from './tint'
+import { noteSteps, useStep } from './steps'
 import { DeskLyrics, DeskSwitch, LEAD, useDesk, useDeskFeed } from './desk'
 import { asked, linkOf } from './links'
 import {
@@ -256,6 +258,7 @@ function LocalDesk({
   title,
   artist,
   place,
+  going,
   ready,
 }: {
   source: Source
@@ -264,6 +267,8 @@ function LocalDesk({
   title: string
   artist: string
   place: Place
+  /** what its key shows */
+  going: boolean
   ready: boolean
 }) {
   const line = useLyricLine(source, song, place, LEAD)
@@ -278,7 +283,7 @@ function LocalDesk({
     code: station.code,
     color: station.color,
     on: station.on,
-    playing: place.playing,
+    playing: going,
     can: { prev: ready, toggle: ready, next: ready },
   })
   return null
@@ -584,66 +589,10 @@ const shelves = {
     find: '搜索酷狗音乐',
   },
 } as const
+/** for so long a song waits for the network to go on by itself, in ms */
+const PATIENCE = 15 * 60000
 /** only the first player of a start goes on by itself, not every platform */
 let started = false
-
-/** The rows of the queue. It can be long, and the player around it is drawn anew
-    several times a second: this only when one of its songs has changed. */
-const Queue = memo(function Queue({
-  tracks,
-  index,
-  pick,
-}: {
-  tracks: Track[]
-  index: number
-  pick: (i: number) => void
-}) {
-  const box = useRef<HTMLDivElement>(null)
-  // opened, it shows where it is, and its rows are printed from the first one seen
-  useLayoutEffect(() => {
-    const list = box.current!
-    const row = list.querySelectorAll<HTMLElement>(':scope > button')[index]
-    if (!row) return
-    const { clientHeight, scrollHeight } = list
-    if (scrollHeight <= clientHeight) return
-    list.scrollTop =
-      row.offsetTop - list.offsetTop - (clientHeight - row.offsetHeight) / 2
-    list.style.setProperty(
-      '--first',
-      String(Math.floor(list.scrollTop / row.offsetHeight)),
-    )
-  }, [])
-  return (
-    <div className="list" ref={box}>
-      {tracks.map((t, i) => (
-        <button
-          key={t.uid}
-          className={index === i ? 'active' : ''}
-          style={{ '--n': i } as React.CSSProperties}
-          onClick={() => pick(i)}
-        >
-          {pad(i + 1)}
-          {t.song ? (
-            <Cover url={t.song.cover} />
-          ) : (
-            <img src={'./' + t.cover + '.jpg'} alt="" />
-          )}
-          <div>
-            <b>{t.title}</b>
-            {t.song?.mv && <MvMark />}
-            <small>{t.artist}</small>
-          </div>
-          {t.duration ? time(t.duration) : '--:--'}
-          {i === index && (
-            <span className="now" aria-hidden="true">
-              <AudioLines />
-            </span>
-          )}
-        </button>
-      ))}
-    </div>
-  )
-})
 
 function Player({
   source,
@@ -689,6 +638,10 @@ function Player({
   const latest = useRef({ tracks, index })
   latest.current = { tracks, index }
   const [playing, setPlaying] = useState(false)
+  /** The network is gone, and the song goes on when it is back. Nothing moves, but it
+      is no pause: that is what the key is for. */
+  const [waiting, wait] = useState(false)
+  const going = playing || waiting
   const [position, setPosition] = useState(last?.position ?? 0)
   const [volume, setVolume] = useState(() => {
     const last = Number(kept('volume'))
@@ -856,7 +809,7 @@ function Player({
     if (heard.current === quality) return
     heard.current = quality
     if (track?.cloudId && audio.current?.hasAttribute('src'))
-      void select(index, tracks, quality, true)
+      void select(index, tracks, quality, !audio.current.error, position)
   }, [quality])
   /** what the platform has sent, which may be less than what was asked for */
   const [actual, setActual] = useState<{ level?: string; br?: number }>()
@@ -874,11 +827,12 @@ function Player({
     title: track.title,
     artist: track.artist,
     cover: typeof track.cover === 'string' ? track.cover : '',
-    playing,
+    // a phone lets go of a player that says it is paused
+    playing: going,
   }
   useEffect(() => {
     if (now) window.media.now?.(now)
-  }, [now?.title, now?.artist, now?.cover, playing])
+  }, [now?.title, now?.artist, now?.cover, going])
   function remember(player: HTMLAudioElement, force = false) {
     const item = active.current
     if (!item || !Number.isFinite(player.duration)) return
@@ -926,32 +880,50 @@ function Player({
     const player = audio.current!
     const save = () => remember(player, true)
     window.addEventListener('pagehide', save)
-    api('lists')
-      .catch((error) => {
-        if (!visitors) throw error
-        return []
-      })
-      .then((lists) => {
-        if (last) return refreshLikes(lists || [])
-        if ((lists || visitors) && request.current === token)
-          return loadHome(lists || [], false)
-      })
-      .catch((error) => {
-        const offline =
-          !navigator.onLine || /INTERNET_DISCONNECTED/.test(String(error))
-        const code = fault('ENCORE', error)
-        if (request.current === token && !came.current)
-          setError(
-            offline
+    const count = tracks.length
+    let here = true
+    let tries = 0
+    let said = ''
+    let callOff = () => {}
+    /** The start page. Without a network it comes by itself when there is one,
+        unless something else has been put on since. */
+    function home() {
+      api('lists')
+        .catch((error) => {
+          if (!visitors || unplugged(error)) throw error
+          return []
+        })
+        .then((lists) => {
+          if (last) return refreshLikes(lists || [])
+          const free =
+            request.current === token && latest.current.tracks.length === count
+          if ((lists || visitors) && free) return loadHome(lists || [], false)
+        })
+        .then(() => {
+          if (!here || !tries) return
+          setError((now) => (now === said ? '' : now))
+          who()
+        })
+        .catch((error) => {
+          const offline =
+            !navigator.onLine || /INTERNET_DISCONNECTED/.test(String(error))
+          const code = fault('ENCORE', error)
+          if (!here) return
+          if (!tries && request.current === token && !came.current) {
+            said = offline
               ? tr('现在没有网络，只能播放本机的音乐。')
-              : tr('无法加载') +
-                  label +
-                  tr('首页，请检查网络或重新登录') +
-                  code,
-          )
-      })
-      .finally(() => setLoadingHome(false))
+              : tr('无法加载') + label + tr('首页，请检查网络或重新登录') + code
+            setError(said)
+          }
+          if (unplugged(error)) callOff = again(home, tries++)
+        })
+        .finally(() => setLoadingHome(false))
+    }
+    home()
     return () => {
+      here = false
+      callOff()
+      cut.off()
       ++request.current
       window.removeEventListener('pagehide', save)
       detach(player)
@@ -976,15 +948,12 @@ function Player({
     if (!started && last && setting('autoplay')) toggle()
   }, [])
   // whose account is connected: its mark stands on the seam
-  useEffect(() => {
-    let here = true
+  function who() {
     api('account')
-      .then((user) => here && setLinked(!!user))
+      .then((user) => audio.current && setLinked(!!user))
       .catch(() => {})
-    return () => {
-      here = false
-    }
-  }, [])
+  }
+  useEffect(who, [])
   useEffect(() => {
     const player = audio.current!
     if (volume) previousVolume.current = volume
@@ -1000,12 +969,56 @@ function Player({
     setError('')
     fade(audio.current!, volume)
     audio.current!.play().catch((e) => {
-      if (e.name !== 'AbortError')
-        setError(tr('播放失败，请检查音频格式或链接') + fault('MUTE', e))
+      if (e.name === 'AbortError' || cut.token === request.current) return
+      wait(false)
+      setError(tr('播放失败，请检查音频格式或链接') + fault('MUTE', e))
     })
   }
+  /** What is known of a song that the network took away. */
+  const cut = useRef({
+    uid: 0,
+    at: 0,
+    tries: 0,
+    since: 0,
+    /** what `request` was: whatever somebody does since then comes first */
+    token: -1,
+    off: () => {},
+  }).current
+  /** It goes on where it was as soon as it can be fetched; hours later nobody
+      expects to hear it any more, and it waits for the key. */
+  function broke(code: string, item: Track, at: number) {
+    if (cut.uid !== item.uid || Math.abs(at - cut.at) > 5)
+      Object.assign(cut, { uid: item.uid, tries: 0, since: Date.now() })
+    cut.at = at
+    const token = (cut.token = request.current)
+    const late = () => Date.now() - cut.since > PATIENCE
+    const rest = () => {
+      wait(false)
+      setError(tr('网络不通，请按播放键接着播放。') + code)
+    }
+    setPlaying(false)
+    cut.off()
+    if (late()) return rest()
+    wait(true)
+    setError(tr('网络不通，恢复后会自动接着播放。') + code)
+    cut.off = again(() => {
+      const { tracks, index } = latest.current
+      if (token !== request.current || tracks[index]?.uid !== item.uid) return
+      if (late()) rest()
+      else goOn.current()
+    }, cut.tries++)
+  }
+  const goOn = useRef(() => {})
+  goOn.current = () =>
+    void select(index, tracks, quality, false, position, undefined, true)
   function toggle() {
     if (loadingHome) return
+    if (waiting) {
+      ++request.current
+      wait(false)
+      setError('')
+      return
+    }
     if (!audio.current!.hasAttribute('src') || audio.current!.error) {
       void select(index, tracks, quality, false, position)
       return
@@ -1038,8 +1051,14 @@ function Player({
     changing = false,
     start = 0,
     pass?: { way: 1 | -1; left: number },
+    /** by itself, after the network was gone */
+    back = false,
   ) {
     setLoadingHome(false)
+    if (!back) {
+      wait(false)
+      cut.uid = 0
+    }
     const token = ++request.current
     const next = (i + list.length) % list.length
     if (mode === 'shuffle' && !pass && !changing && next !== index)
@@ -1058,7 +1077,7 @@ function Player({
         player.load()
         setPlaying(false)
       }
-      setError(tr('正在获取') + label + tr('音源…'))
+      if (!back) setError(tr('正在获取') + label + tr('音源…'))
       try {
         const thrifty = metered() && choice('data-quality') === 'standard'
         const wanted = thrifty ? 'standard' : level
@@ -1074,6 +1093,7 @@ function Player({
               left: pass.left - 1,
             })
           fault('TEMPO', Error('Refused: ' + result.error))
+          wait(false)
           setError(tr(result.error || '歌曲不可用'))
           return
         }
@@ -1086,10 +1106,11 @@ function Player({
         setError('')
         if (paused) return
       } catch (e) {
-        if (token === request.current)
-          setError(
-            tr('获取') + label + tr('音源失败，请重试') + fault('TEMPO', e),
-          )
+        if (token !== request.current) return
+        const code = fault('TEMPO', e)
+        if (!changing && unplugged(e)) return broke(code, item, start)
+        wait(false)
+        setError(tr('获取') + label + tr('音源失败，请重试') + code)
         return
       }
     } else {
@@ -1245,6 +1266,7 @@ function Player({
       audio.current!.src = remaining[0].src
       setIndex(0)
       setPlaying(false)
+      wait(false)
       setPosition(0)
       setError('')
     } else setIndex(remaining.indexOf(track))
@@ -1288,6 +1310,7 @@ function Player({
     player.removeAttribute('src')
     player.load()
     setPlaying(false)
+    wait(false)
     setPosition(0)
     setActual(undefined)
     setError('')
@@ -1519,12 +1542,20 @@ function Player({
   const jump = (to: number) =>
     setPosition((audio.current!.currentTime = to * track.duration))
   const video = track.song?.mv ? track.song : undefined
+  useStep(
+    `track ${index + 1}/${tracks.length}` +
+      (track.song ? '' : ' own') +
+      (video ? ' with mv' : ''),
+  )
   const queued =
     mode === 'heart' && found
       ? tr('心动模式') + ' · ' + tr(stations[found])
       : tr('播放队列')
   // a track without lyrics shows the queue in their place
   const shown = sheet === 'lyrics' && !track.song ? 'queue' : sheet
+  useStep(library ? 'library' : shown || 'title')
+  useStep(ring.open ? 'ring' : 'split')
+  useStep(arc ? 'immersive on' : 'immersive off')
   return (
     <>
       <audio
@@ -1534,6 +1565,7 @@ function Player({
         onPlaying={(e) => {
           active.current = track
           setPlaying(true)
+          wait(false)
           fade(e.currentTarget, volume)
           remember(e.currentTarget, true)
         }}
@@ -1545,12 +1577,17 @@ function Player({
           fade(e.currentTarget, volume)
           remember(e.currentTarget, true)
         }}
-        onError={(e) =>
-          setError(
-            tr('无法加载音频，请检查格式或链接') +
-              fault('MUTE', e.currentTarget.error),
-          )
-        }
+        onError={({ currentTarget: player }) => {
+          const { error, paused, currentSrc } = player
+          const code = fault('MUTE', error)
+          if (/^https?:/.test(currentSrc) && unplugged(error)) {
+            // the key fetches it anew, when it is wanted again
+            if (paused) return
+            return broke(code, track, player.currentTime || position)
+          }
+          wait(false)
+          setError(tr('无法加载音频，请检查格式或链接') + code)
+        }}
         onTimeUpdate={(e) => {
           if (!e.currentTarget.readyState) return
           setPosition(e.currentTarget.currentTime)
@@ -1877,12 +1914,14 @@ function Player({
         codes={
           <>
             <Decode text={'TX-' + hex(hash(trackKey))} />
-            <i />
             <span>
+              <i />
               {station.node} · {station.mhz.toFixed(1)} MHZ
             </span>
-            <i />
-            <Decode text={pad(index + 1) + ' / ' + pad(tracks.length)} />
+            <span>
+              <i />
+              <Decode text={pad(index + 1) + ' / ' + pad(tracks.length)} />
+            </span>
           </>
         }
       >
@@ -1929,10 +1968,10 @@ function Player({
           <button
             disabled={loadingHome}
             className="acid play"
-            aria-label={playing ? tr('暂停') : tr('播放')}
+            aria-label={going ? tr('暂停') : tr('播放')}
             onClick={toggle}
           >
-            <PlaySign playing={playing} />
+            <PlaySign playing={going} />
             <Key>SPACE</Key>
           </button>
           <button
@@ -1960,6 +1999,7 @@ function Player({
             <SleepTimer
               pause={() => {
                 ++request.current
+                wait(false)
                 audio.current?.pause()
                 setError(tr('已定时暂停'))
               }}
@@ -2019,6 +2059,7 @@ function Player({
           title={track.title}
           artist={track.artist}
           place={place}
+          going={going}
           ready={!loadingHome}
         />
       )}
@@ -2034,6 +2075,7 @@ function Player({
             source,
             grade,
             playing,
+            waiting,
             position,
             duration: track.duration,
             can: {
@@ -2172,6 +2214,7 @@ if (lyricsPage) {
   document.body.style.background = 'transparent'
 }
 followTint()
+if (!lyricsPage) noteSteps(!!window.media.gone)
 const root = createRoot(document.getElementById('root')!)
 watchLanguage(() => {
   if (lyricsPage) document.title = tr('MARATONE · 桌面歌词')

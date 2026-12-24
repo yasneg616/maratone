@@ -458,6 +458,19 @@ async function test(part) {
     await page.waitForSelector('.ring-view')
     await page.waitForTimeout(900)
     await fits()
+    // of the codes in the strip each is there as a whole or not at all
+    assert.deepEqual(
+      await page.evaluate(() => {
+        const strip = document.querySelector('.plate-head .codes')
+        const { left, right, bottom } = strip.getBoundingClientRect()
+        return [...strip.children]
+          .map((code) => [code, code.getBoundingClientRect()])
+          .filter(([, r]) => r.top < bottom - 1)
+          .filter(([, r]) => r.left < left - 1 || r.right > right + 1)
+          .map(([code]) => code.outerHTML)
+      }),
+      [],
+    )
     await shot('ring')
     await ring()
     assert.equal(await back(), true)
@@ -493,6 +506,15 @@ async function test(part) {
     await page.waitForTimeout(3500)
     if (!device) assert.equal(await page.evaluate(() => told.immersive), true)
     await shot('immersive')
+    // every corner is square, here and in the rest
+    assert.deepEqual(
+      await page.evaluate(() =>
+        [...document.querySelectorAll('button, output, .arc *')]
+          .filter((e) => /^(?!0px|50%)/.test(getComputedStyle(e).borderRadius))
+          .map((e) => e.className || e.textContent),
+      ),
+      [],
+    )
     assert.equal(await back(), true)
     await page.waitForFunction(
       () =>
@@ -554,7 +576,12 @@ async function test(part) {
     assert.equal(await page.evaluate(() => location.hash), '')
     await page.waitForTimeout(700)
     await said.click()
-    await page.locator('dialog.fault pre').getByText('The page stuck').waitFor()
+    const log = page.locator('dialog.fault pre')
+    await log.getByText('The page stuck').waitFor()
+    // and what led up to it, as the page before had noted it
+    const [, then] = (await log.textContent()).split('- before the restart of ')
+    console.log(then.trim())
+    assert.match(then, /\d track \d+\/\d+[\s\S]+still going\n- steps\n/)
     console.log('Came back after it had stopped')
   }
   /** The chart of a platform, straight from its servers, and its sign-in page. */

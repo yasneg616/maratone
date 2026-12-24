@@ -1456,12 +1456,14 @@ export function WebPlayer({
             codes={
               <>
                 <Decode text={'TX-' + hex(hash(title))} />
-                <i />
                 <span>
+                  <i />
                   {station.node} · {host}
                 </span>
-                <i />
-                <Decode text={media?.signedIn ? 'ACCOUNT LINKED' : 'GUEST'} />
+                <span>
+                  <i />
+                  <Decode text={media?.signedIn ? 'ACCOUNT LINKED' : 'GUEST'} />
+                </span>
               </>
             }
           >

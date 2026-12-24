@@ -562,24 +562,30 @@ export function Cloud({
             </button>
           </div>
         )}
-        {[tr('本机歌单'), tr('我创建的'), tr('我收藏的')].map((label, i) => (
-          <div key={label}>
-            <h4>{label}</h4>
-            {(i === 0 ? local : lists.filter((l) => l.own === (i === 1))).map(
-              (l) => (
-                <button
-                  key={l.id}
-                  className={selected?.id === l.id ? 'active' : ''}
-                  onClick={() => show(l)}
-                >
-                  <Cover url={l.cover} />
-                  <b>{l.id === 0 && l.songs ? tr(l.name) : l.name}</b>
-                  <small>{l.count}</small>
-                </button>
-              ),
-            )}
-          </div>
-        ))}
+        {[
+          { label: tr('本机歌单'), some: local },
+          { label: tr('我创建的'), some: lists.filter((l) => l.own) },
+          { label: tr('我收藏的'), some: lists.filter((l) => !l.own) },
+        ].map(
+          ({ label, some }) =>
+            // a head with nothing under it only takes the room of the songs
+            some.length > 0 && (
+              <div key={label}>
+                <h4>{label}</h4>
+                {some.map((l) => (
+                  <button
+                    key={l.id}
+                    className={selected?.id === l.id ? 'active' : ''}
+                    onClick={() => show(l)}
+                  >
+                    <Cover url={l.cover} />
+                    <b>{l.id === 0 && l.songs ? tr(l.name) : l.name}</b>
+                    <small>{l.count}</small>
+                  </button>
+                ))}
+              </div>
+            ),
+        )}
       </nav>
       <article>
         <div className="tools">

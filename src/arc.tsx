@@ -30,6 +30,7 @@ import { useAim } from './dial'
 import { arch, createFilm, HALF } from './film'
 import { Load } from './load'
 import { Logo } from './marks'
+import { useStep } from './steps'
 import { choice, metered, put, setting } from './store'
 
 /* 沉浸模式 (immersive mode). The track plays on a curved wall: the cover is
@@ -49,6 +50,8 @@ export type ArcTrack = {
   source: Channel
   grade: string
   playing: boolean
+  /** for the network, to go on by itself */
+  waiting?: boolean
   position: number
   duration: number
   line?: string
@@ -944,6 +947,7 @@ export function Arc({
     )
   })
   const showing = film === 'sync' || film === 'free'
+  useStep('mv ' + film)
   const calm = idle && held == null && (track.playing || !showing)
   const remain =
     track.duration > 0 ? Math.max(0, track.duration - track.position) : NaN
@@ -1084,7 +1088,11 @@ export function Arc({
                 <Sprite name="tower" />
               </span>
               <b className="arc-state">
-                {track.playing ? tr('正在播放…') : tr('已暂停')}
+                {track.playing
+                  ? tr('正在播放…')
+                  : track.waiting
+                    ? tr('网络不通，恢复后会自动接着播放。')
+                    : tr('已暂停')}
               </b>
               <strong className="arc-title" key={'t' + track.seed}>
                 <span>
@@ -1117,8 +1125,8 @@ export function Arc({
                 onMouseDown={hold}
                 onClick={toggle}
               >
-                {track.playing ? <Pause /> : <Play />}
-                {track.playing ? tr('暂停') : tr('播放')}
+                {track.playing || track.waiting ? <Pause /> : <Play />}
+                {track.playing || track.waiting ? tr('暂停') : tr('播放')}
               </button>
               <button
                 disabled={!track.can.next}

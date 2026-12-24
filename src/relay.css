@@ -203,7 +203,6 @@ kbd.key {
   height: 17px;
   padding: 0 5px;
   border: 1px solid currentColor;
-  border-radius: 3px;
   font: 9px/1 var(--mono);
   letter-spacing: 0.08em;
   opacity: 0.8;
@@ -1324,8 +1323,22 @@ html:not(.ring-view) .plate-head .codes {
   color: var(--text);
   white-space: nowrap;
   overflow: hidden;
+  /* what has not enough room goes to a line that is not seen: never half a code */
+  flex-wrap: wrap;
+  align-content: flex-start;
 }
-.codes i {
+.codes::before {
+  content: "";
+  height: 100%;
+  margin-right: -10px;
+}
+.codes > span {
+  display: flex;
+  flex: 1 0 auto;
+  align-items: center;
+  gap: 10px;
+}
+.codes > span > i {
   flex: 1;
   min-width: 12px;
   height: 1px;
@@ -1724,11 +1737,17 @@ html:not(.ring-view) .plate-head .codes {
   padding: 0 var(--mr) 16px var(--m);
   overflow: auto;
 }
+/* the room of the rows that are not there (queue.tsx) */
+.list > .rest {
+  flex: none;
+}
 .list > button,
 .web-row > button:first-child {
   position: relative;
   display: grid;
-  grid-template-columns: 22px minmax(0, 1fr) auto;
+  grid-template-columns:
+    max(22px, calc(var(--digits, 2) * 7.6px)) minmax(0, 1fr)
+    auto;
   align-items: center;
   gap: 12px;
   flex: none;
@@ -2225,9 +2244,6 @@ html:not(.ring-view) .plate-head .codes {
 :lang(en) .cmd-end .arc-switch {
   letter-spacing: 0;
 }
-.deck kbd.key {
-  border-radius: 0;
-}
 output {
   position: absolute;
   /* over the rail and the line of marks, and never in the way of a press */
@@ -2236,7 +2252,6 @@ output {
   z-index: 6;
   pointer-events: none;
   padding: 7px 14px;
-  border-radius: 3px;
   background: var(--pink);
   color: #151517;
   font-size: 13px;
@@ -2255,7 +2270,6 @@ output {
   z-index: 40;
   transform: translateX(-50%);
   padding: 8px 16px;
-  border-radius: 3px;
   background: var(--pink);
   color: var(--ink);
   font-weight: 600;
@@ -2277,13 +2291,11 @@ output {
 }
 .waiting > button:not(.acid) {
   padding: 10px 16px;
-  border-radius: 3px;
   background: var(--slab);
 }
 .waiting > .acid {
   height: 38px;
   padding: 0 18px;
-  border-radius: 3px;
 }
 .linking {
   display: grid;
@@ -3585,7 +3597,6 @@ dialog.arc.idle {
   gap: 7px;
   width: clamp(104px, 8.4vw, 140px);
   height: 30px;
-  border-radius: 2px;
   background: rgba(215, 217, 221, 0.26);
   font-size: 13px;
   color: var(--chalk);
@@ -3630,7 +3641,6 @@ dialog.arc.idle {
 .arc-ask button {
   flex: 1;
   height: 46px;
-  border-radius: 2px;
   background: var(--slab-hi);
   color: var(--text);
   font-size: 14px;
@@ -3671,7 +3681,6 @@ dialog.arc.idle {
   gap: 12px;
   height: 22px;
   padding: 0 20px;
-  border-radius: 3px;
   background: var(--slab);
   font-size: 13px;
   color: var(--chalk);
@@ -3690,7 +3699,6 @@ dialog.arc.idle {
 .arc-count {
   justify-self: end;
   padding: 4px 11px;
-  border-radius: 999px;
   background: var(--slab);
   font: 11px/1 var(--mono);
   letter-spacing: 0.1em;

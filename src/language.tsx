@@ -179,6 +179,8 @@ const messages: Record<string, [string, string, string, string]> = {
   "无法加载": ["Cannot load ","無法載入","読込失敗：","로드 실패 "],
   "页面停住了，已经重新载入，可以接着播放。": ["The page had stopped and was loaded again. You can go on playing.","頁面停住了，已經重新載入，可以接著播放。","ページが止まったため、読み込み直しました。続きから再生できます。","페이지가 멈춰서 다시 불러왔습니다. 이어서 재생할 수 있습니다."],
   "现在没有网络，只能播放本机的音乐。": ["You are offline. Only music on this device can be played.","現在沒有網路，只能播放本機的音樂。","オフラインです。この端末の音楽だけ再生できます。","오프라인입니다. 이 기기의 음악만 재생할 수 있습니다."],
+  "网络不通，恢复后会自动接着播放。": ["No connection. The song goes on by itself when it is back.","網路不通，恢復後會自動接著播放。","接続できません。戻り次第、続きから再生します。","연결할 수 없습니다. 복구되면 이어서 재생합니다."],
+  "网络不通，请按播放键接着播放。": ["No connection. Press play to go on.","網路不通，請按播放鍵接著播放。","接続できません。再生キーで続きから再生します。","연결할 수 없습니다. 재생 버튼을 눌러 이어서 재생하세요."],
   "首页，请检查网络或重新登录": [" home. Check connection or sign in again.","首頁，請檢查網路或重新登入","。接続またはログインを確認してください。"," 홈. 연결 또는 로그인을 확인하세요."],
   "播放失败，请检查音频格式或链接": ["Playback failed. Check format or link.","播放失敗，請檢查音訊格式或連結","再生できません。形式か URL を確認してください。","재생 실패. 형식이나 주소를 확인하세요."],
   "正在获取": ["Loading ","正在獲取","取得中：","로드 중 "],

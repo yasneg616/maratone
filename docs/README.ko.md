@@ -44,7 +44,7 @@ MARATONE은 독립 음악 플레이어입니다. Windows x64에서는 NetEase Cl
 
 `MARATONE.exe`를 더블 클릭하세요. 서명되지 않은 포터블 버전은 실행할 때마다 임시 폴더에 압축을 풉니다. 로그인 상태와 로컬 플레이리스트는 현재 Windows 사용자의 앱 데이터 폴더에 저장합니다. Spotify와 Apple Music에는 WebView2 Runtime과 .NET Framework 4.8이 필요합니다.
 
-**v0.8.2**에서는 링 보기 오른쪽에서 재생 대기열을 끌어낼 수 있고, 설정과 다른 메뉴도 오른쪽에서 나옵니다. [캐시 폴더](#설정)를 바꿀 수 있고, 앱을 다시 열어도 대기열 전체가 유지됩니다. 데스크톱 가사가 깜빡이던 문제와 곡이 바뀔 때 강조 배경이 목록 밖으로 나가던 문제도 고쳤습니다. [링크로 플레이리스트를 열 수도](#시작하기) 있습니다. 좋아요와 목록 추가는 실행 취소할 수 있고, 오류가 나면 코드가 표시되며, 설정에서 [문제를 신고](#설정)할 수 있습니다. 휴대폰 몰입 모드에서 가사가 버튼을 가리던 문제도 고쳤습니다. [색상도 직접 고를 수 있습니다](#설정). NetEase Cloud Music, QQ Music, [KuGou Music](#kugou-music), Spotify, Apple Music을 지원합니다. 선택한 음질이 없는 곡은 재생할 수 있는 음질로 자동 전환됩니다. 내 음악 폴더를 보관함에 넣고, 화면의 각 부분 [크기를 따로 조절](#설정)할 수 있습니다. 셔플 재생과 비슷한 곡을 계속 이어 주는 설렘 모드가 추가됐고, 링은 박자에 맞춰 튀어나오는 부채꼴 조각으로 이루어져 있습니다. v0.4.0부터는 앱 안에서 바로 [업데이트](#업데이트)할 수 있습니다. 링 화면에서는 레코드처럼 링을 돌려 재생 위치를 바꾸고, 아티스트를 눌러 아티스트 페이지를 열 수 있습니다. 목록에서 곡을 고르면 목록 전체가 이어서 재생됩니다. Spotify와 Apple Music의 뮤직비디오와 비트 효과는 [작동 방식과 제약](#spotify와-apple-music의-작동-방식과-제약)을 확인하세요.
+**v0.8.3**에서는 아주 긴 재생 대기열을 열어도 멈추지 않고, 재생 중 끊긴 연결이 돌아오면 자동으로 이어서 재생합니다. 휴대폰 보관함에는 한 번에 더 많은 곡이 보입니다. v0.8.2부터는 링 보기 오른쪽에서 재생 대기열을 끌어낼 수 있고, 설정과 다른 메뉴도 오른쪽에서 나옵니다. [캐시 폴더](#설정)를 바꿀 수 있고, 앱을 다시 열어도 대기열 전체가 유지됩니다. [링크로 플레이리스트를 열 수도](#시작하기) 있습니다. 좋아요와 목록 추가는 실행 취소할 수 있고, 오류가 나면 코드가 표시되며, 설정에서 [문제를 신고](#설정)할 수 있습니다. 휴대폰 몰입 모드에서 가사가 버튼을 가리던 문제도 고쳤습니다. [색상도 직접 고를 수 있습니다](#설정). NetEase Cloud Music, QQ Music, [KuGou Music](#kugou-music), Spotify, Apple Music을 지원합니다. 선택한 음질이 없는 곡은 재생할 수 있는 음질로 자동 전환됩니다. 내 음악 폴더를 보관함에 넣고, 화면의 각 부분 [크기를 따로 조절](#설정)할 수 있습니다. 셔플 재생과 비슷한 곡을 계속 이어 주는 설렘 모드가 추가됐고, 링은 박자에 맞춰 튀어나오는 부채꼴 조각으로 이루어져 있습니다. v0.4.0부터는 앱 안에서 바로 [업데이트](#업데이트)할 수 있습니다. 링 화면에서는 레코드처럼 링을 돌려 재생 위치를 바꾸고, 아티스트를 눌러 아티스트 페이지를 열 수 있습니다. 목록에서 곡을 고르면 목록 전체가 이어서 재생됩니다. Spotify와 Apple Music의 뮤직비디오와 비트 효과는 [작동 방식과 제약](#spotify와-apple-music의-작동-방식과-제약)을 확인하세요.
 
 앱 화면은 처음에 중국어 간체로 표시되며 [설정](#설정)에서 한국어로 바꿀 수 있습니다. 이 문서에서는 주요 버튼의 중국어 표기를 함께 안내합니다. MARATONE은 각 음악 서비스의 공식 앱이 아닙니다. 계정 권한, 지역, 웹사이트 변경에 따라 재생과 동기화가 제한될 수 있습니다. 하트와 플레이리스트 조작은 로그인한 계정에 반영될 수 있으므로 대상 서비스와 로컬 표시(本机)를 확인하세요.
 
@@ -65,6 +65,7 @@ MARATONE은 독립 음악 플레이어입니다. Windows x64에서는 NetEase Cl
 
 - 추천(推荐) 옆의 최근 재생(最近播放)에서 듣던 위치로 돌아갑니다. 서비스마다 최근 50곡을 이 PC에 저장합니다. 같은 서비스에서 계정을 바꿔도 기록이 보입니다. 清空此平台记录는 현재 서비스의 기록과 이어 듣기 위치만 지웁니다.
 - 앱을 다시 열거나 서비스로 돌아오면 곡과 위치를 복원하고 대기합니다. 재생 버튼이나 스페이스바를 눌러야 소리가 납니다. NetEase, QQ Music, KuGou는 음원을 다시 요청하고 재생 대기열 전체를 유지합니다(3000곡이 넘으면 현재 곡 전후 3000곡). 내장곡도 이어 들을 수 있습니다.
+- 재생 중 연결이 끊기면 곡이 그 자리에서 멈추고, 연결이 돌아오면 자동으로 이어서 재생합니다(최대 15분, 이후에는 재생 버튼으로 계속). 기다리는 동안 일시정지하면 자동으로 재생하지 않습니다. 오프라인으로 시작한 경우에도 연결이 돌아오면 홈을 불러옵니다.
 - Spotify와 Apple Music은 공식 웹 플레이어에서 곡을 다시 찾습니다. 같은 제목이나 여러 버전이 있으면 검색 결과에서 선택하세요. 재생과 위치 이동은 로그인 상태, 미리 듣기 범위, 사이트의 조작 버튼에 따라 달라집니다.
 - 곡은 첫 박자부터 원래 음량으로 시작합니다. 설정에서 페이드 인/아웃을 켜면 시작과 끝에서 각각 3초씩 소리가 서서히 커지고 작아집니다. 6초 미만이면 곡 길이의 절반씩 적용합니다. 웹 플레이어에서는 이 PC에서 제어할 수 있는 소리에만 적용하며 다른 기기의 음량은 바꾸지 않습니다.
 
@@ -111,12 +112,12 @@ v0.4.0부터 Windows 포터블 버전은 ‘설정 › 정보와 업데이트’
 
 **이 세 플랫폼 버전은 아직 테스트 중이며 안정 버전이 아닙니다.** 실행되지 않거나 갑자기 종료되거나 기능이 빠져 있을 수 있습니다. 평소에는 Windows 버전을 사용하세요.
 
-| 운영체제 | v0.8.2 | 설치 방법 |
+| 운영체제 | v0.8.3 | 설치 방법 |
 | --- | --- | --- |
-| macOS · Apple Silicon | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.8.2/MARATONE-macos-arm64.dmg) | `.dmg`를 열고 MARATONE을 응용 프로그램 폴더로 끌어다 놓은 뒤 실행하세요. |
-| macOS · Intel | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.8.2/MARATONE-macos-x64.dmg) | `.dmg`를 열고 MARATONE을 응용 프로그램 폴더로 끌어다 놓은 뒤 실행하세요. |
-| Linux · x64 | [AppImage](https://github.com/yasneg616/maratone/releases/download/v0.8.2/MARATONE-x86_64.AppImage) · [tar.gz](https://github.com/yasneg616/maratone/releases/download/v0.8.2/MARATONE-linux-x64.tar.gz) | 파일이 있는 폴더에서 `chmod +x MARATONE-x86_64.AppImage` 명령을 실행한 뒤 AppImage를 두 번 클릭하세요. |
-| Android 8.0+ | [APK](https://github.com/yasneg616/maratone/releases/download/v0.8.2/MARATONE-android.apk) | 휴대폰에서 `.apk`를 열고 안내에 따라 설치하세요. 서명이 바뀌면 먼저 이전 버전을 삭제해야 합니다. 이때 기기에 저장된 앱 데이터도 삭제됩니다. |
+| macOS · Apple Silicon | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.8.3/MARATONE-macos-arm64.dmg) | `.dmg`를 열고 MARATONE을 응용 프로그램 폴더로 끌어다 놓은 뒤 실행하세요. |
+| macOS · Intel | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.8.3/MARATONE-macos-x64.dmg) | `.dmg`를 열고 MARATONE을 응용 프로그램 폴더로 끌어다 놓은 뒤 실행하세요. |
+| Linux · x64 | [AppImage](https://github.com/yasneg616/maratone/releases/download/v0.8.3/MARATONE-x86_64.AppImage) · [tar.gz](https://github.com/yasneg616/maratone/releases/download/v0.8.3/MARATONE-linux-x64.tar.gz) | 파일이 있는 폴더에서 `chmod +x MARATONE-x86_64.AppImage` 명령을 실행한 뒤 AppImage를 두 번 클릭하세요. |
+| Android 8.0+ | [APK](https://github.com/yasneg616/maratone/releases/download/v0.8.3/MARATONE-android.apk) | 휴대폰에서 `.apk`를 열고 안내에 따라 설치하세요. 서명이 바뀌면 먼저 이전 버전을 삭제해야 합니다. 이때 기기에 저장된 앱 데이터도 삭제됩니다. |
 
 - NetEase Cloud Music, QQ Music, KuGou만 지원합니다. Spotify와 Apple Music은 Windows의 WebView2가, 音源通道는 Windows 미디어 세션이 필요합니다.
 - macOS 버전에는 개발자 서명이 없습니다. 처음 열 때 시스템 설정 › 개인정보 보호 및 보안에서 허용하세요.

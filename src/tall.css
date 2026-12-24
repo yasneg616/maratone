@@ -272,19 +272,31 @@
   .cloud .tools > button[aria-label] {
     width: 42px;
   }
+  /* the cover beside the name, and the keys in one row under both */
   .summary {
-    grid-template-columns: 112px minmax(0, 1fr);
-    gap: 14px;
+    grid-template-columns: 96px minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr auto;
+    gap: 8px 14px;
+    padding-bottom: 14px;
+  }
+  .summary > div {
+    display: contents;
   }
   .summary > img {
-    width: 112px;
-    height: 112px;
+    grid-row: 1 / 4;
+    width: 96px;
+    height: 96px;
   }
   .summary h2 {
     font-size: 32px;
   }
   .summary .tools {
     grid-column: 1 / -1;
+    margin-top: 4px;
+  }
+  .summary .tools > button {
+    flex: 1 0 auto;
+    justify-content: center;
   }
   .library .songrow,
   .library .songrow.with-queue {
