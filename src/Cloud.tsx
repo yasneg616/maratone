@@ -26,7 +26,9 @@ import {
   dropFolder,
   EVERY,
   hasFolders,
+  meant,
   openFolder,
+  searchFolders,
   useFolders,
   useReading,
 } from './folders'
@@ -306,6 +308,10 @@ export function Cloud({
   const folders = useFolders()
   const reading = useReading()
   const [detail, setDetail] = useState<Detail>()
+  /** what the search finds in the folders of this device */
+  const [mine, setMine] = useState<Song[]>([])
+  /** what the next page is filtered by from the start */
+  const preset = useRef('')
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const [query, filter] = useState('')
@@ -352,8 +358,16 @@ export function Cloud({
   useEffect(() => {
     let stale = false
     setDetail(undefined)
-    filter('')
+    filter(preset.current)
+    preset.current = ''
+    setMine([])
     if (!page) return
+    // with the network or without it, and before the platform has answered
+    if (page.type === 'search' && page.kind === 'song' && !page.offset && !link)
+      searchFolders(page.keyword).then(
+        (songs) => !stale && setMine(songs),
+        (e) => fault('CHORUS', e),
+      )
     const load = async () => {
       if (other) return { name: '', songs: [], total: 0 }
       if (page.type === 'search') return cloud('search', page.keyword, page)
@@ -510,10 +524,64 @@ export function Cloud({
   }
   const matches = (s: string) =>
     s.toLowerCase().includes(query.trim().toLowerCase())
-  const rows =
-    detail?.songs.filter((s) =>
-      matches(s.title + ' ' + s.artist + ' ' + (s.album?.name || '')),
-    ) || []
+  const rows = detail?.songs.filter((s) => meant(s, query.trim())) || []
+  const row = (s: Song, i: number) => (
+    <div className="songrow with-queue" key={i}>
+      <button
+        onClick={(e) => {
+          single(e)
+          // the filter only finds the song: the whole list plays on
+          if (search) playOne(s)
+          else if (detail) play(detail.songs, detail.songs.indexOf(s))
+        }}
+      >
+        <Cover url={s.cover} />
+        <b>{s.title}</b>
+        {s.mv && <MvMark />}
+        {s.vip && <span>VIP</span>}
+      </button>
+      <Credits song={s} visit={visit} />
+      <small>
+        {Math.floor(s.duration / 60)}:
+        {String(Math.floor(s.duration % 60)).padStart(2, '0')}
+      </small>
+      <div className="queue-actions">
+        {[tr('下一首播放'), tr('加入队尾')].map((action, i) => (
+          <button
+            key={action}
+            title={action}
+            aria-label={action + ' ' + s.title}
+            onClick={(e) =>
+              queued(
+                e.currentTarget,
+                '「' +
+                  s.title +
+                  '」' +
+                  (i ? tr('已加入队尾') : tr('将在下一首播放')),
+                enqueue(s, i === 0),
+              )
+            }
+          >
+            {i ? <ListPlus /> : <ListStart />}
+          </button>
+        ))}
+      </div>
+      <button
+        aria-label={tr('添加') + ' ' + s.title}
+        onClick={() => setTask({ kind: 'add', songs: [s], label: s.title })}
+      >
+        <Plus />
+      </button>
+      {editable && (
+        <button
+          aria-label={tr('移除') + ' ' + s.title}
+          onClick={() => setTask({ kind: 'del', song: s })}
+        >
+          <Minus />
+        </button>
+      )}
+    </div>
+  )
   const labels = {
     create: tr('新建歌单'),
     rename: tr('重命名'),
@@ -743,6 +811,30 @@ export function Cloud({
             )}
           </div>
         )}
+        {search && mine.length > 0 && (
+          <div className="library mine">
+            <h4>
+              {tr('本机音乐')}
+              <span>{mine.length}</span>
+              {mine.length > FEW && (
+                <button
+                  onClick={() => {
+                    preset.current = search.keyword
+                    const [only] = folders
+                    visit({
+                      type: 'folder',
+                      folder: folders.length > 1 ? EVERY : only,
+                    })
+                  }}
+                >
+                  {tr('查看全部')}
+                </button>
+              )}
+            </h4>
+            {mine.slice(0, FEW).map(row)}
+            <h4>{tr(names[source])}</h4>
+          </div>
+        )}
         {!page ? (
           <div className="overview">
             <h2>
@@ -908,65 +1000,7 @@ export function Cloud({
                       : tr('没有匹配的歌曲')}
                   </p>
                 )}
-                {rows.slice(0, most).map((s, i) => (
-                  <div className="songrow with-queue" key={i}>
-                    <button
-                      onClick={(e) => {
-                        single(e)
-                        // the filter only finds the song: the whole list plays on
-                        if (search) playOne(s)
-                        else play(detail.songs, detail.songs.indexOf(s))
-                      }}
-                    >
-                      <Cover url={s.cover} />
-                      <b>{s.title}</b>
-                      {s.mv && <MvMark />}
-                      {s.vip && <span>VIP</span>}
-                    </button>
-                    <Credits song={s} visit={visit} />
-                    <small>
-                      {Math.floor(s.duration / 60)}:
-                      {String(Math.floor(s.duration % 60)).padStart(2, '0')}
-                    </small>
-                    <div className="queue-actions">
-                      {[tr('下一首播放'), tr('加入队尾')].map((action, i) => (
-                        <button
-                          key={action}
-                          title={action}
-                          aria-label={action + ' ' + s.title}
-                          onClick={(e) =>
-                            queued(
-                              e.currentTarget,
-                              '「' +
-                                s.title +
-                                '」' +
-                                (i ? tr('已加入队尾') : tr('将在下一首播放')),
-                              enqueue(s, i === 0),
-                            )
-                          }
-                        >
-                          {i ? <ListPlus /> : <ListStart />}
-                        </button>
-                      ))}
-                    </div>
-                    <button
-                      aria-label={tr('添加') + ' ' + s.title}
-                      onClick={() =>
-                        setTask({ kind: 'add', songs: [s], label: s.title })
-                      }
-                    >
-                      <Plus />
-                    </button>
-                    {editable && (
-                      <button
-                        aria-label={tr('移除') + ' ' + s.title}
-                        onClick={() => setTask({ kind: 'del', song: s })}
-                      >
-                        <Minus />
-                      </button>
-                    )}
-                  </div>
-                ))}
+                {rows.slice(0, most).map(row)}
                 {rows.length > most && (
                   <More key={most} show={() => setMost(most + PART)} />
                 )}
@@ -1094,6 +1128,8 @@ export function Cloud({
     </section>
   )
 }
+/** so many songs of this device stand over what the platform has */
+const FEW = 6
 const PART = 400
 /** The end of what is there: seen, or nearly, it brings some more. */
 function More({ show }: { show: () => void }) {

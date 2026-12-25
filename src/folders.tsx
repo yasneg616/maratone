@@ -34,10 +34,12 @@ export function useFolders() {
 export async function addFolder() {
   const old = new Set(folders.map((f) => f.id))
   const next = await window.media.library!('add')
+  read = undefined
   take(next)
   return next.filter((f) => !old.has(f.id))
 }
 export async function dropFolder(id: number) {
+  read = undefined
   take(await window.media.library!('remove', id))
 }
 
@@ -72,6 +74,32 @@ export async function openFolder(folder: Folder) {
         ? tr('有些文件的格式无法播放，没有列出：') + refused
         : undefined,
   }
+}
+/** Whether a song is meant: every word stands somewhere in its title, its artist or
+    its album. */
+export function meant(s: Song, words: string) {
+  const all = (s.title + ' ' + s.artist + ' ' + (s.album?.name || ''))
+    .normalize('NFKC')
+    .toLowerCase()
+  return words
+    .normalize('NFKC')
+    .toLowerCase()
+    .split(/\s+/)
+    .every((word) => all.includes(word))
+}
+let read: { at: number; songs: Promise<Song[]> } | undefined
+/** What the search finds in the folders. For a minute they are not read again: one
+    looks for one thing after another. */
+export async function searchFolders(words: string) {
+  if (!hasFolders() || !words.trim()) return []
+  if (!folders.length) take(await window.media.library!('folders'))
+  if (!folders.length) return []
+  if (!read || Date.now() - read.at > 60000) {
+    const songs = openFolder(EVERY).then((all) => all.songs)
+    read = { at: Date.now(), songs }
+    songs.catch(() => (read = undefined))
+  }
+  return (await read.songs).filter((s) => meant(s, words))
 }
 /** How far the reading of new files is. */
 export function useReading() {

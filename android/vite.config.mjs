@@ -1,4 +1,5 @@
 // The same page as on the desktop, started through android/shell.
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import places from '../places.mjs'
 
@@ -10,6 +11,8 @@ export default {
   build: {
     outDir: here('app/src/main/assets'),
     emptyOutDir: true,
+    // the oldest web view that the player opens in (shell/older.js, shell/start.js)
+    target: 'chrome88',
     commonjsOptions: { include: [/node_modules/, /desktop/] },
   },
   resolve: {
@@ -24,6 +27,27 @@ export default {
   define: { 'process.platform': '"android"' },
   plugins: [
     places(),
+    {
+      name: 'android-start',
+      generateBundle() {
+        this.emitFile({
+          type: 'asset',
+          fileName: 'start.js',
+          source: readFileSync(here('shell/start.js'), 'utf8'),
+        })
+      },
+      // after the page is put together: this one stays as it is written
+      transformIndexHtml: {
+        order: 'post',
+        handler: () => [
+          {
+            tag: 'script',
+            attrs: { src: './start.js' },
+            injectTo: 'head-prepend',
+          },
+        ],
+      },
+    },
     {
       name: 'android-page',
       transformIndexHtml: {

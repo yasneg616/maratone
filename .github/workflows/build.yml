@@ -214,7 +214,7 @@ jobs:
         run: |
           # without them Chinese is boxes, and the rest wider than on any phone
           sudo apt-get install -y fonts-noto-cjk > /dev/null
-          node android/test.cjs player folder words
+          node android/test.cjs player folder words old
       - if: ${{ !cancelled() }}
         run: |
           timeout 20 $ANDROID_HOME/platform-tools/adb exec-out screencap -p > test-output/android-screen.png || true

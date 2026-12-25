@@ -3,7 +3,7 @@
 //                                  stand-in for MainActivity.java
 //   node android/test.cjs device   in the app itself, on the phone or emulator
 //                                  that adb sees (a debug build, already started)
-// `player`, `folder`, `words`, `cloud`, `qq` and `kugou` behind that run only those
+// `player`, `folder`, `words`, `old`, `cloud`, `qq` and `kugou` behind that run only those
 // parts; the last three ask the real servers of that platform.
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
@@ -184,6 +184,21 @@ function send(route, file) {
     },
     body: start ? body.subarray(Number(start)) : body,
   })
+}
+/** A new engine that says and has what one from early in 2021 did, as far as the
+    player's page asks (android/shell/older.js). */
+function aged() {
+  const supports = CSS.supports.bind(CSS)
+  CSS.supports = (...asked) =>
+    !/:has|cq|translate|clip/.test(asked.join()) && supports(...asked)
+  delete Array.prototype.at
+  delete Array.prototype.findLast
+  delete String.prototype.at
+  delete Object.getPrototypeOf(Uint8Array.prototype).at
+  delete Object.hasOwn
+  delete AbortSignal.timeout
+  delete AbortSignal.prototype.throwIfAborted
+  delete Element.prototype.checkVisibility
 }
 async function browser() {
   const channel = fs.existsSync('/usr/bin/google-chrome')
@@ -770,6 +785,87 @@ async function test(part) {
     await page.waitForSelector('dialog.fault', { state: 'detached' })
     console.log('Came back after it had stopped')
   }
+  /** Phones that nobody brought up to date: the page looks there as it does in a new
+      web view, and where that is too old it says so. It used to stay black. */
+  async function old() {
+    await page.route(ORIGIN + '/net/**', (route) =>
+      route.fulfill({ status: 502, headers: { 'x-failed': '1' } }),
+    )
+    const places = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll('#root [class], dialog[open] [class]')]
+          .filter((e) => e.getClientRects().length && !e.closest('output, svg'))
+          .map((e) => {
+            const { x, y, width, height } = e.getBoundingClientRect()
+            const name = e.tagName + '.' + e.getAttribute('class')
+            return [name, x, y, width, height]
+          }),
+      )
+    const states = {
+      split: () => {},
+      queue: () => press('播放队列'),
+      ring: () => press('环盘视图'),
+      settings: () => press('设置'),
+    }
+    async function look() {
+      const seen = {}
+      for (const [name, go] of Object.entries(states)) {
+        // each from the start: what was open is remembered
+        await page.evaluate(() => {
+          for (const key of Object.keys(localStorage))
+            if (key !== 'maratone-language') localStorage.removeItem(key)
+        })
+        await page.goto('about:blank')
+        await page.goto(ORIGIN + '/index.html')
+        await page.waitForSelector('h1', { state: 'attached' })
+        await page.waitForSelector('.opening', { state: 'detached' })
+        await page.waitForTimeout(1200)
+        await go()
+        await page.waitForTimeout(1800)
+        seen[name] = await places()
+      }
+      return seen
+    }
+    const now = await look()
+    await page.addInitScript(aged)
+    const then = await look()
+    assert.ok(
+      await page.evaluate(
+        () => !document.querySelector('link[rel=stylesheet]'),
+      ),
+    )
+    for (const name of Object.keys(states)) {
+      assert.ok(now[name].length > 40, name)
+      const off = now[name]
+        .map((one, i) => [one, then[name][i] || []])
+        .filter(
+          ([a, b]) =>
+            a[0] !== b[0] ||
+            a.some((n, side) => side && Math.abs(n - b[side]) >= 3),
+        )
+      assert.deepEqual(off, [], name)
+      assert.equal(then[name].length, now[name].length, name)
+    }
+    // and it plays
+    await page.evaluate(() => shell.back())
+    await page.waitForTimeout(600)
+    await press('播放')
+    await moving()
+    await shot('old')
+    // one that has not even the words for the rest
+    await touch.send('Emulation.setUserAgentOverride', {
+      userAgent:
+        'Mozilla/5.0 (Linux; Android 10; K; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/74.0.3729.185 Mobile Safari/537.36',
+      acceptLanguage: 'zh-CN',
+    })
+    await page.reload()
+    await page.getByText('手机的网页组件太旧').waitFor()
+    assert.match(await page.locator('#unopened').innerText(), /88 [\s\S]*74。/)
+    assert.equal(await page.locator('#root > *').count(), 0)
+    await shot('outdated')
+    // the player stops there on purpose
+    assert.deepEqual(errors.splice(0), ['This web view is too old'])
+  }
   /** A folder with music on the phone: chosen in the system's own dialog, read like
       on a computer, played, still there after a new start, and taken off again. */
   async function folder() {
@@ -1154,6 +1250,8 @@ async function test(part) {
     assert.ok(!through.includes('qq.com'))
     console.log(name, 'signs in at', url, 'through', through.join(', ') || '-')
     if (name === 'cloud') assert.ok(through.includes('weibo.com'))
+    // the older address leaves some phones without a code and without a password
+    if (name === 'qq') assert.match(url, /\/ryqq_v2\//)
     if (name === 'kugou') return page.evaluate(() => shell.closed())
     // the page over the player closes by itself, and the player knows who it is
     await page.evaluate(
@@ -1308,7 +1406,7 @@ async function test(part) {
   }
   try {
     await page.waitForSelector('h1', { state: 'attached' })
-    const own = { player, folder, words }[part]
+    const own = { player, folder, words, old }[part]
     await (own ? own() : platform(part))
     assert.deepEqual(errors, [])
     console.log('PASS:', part, device ? 'in the app' : 'at a phone’s size')
@@ -1325,7 +1423,7 @@ async function all() {
   const every = [
     'player',
     'folder',
-    ...(device ? [] : ['words']),
+    ...(device ? [] : ['words', 'old']),
     ...['cloud', 'qq', 'kugou'],
   ]
   const named = every.filter((part) => process.argv.includes(part))

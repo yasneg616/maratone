@@ -164,6 +164,9 @@ export class BrowserWindow {
       '163.com': 'https://music.163.com/m/login?forceCaptchaLogin=1',
       'kugou.com':
         'https://login-user.kugou.com/login/?appid=1014&ref=https://www.kugou.com/reg/web/&redirect_uri=https://staticssl.kugou.com/common/html/login/regok.htm',
+      // now and then the old address shows a phone nothing but a key that opens the QQ
+      // app, which cannot bring anybody back here; this one has a code and a password
+      'qq.com': 'https://y.qq.com/n/ryqq_v2/profile',
     }
     // where the sign-in may lead to. NetEase's by QQ is left out: on a phone it
     // needs the QQ app, and its cookies would pass for an account of QQ Music.

@@ -347,6 +347,7 @@ MARATONE 是一台**中继终端**，每个平台是一个**中继节点**：
 - `src/decode.ts`：MV 对时用的声音，从 MP3 / MP4 里只取音轨，每次解 20 秒。整个解开要一个多 GB，手机受不了。
 - `src/overlay.ts`：告诉系统正在放什么（Windows 音量旁的面板、锁屏、媒体键）。Android 用自己的通知。
 - `desktop/latest.cjs`、`android/shell/update.js`：查新版本，两边共用。
+- `android/shell/older.js`、`android/shell/start.js`：旧手机的 WebView。88 到 104 缺的方法和样式（`:has()`、`@container`、`cqw`、`translate`）在启动时补上；更旧的、或启动就出错的，显示一页说明，不再是黑屏。`node android/test.cjs old` 比对两边的版面。
 - `src/breaks.ts`：播一段停一下。两分钟里停了三次就提示，并给一颗换低一档音质的键（不会自己换）；慢速服务器试过，只有传得比播放慢才会这样，断线重连听不出来。
 - `src/folders.tsx`、`desktop/library.cjs`、`desktop/tags.cjs`：本机音乐文件夹。标签是自己读的（ID3、FLAC、Ogg、MP4、WAV），没有运行时依赖；只有主进程读文件夹，页面拿到的是每首歌的 `file://` 地址；歌曲编号是负数，不会和平台的混在一起。Android 上是同一份代码：`android/shell/files.js` 顶替 `node:fs`，背后是 `Files.java`（系统的选文件夹窗口，只读得到被选中的文件夹）。
 - `src/order.ts`：随机播放的次序（整个队列放完一遍才重来）和“上一首”的记录。

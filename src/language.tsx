@@ -413,6 +413,7 @@ const messages: Record<string, [string, string, string, string]> = {
   "添加文件夹": ["Add folder","新增資料夾","フォルダーを追加","폴더 추가"],
   "移除文件夹": ["Remove folder","移除資料夾","フォルダーを外す","폴더 제거"],
   "只从列表移除，文件本身不会改动。": ["Only takes it off the list. The files stay as they are.","只從清單移除，檔案本身不會更動。","一覧から外すだけで、ファイルはそのまま残ります。","목록에서만 빠지고 파일은 그대로 남습니다."],
+  "查看全部": ["Show all","查看全部","すべて表示","모두 보기"],
   "重新扫描": ["Scan again","重新掃描","再スキャン","다시 검색"],
   "正在读取": ["Reading","正在讀取","読み込み中","읽는 중"],
   "这个文件夹里没有能播放的音乐。": ["There is nothing to play in this folder.","這個資料夾裡沒有能播放的音樂。","このフォルダーに再生できる音楽はありません。","이 폴더에는 재생할 음악이 없습니다."],

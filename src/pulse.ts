@@ -171,7 +171,13 @@ export function ear(
     track?.stop()
     node = track = undefined
   }
-  /** Every song brings a new track. */
+  // Every song brings a new track. The old one does not always end: put straight in
+  // the place of another, as files of one's own are, a song leaves a track behind that
+  // calls itself live and stays silent.
+  audio.addEventListener('emptied', () => {
+    leave()
+    tried = -1e9
+  })
   function attach(now: number) {
     if (now - tried < 300) return
     tried = now

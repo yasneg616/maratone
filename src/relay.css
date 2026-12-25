@@ -3039,6 +3039,37 @@ output.slow svg {
 .hits .songrow {
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto 32px;
 }
+/* the songs of this device that a search finds, over those of the platform */
+.library.mine {
+  border-bottom: 0;
+}
+.mine h4 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.mine h4 span {
+  font: 11px/1 var(--mono);
+  color: var(--acid);
+}
+.mine h4 button {
+  min-height: 32px;
+  margin-left: auto;
+  padding: 0 8px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.mine h4 button:hover {
+  background: var(--chalk);
+  color: var(--ink);
+}
+.mine h4:last-child {
+  min-height: 24px;
+  margin: 10px 0 -8px;
+}
 
 /* ───────── what stands in a drawer (drawer.css), and in the other dialogs ───────── */
 dialog p {

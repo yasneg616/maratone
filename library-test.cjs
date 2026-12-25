@@ -399,12 +399,44 @@ async function test() {
     await click('播放队列')
     assert.equal(await p.locator('.list:not(.act-layer *) > button').count(), 3)
     assert.equal(await row(), '夜航')
+    // the drums are felt in the first song, and in the one put in its place while it plays
+    const felt = () =>
+      p.waitForFunction(() => {
+        const [jump] = document.querySelector('.seam').getAnimations()
+        return !!jump && document.querySelector('audio').currentTime > 0.6
+      })
+    await felt()
+    await click('下一首')
+    await p.waitForFunction(
+      () => document.querySelector('audio').currentTime < 0.6,
+    )
+    // what had been heard of the one before is over by then
+    await p.waitForTimeout(1500)
+    await felt()
+    await click('上一首')
     await click('歌词')
     await p.locator('.lyrics').getByText('第一句').waitFor()
     await p.locator('.lyrics').getByText('the first line').waitFor()
     await click('播放队列')
     await click('喜欢 · 本机')
     await p.screenshot({ path: 'test-output/library-play.png', scale: 'css' })
+
+    // the search looks into the folders too, and needs no network for that
+    await click('打开搜索')
+    await p.locator('.global input').fill('合集 晨')
+    await p.keyboard.press('Enter')
+    const mine = p.locator('.mine .songrow > button:first-child')
+    await mine.first().waitFor()
+    assert.deepEqual(await mine.locator('b').allTextContents(), ['晨光'])
+    await mine.click()
+    await p.waitForFunction(() =>
+      document.querySelector('audio').currentSrc.endsWith('/a.wav'),
+    )
+    assert.equal(await row(), '晨光')
+    await click('上一首')
+    await p.waitForFunction(() =>
+      document.querySelector('audio').currentSrc.endsWith('/z.wav'),
+    )
 
     // random: every song once before any comes twice, and back the same way
     await click('列表循环')
