@@ -1566,7 +1566,12 @@ export function Rings(props: {
       owed ||= fresh
       const { rest: pause } = EFFORT[level]
       if (!owed && !going) steady = false
-      if ((owed && !level) || ((owed || going) && t - drawn > pause)) {
+      // while the plate slides, a weak card has enough to do with that
+      const slides =
+        level > 0 &&
+        /ring-(opening|closing)/.test(document.documentElement.className)
+      if (slides) steady = false
+      else if ((owed && !level) || ((owed || going) && t - drawn > pause)) {
         if (steady) strain(t - drawn - pause)
         show()
         drawn = t

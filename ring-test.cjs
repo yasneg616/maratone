@@ -184,33 +184,49 @@ async function slides() {
     })
     await page.reload()
     await page.waitForSelector('.rail')
-    /** in how many places the edge of the plate was seen on its way */
-    const places = () =>
-      page.evaluate(async () => {
-        const seen = new Set()
+    /** Presses the key, and says where the edge of the plate was in every picture
+        of the way, and when. */
+    const way = (weak) =>
+      page.evaluate(async (weak) => {
+        const seen = []
         const html = document.documentElement
-        window.weak = true
+        window.weak = weak
         document.body.dispatchEvent(
           new KeyboardEvent('keydown', { code: 'KeyO', bubbles: true }),
         )
         await new Promise((done) => {
           const look = () => {
             if (!/ring-(opening|closing)/.test(html.className)) return done()
-            seen.add(
-              getComputedStyle(document.querySelector('.plate')).clipPath,
+            const { clipPath } = getComputedStyle(
+              document.querySelector('.plate'),
             )
+            seen.push([performance.now(), clipPath])
             requestAnimationFrame(look)
           }
           look()
         })
-        return seen.size
-      })
-    const open = await places()
+        return seen
+      }, weak)
+    const open = await way(true)
     await page.waitForSelector('html.ring-view')
+    // the long wait is over before it starts: nothing of the way was missed
+    const gaps = open.map(([at], i) => (i ? at - open[i - 1][0] : 0))
+    const after = gaps.indexOf(Math.max(...gaps))
+    assert.ok(gaps[after] > 500, 'It waited ' + gaps[after])
+    assert.equal(open[after][1], open[0][1])
+    const places = (all) => new Set(all.map(([, place]) => place)).size
     await page.waitForTimeout(400)
-    const shut = await places()
+    const shut = await way(false)
     await page.waitForSelector('html:not(.ring-view)', { state: 'attached' })
-    assert.ok(open > 5 && shut > 5, `It slides: ${open}, ${shut}`)
+    console.log(
+      'It slides through',
+      places(open),
+      'and',
+      places(shut),
+      'places',
+    )
+    // GitHub's machines have no graphics card at all
+    if (!process.env.CI) assert.ok(places(open) > 5 && places(shut) > 5)
     // pressed again on the way, it turns round
     await page.keyboard.press('o')
     await page.waitForTimeout(80)

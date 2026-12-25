@@ -45,8 +45,12 @@ function account({ session }) {
       },
     }),
     'cloudsearch/pc': (asked) => {
-      if (flow.broken) throw Error('Broken')
       const from = Number(asked.get('offset'))
+      // the third part does not come at first
+      if (from === 60 && !flow.broken) {
+        flow.broken = true
+        throw Error('Broken')
+      }
       return {
         code: 200,
         // more than it gives, as the real one does
@@ -333,10 +337,7 @@ async function test() {
     assert.equal(cut.names, 0)
     await scroll(1e6)
     await count(60)
-    await app.evaluate(() => (globalThis.flow.broken = true))
     await scroll(1e6)
-    await p.getByRole('button', { name: '重新加载', exact: true }).waitFor()
-    await app.evaluate(() => (globalThis.flow.broken = false))
     await p.getByRole('button', { name: '重新加载', exact: true }).click()
     await count(70)
     await scroll(1e6)
