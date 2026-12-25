@@ -655,7 +655,9 @@ function createWall(
       const { gl, at, paint } = bender
       const [r, g, b, a] = filming ? [0, 0, 0, 0] : [5, 4, 9, 255]
       gl.uniform4f(at('around'), r / 255, g / 255, b / 255, a / 255)
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, S)
+      // its points, not the canvas: an old web view may hand over nothing for that
+      const all = s.getImageData(0, 0, W, H)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, all)
       return paint()
     }
     flat.set(new Uint32Array(s.getImageData(0, 0, W, H).data.buffer))

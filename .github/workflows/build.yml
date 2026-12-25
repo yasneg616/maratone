@@ -157,6 +157,24 @@ jobs:
         with:
           name: android-test
           path: test.apk
+
+  android-app:
+    needs: android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # for the part that looks at the page alone
+      - run: npm run build:android
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: '*android*'
+          merge-multiple: true
       - name: Start an emulator
         env:
           # the tools and the emulator look for it in different places otherwise
