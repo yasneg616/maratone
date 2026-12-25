@@ -100,11 +100,14 @@ async function over(page, shot) {
   })
   await wait(1500)
   adb('shell', 'input', 'keyevent', 'KEYCODE_HOME')
-  await wait(3000)
-  assert.match(
-    adb('shell', 'dumpsys', 'window', 'windows').toString(),
-    /MARATONE words/,
-  )
+  // a slow machine takes its time to bring its home screen
+  const there = () =>
+    adb('shell', 'dumpsys', 'window', 'windows')
+      .toString()
+      .includes('MARATONE words')
+  for (let i = 0; i < 30 && !there(); i++) await wait(1000)
+  assert.ok(there(), 'no words over the home screen')
+  await wait(2000)
   shot('over')
   adb('shell', 'cmd', 'statusbar', 'expand-notifications')
   await wait(3000)
