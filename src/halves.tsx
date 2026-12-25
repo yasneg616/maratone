@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { motionOn, TALL } from './frame'
-import { BOTH, IN, Moves, OUT, spring } from './moves'
+import { BOTH, IN, Moves, OUT, SLIDE } from './moves'
+import { useSetting } from './store'
 import './halves.css'
 
 /* Paused, the cover is the sign for it: a line leaves the block on the seam and cuts
@@ -26,6 +27,7 @@ export function apartness(el: Element) {
 export function Halves({ playing }: { playing: boolean }) {
   const heard = useRef(false)
   const [state, set] = useState<State>('whole')
+  const wanted = useSetting('cover')
   useEffect(() => {
     if (playing) {
       heard.current = true
@@ -37,7 +39,7 @@ export function Halves({ playing }: { playing: boolean }) {
     const id = setTimeout(() => set('apart'), 70)
     return () => clearTimeout(id)
   }, [playing])
-  return state === 'whole' ? null : (
+  return state === 'whole' || !wanted ? null : (
     <Cut state={state} done={() => set('whole')} />
   )
 }
@@ -105,7 +107,7 @@ function Cut({ state, done }: { state: State; done: () => void }) {
       ])
       all.forEach((half, k) => {
         m.to(half, hidden, { visibility: 'visible' }, 188, 2, 'steps(1)')
-        m.to(half, whole, away[k], 190, 360, spring(0.16))
+        m.to(half, whole, away[k], 190, 300, SLIDE)
       })
       // from here on the style sheet keeps it, in whatever window
       m.play(() => m.stop())
@@ -121,16 +123,7 @@ function Cut({ state, done }: { state: State; done: () => void }) {
         [199, paper, 'steps(1)'],
         [200, none],
       ])
-      // they meet, the picture gives a little, and the seam runs back into the block
-      m.key(
-        el.closest('.plate')!.querySelector('.art'),
-        [
-          // never below its size: the black under it would show at the edges
-          [200, { scale: '1.04' }, OUT],
-          [520, { scale: '1' }],
-        ],
-        { fill: 'none' },
-      )
+      // they meet, and the seam runs back into the block
       m.key(down, [
         [190, line(0, 'none'), 'steps(1)'],
         [200, line(1, 'none'), BOTH],

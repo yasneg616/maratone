@@ -93,6 +93,10 @@ async function test() {
       `99 in 100 within ${gaps[Math.floor(gaps.length * 0.99)].toFixed(1)} ms`,
     )
     assert(took > 10 && took < 13 + slack, 'took ' + took)
+    // what stands behind it the first time (welcome-test.cjs)
+    await page.waitForSelector('.welcome[data-awake]')
+    await page.keyboard.press('Escape')
+    await page.waitForSelector('.welcome', { state: 'detached' })
     // not again when the page is loaded anew, as after a crash
     await page.reload()
     await page.waitForSelector('.rail')

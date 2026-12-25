@@ -45,6 +45,21 @@ async function launch(profile) {
       await settings.waitFor({ timeout: 3000 }).catch(() => {})
     }
     await page.locator('.setup nav').getByRole('button', { name: part }).click()
+    // the page is on its way there, and a click would come to where it was
+    await settings.evaluate(async (el) => {
+      const at = () => {
+        const { top } = el
+          .querySelector('section:last-of-type')
+          .getBoundingClientRect()
+        return Math.round(top)
+      }
+      for (let was, same = 0; same < 6;) {
+        const now = at()
+        same = now === was ? same + 1 : 0
+        was = now
+        await new Promise((done) => setTimeout(done, 25))
+      }
+    })
   }
   const close = async () => {
     await page.keyboard.press('Escape')
@@ -395,7 +410,9 @@ async function settings() {
     // volume and repeat are there again, and the song goes on
     await open('歌词')
     await flip('启动时打开桌面歌词')
-    await page.getByRole('slider', { name: '桌面歌词' }).fill('135')
+    await page
+      .getByRole('slider', { name: '桌面歌词', exact: true })
+      .fill('135')
     assert.equal(app.windows().length, 1)
     await open('播放')
     await flip('启动后接着播放')
@@ -815,7 +832,9 @@ async function report() {
     const band = await sheet.locator('.fault-band').boundingBox()
     assert.equal(band.x, 0)
     // a Mac without a trackpad keeps its scroll bar beside the page
-    assert.equal(band.width, await sheet.evaluate((e) => e.clientWidth))
+    // (which is rounded where the screen is not at 100%)
+    const wide = await sheet.evaluate((e) => e.clientWidth)
+    assert.ok(Math.abs(band.width - wide) < 1, `${band.width} of ${wide}`)
 
     await box.fill('没有声音')
     await sheet.getByText('歌词', { exact: true }).click()

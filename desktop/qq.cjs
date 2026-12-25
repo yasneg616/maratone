@@ -405,6 +405,21 @@ function connect(win, gate, store) {
         songs: r.songlist.map(song),
       }
     },
+    /** the albums of an artist, the newest first */
+    async albums(id) {
+      const { albumList } = await rpc(
+        'music.musichallAlbum.AlbumListServer',
+        'GetAlbumList',
+        { singerMid: id, order: 0, begin: 0, num: 80 },
+      )
+      return (albumList || []).map((t) => ({
+        id: t.albumMid,
+        name: t.albumName,
+        cover: image(2, t.albumMid),
+        subtitle: t.publishDate?.slice(0, 4),
+        count: t.totalNum,
+      }))
+    },
     async album(id) {
       const r = await rpc(
         'music.musichallAlbum.AlbumSongList',
@@ -537,7 +552,7 @@ module.exports = function registerQQ(win, gate) {
       (!Number.isSafeInteger(id) || id <= 0)
     )
       throw Error('Invalid ID')
-    if (['album', 'artist', 'mv'].includes(action) && !midOK(id))
+    if (['album', 'albums', 'artist', 'mv'].includes(action) && !midOK(id))
       throw Error('Invalid MID')
     return gate.run(() => actions[action](id, opts, info))
   })

@@ -149,6 +149,8 @@ window.shell = {
     const way =
       document.querySelector('.tail [data-back]') ||
       document.querySelector('.seam[data-back]') ||
+      // page by page through the library, and then out of it
+      document.querySelector('.cloud [data-back]') ||
       document.querySelector('[data-back]')
     way?.click()
     return !!way

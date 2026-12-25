@@ -298,6 +298,20 @@ async function test(part) {
     await page.screenshot({ path: path.join(shots, 'page-opening.png') })
     await opening.tap()
     await opening.waitFor({ state: 'detached' })
+    // the first page: Spotify and Apple Music are not to be had here
+    await page.locator('.slab').nth(2).waitFor()
+    assert.equal(await page.locator('.slab-marks > button').count(), 3)
+    await page.waitForTimeout(700)
+    await page.screenshot({ path: path.join(shots, 'page-welcome.png') })
+    // an account: the marks are shown, and nothing is chosen yet
+    await page
+      .locator('.slab')
+      .nth(1)
+      .tap({ position: { x: 300, y: 40 } })
+    assert.equal(await page.locator('.slab').count(), 3)
+    // the back key goes past it, and does not leave the app
+    assert.equal(await page.evaluate(() => shell.back()), true)
+    await page.waitForSelector('.welcome', { state: 'detached' })
   }
   await chinese(page)
   const shot = async (name) => {
@@ -590,7 +604,7 @@ async function test(part) {
       )
     await press('设置')
     await page.waitForSelector('dialog[open]')
-    assert.equal(await page.getByRole('switch').count(), 9)
+    assert.equal(await page.getByRole('switch').count(), 10)
     // its rows come in one after the other
     await page.waitForTimeout(800)
     await shot('settings')
@@ -867,10 +881,12 @@ async function test(part) {
         `${all.length} pictures${slow ? ' where a copy takes 5 ms' : ''}, at most ${most} copies and ${Math.round(long)} ms each, later ${Math.round(later)} ms`,
       )
       // the bend takes one for every two pixels of the wall, and a change three more
+      // (two of its pictures can fall between two frames; what this is for were over
+      // a thousand)
       const columns = await page.evaluate(
         () => Math.ceil((innerWidth * devicePixelRatio) / 3 / 2) + 1,
       )
-      assert.ok(most <= columns + 8, 'too many copies')
+      assert.ok(most <= 2 * columns + 8, 'too many copies')
       if (slow) assert.ok(long < 1600 && later < 300, 'it stands still')
       else assert.ok(all.length > 100, 'the wall stands still')
       assert.equal(
@@ -904,15 +920,18 @@ async function test(part) {
       queue: () => press('播放队列'),
       ring: () => press('环盘视图'),
       settings: () => press('设置'),
+      // the first page of all
+      welcome: () => {},
     }
     async function look() {
       const seen = {}
       for (const [name, go] of Object.entries(states)) {
         // each from the start: what was open is remembered
-        await page.evaluate(() => {
+        await page.evaluate((name) => {
           for (const key of Object.keys(localStorage))
             if (key !== 'maratone-language') localStorage.removeItem(key)
-        })
+          if (name !== 'welcome') localStorage.setItem('welcome', 'done')
+        }, name)
         await page.goto('about:blank')
         await page.goto(ORIGIN + '/index.html')
         await page.waitForSelector('h1', { state: 'attached' })

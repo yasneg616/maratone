@@ -60,7 +60,8 @@ export const views: Record<'deck' | 'ring' | 'more', Part[]> = {
     part('dialog', '设置与弹窗', undefined, { min: 80, max: 140 }),
     part('arc-text', '沉浸模式文字', undefined, { max: 180 }),
     part('arc-keys', '沉浸模式按钮', undefined, { max: 180 }),
-    part('desk', '桌面歌词', undefined, { max: 160, free: true }),
+    part('desk', '桌面歌词', undefined, { min: 50, max: 160, free: true }),
+    part('desk-sub', '桌面歌词的译文', undefined, { free: true }),
   ],
 }
 export const ALL = part('all', '整体大小', undefined, { min: 70, max: 180 })

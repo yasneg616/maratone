@@ -3,6 +3,7 @@ import { hash, motionOn } from './frame'
 import { both, BOTH, F, IN, Moves, OUT, random, SLIDE, spring } from './moves'
 import { apartness } from './halves'
 import { playingRow } from './queue'
+import { setting } from './store'
 import './acts.css'
 
 /* How the player goes from one state to the next: another song, the sheet under the
@@ -510,7 +511,8 @@ export class Acts extends Component<Place> {
       sheet:
         manifest && folded && !turned && !gone ? copy(manifest) : undefined,
       page: old && !gone ? copy(old) : undefined,
-      look: plate && other && !gone ? look(plate) : undefined,
+      look:
+        plate && other && !gone && setting('cover') ? look(plate) : undefined,
       progress: parseFloat(find('.seek')?.style.getPropertyValue('--p') || '0'),
       row: now.sheet === last.sheet ? row() : undefined,
       mark: find('.seam-mark > svg')?.cloneNode(true) as Element | undefined,

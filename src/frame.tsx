@@ -16,6 +16,7 @@ import type { Line } from './words'
 import { FindIcon, Logo, PlatformMark, SwapIcon } from './marks'
 import { Arm, Name, useArm } from './name'
 import { tailShut } from './tail'
+import { typing } from './space'
 
 /* RELAY chrome. Each platform is a relay node; MARATONE is the terminal
    that links to it. Rules live in design/RELAY.md. */
@@ -333,7 +334,7 @@ export function Finder({
         e.ctrlKey ||
         e.metaKey ||
         e.altKey ||
-        (e.target as HTMLElement | null)?.closest('input, textarea, select') ||
+        typing(e.target) ||
         document.querySelector('dialog[open]') ||
         html().classList.contains('ring-view')
       )
@@ -566,6 +567,7 @@ export function Item({
  *   ring-drag    a pull in progress; --pull is how far, in px
  *   ring-snap    a short pull springing back
  *   ring-opening / ring-closing   the slide, from --from px
+ *   ring-hold    with one of those: it has not begun yet
  */
 const RING_KEY = 'ring-view'
 /** The halves lie one over the other (tall.css): the block is only pressed. */
@@ -580,30 +582,60 @@ function ringSet(open: boolean) {
   ringSubs.forEach((f) => f())
 }
 let ringTimer = 0
+let ringTurn = 0
+/** Whatever is under way ends here. */
+function ringStop() {
+  ++ringTurn
+  clearTimeout(ringTimer)
+  html().classList.remove(
+    'ring-snap',
+    'ring-opening',
+    'ring-closing',
+    'ring-hold',
+  )
+}
+/** The plate slides, and `done` comes when it is there. It is held until the first
+    picture of what it uncovers has been drawn: a weak graphics card can need longer
+    for that than the whole way takes, and nobody would see it move. */
+function ringSlide(way: 'ring-opening' | 'ring-closing', done: () => void) {
+  const turn = ++ringTurn
+  const plate = document.querySelector('.plate')
+  const end = () => {
+    if (turn !== ringTurn) return
+    ringStop()
+    done()
+  }
+  plate?.addEventListener('animationend', function over(e) {
+    if (e.target !== plate) return
+    plate.removeEventListener('animationend', over)
+    end()
+  })
+  html().classList.add(way, 'ring-hold')
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      if (turn === ringTurn) html().classList.remove('ring-hold')
+    }),
+  )
+  // a window that nobody sees draws nothing
+  ringTimer = window.setTimeout(end, 1500)
+}
 function ringMove(open: boolean, from = 0) {
   const el = html()
-  clearTimeout(ringTimer)
-  el.classList.remove('ring-drag', 'ring-snap', 'ring-opening', 'ring-closing')
+  ringStop()
+  el.classList.remove('ring-drag')
   el.style.setProperty('--pull', '0px')
   el.style.setProperty('--from', from + 'px')
   const moving = motionOn()
   if (!open) tailShut()
   if (open) {
     el.classList.add('ring-view')
-    if (moving) {
-      el.classList.add('ring-opening')
-      ringTimer = window.setTimeout(
-        () => el.classList.remove('ring-opening'),
-        260,
-      )
-    }
+    if (moving) ringSlide('ring-opening', () => {})
     ringSet(true)
   } else if (moving) {
-    el.classList.add('ring-closing')
-    ringTimer = window.setTimeout(() => {
-      el.classList.remove('ring-view', 'ring-closing')
+    ringSlide('ring-closing', () => {
+      el.classList.remove('ring-view')
       ringSet(false)
-    }, 250)
+    })
   } else {
     el.classList.remove('ring-view')
     ringSet(false)
@@ -659,7 +691,7 @@ export function Seam({
         e.metaKey ||
         e.altKey ||
         disabled ||
-        t?.closest('input, textarea, select, [contenteditable]') ||
+        typing(t) ||
         document.querySelector('dialog[open]')
       )
         return
@@ -698,8 +730,7 @@ export function Seam({
           if (!p.moved) {
             if (Math.abs(dx) < 6) return
             p.moved = true
-            clearTimeout(ringTimer)
-            html().classList.remove('ring-snap')
+            ringStop()
             html().classList.add('ring-drag')
           }
           p.d = Math.min(p.seam, Math.max(0, ringOpen ? dx : -dx))
@@ -770,12 +801,16 @@ export function Seek({
 /** Volume as 16 cells. */
 export function Meter({
   level,
+  fine,
   children,
 }: {
   level: number
+  /** not in sixteen steps */
+  fine?: boolean
   children: ReactNode
 }) {
-  const v = Math.max(0, Math.min(1, Math.round((level || 0) * 16) / 16))
+  const all = fine ? 100 : 16
+  const v = Math.max(0, Math.min(1, Math.round((level || 0) * all) / all))
   return (
     <span className="meter" style={{ '--v': v } as CSSProperties}>
       <i aria-hidden="true" />

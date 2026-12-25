@@ -189,7 +189,7 @@ class MusicView {
     static IntPtr parent;
     static CoreWebView2Environment environment;
     static CoreWebView2Controller main, login;
-    static string home, script, panels;
+    static string home, script, panels, places, repairs="";
     static Rectangle bounds;
     static bool visible, reading, failed, armed, muted, listening, fading, singing;
     static DateTime asked;
@@ -206,6 +206,7 @@ class MusicView {
         home = args[1] == "spotify" ? "https://open.spotify.com/" : "https://music.apple.com/";
         script = File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "controls.js"));
         panels = File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "panels.js"));
+        places = Convert.ToBase64String(File.ReadAllBytes(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "places.json")));
         using (var dispatch = new Control()) {
             dispatch.CreateControl();
             dispatch.BeginInvoke(new Action(() => Start(args[2])));
@@ -385,6 +386,11 @@ class MusicView {
                 Listen();
                 return;
             case "fade":fading=args[1]=="1";break;
+            // where things have moved to on the page (desktop/places.cjs): text that the
+            // script reads, and never a part of the script
+            case "places":
+                if (System.Text.RegularExpressions.Regex.IsMatch(args[1],"^[A-Za-z0-9+/=]{0,60000}$")) repairs=args[1];
+                break;
             case "mute":muted=!muted;main.CoreWebView2.IsMuted=!armed || muted;break;
             case "name":case "search":
                 await Execute(command,0,args[1]);
@@ -406,7 +412,7 @@ class MusicView {
             Console.WriteLine("auth "+current.Host);
             return;
         }
-        string state=await view.ExecuteScriptAsync("("+script+")('"+command+"',"+amount+","+(muted?"true":"false")+",'"+query+"',("+panels+"),"+(armed?"true":"false")+","+(fading?"true":"false")+")");
+        string state=await view.ExecuteScriptAsync("("+script+")('"+command+"',"+amount+","+(muted?"true":"false")+",'"+query+"',("+panels+"),"+(armed?"true":"false")+","+(fading?"true":"false")+",'"+places+"','"+repairs+"')");
         if(!state.StartsWith("{")) return;
         singing=state.Contains("\"lines\":[{");
         Console.WriteLine(state);

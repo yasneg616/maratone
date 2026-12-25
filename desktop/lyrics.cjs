@@ -7,7 +7,10 @@ const fs = require('node:fs')
 const path = require('node:path')
 
 const W = 1040
-const H = 230
+// room for both lines at their largest; the words stand at its foot
+const H = 290
+// what it was up to v0.8.5
+const LOW = 230
 const colour = (v, fallback) =>
   typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : fallback
 const text = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '')
@@ -42,7 +45,8 @@ module.exports = function lyrics(win) {
   // Where it was left, if that is still on a screen; else bottom centre.
   function place() {
     try {
-      const { x, y } = JSON.parse(fs.readFileSync(file, 'utf8'))
+      const { x, y: top, h = LOW } = JSON.parse(fs.readFileSync(file, 'utf8'))
+      const y = top + h - H
       if (Number.isInteger(x) && Number.isInteger(y)) {
         const area = screen.getDisplayMatching({
           x,
@@ -73,7 +77,7 @@ module.exports = function lyrics(win) {
   }
   function save(own) {
     const [x, y] = own.getPosition()
-    fs.writeFile(file, JSON.stringify({ x, y }), () => {})
+    fs.writeFile(file, JSON.stringify({ x, y, h: H }), () => {})
   }
   function tell() {
     if (!win.isDestroyed()) win.webContents.send('lyrics:state', !!pane)

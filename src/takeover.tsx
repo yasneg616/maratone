@@ -10,6 +10,16 @@ import { BOTH, F, IN, Moves, random, spring } from './moves'
    anew, however long that takes; then the cells go back into the block, and the mark
    stays behind on it. */
 
+/** What runs over the window, where it is not a platform (welcome.tsx). */
+export type Look = {
+  color: string
+  on: string
+  /** a key of language.tsx */
+  name: string
+  /** a drawing on a square of so many units */
+  mark: string
+  box: number
+}
 type Cell = [x: number, y: number, far: number, luck: number]
 const SPREAD = 330
 /** all cells are solid */
@@ -18,7 +28,8 @@ const HOLD = 190
 const LEAVE = 360 + 4 * F
 
 /** Where it comes from: the block, or the middle of the window while there is none. */
-function origin() {
+function origin(from?: DOMRect) {
+  if (from) return { x: from.x + from.width / 2, y: from.y + from.height / 2 }
   const seam = document.querySelector('#root .seam')
   const r = seam && getComputedStyle(seam).visibility !== 'hidden' && rect(seam)
   if (!r || !r.w) return { x: innerWidth / 2, y: innerHeight / 2 }
@@ -44,11 +55,17 @@ function grid({ x, y }: { x: number; y: number }, u: number, seed: number) {
 
 export function Takeover({
   to,
+  look,
+  from,
   ready,
   covered,
   done,
 }: {
   to: Channel
+  /** something else than the platform's own */
+  look?: Look
+  /** what has been pressed for it */
+  from?: DOMRect
   /** the new player stands under it */
   ready: boolean
   covered: () => void
@@ -60,7 +77,16 @@ export function Takeover({
   const seen = useRef(false)
   const go = useRef(ready)
   go.current = ready
-  const { color, on, name } = channels[to]
+  const {
+    on,
+    name,
+    mark: drawing,
+    box,
+  } = look || {
+    ...channels[to],
+    mark: marks[to],
+    box: 24,
+  }
 
   function pens() {
     const el = root.current!
@@ -69,6 +95,8 @@ export function Takeover({
     canvas.width = innerWidth * d
     canvas.height = innerHeight * d
     const x = canvas.getContext('2d')!
+    // a colour of the page's own is a name there
+    const { color } = getComputedStyle(canvas)
     // wide windows get larger cells, not more of them
     const u = matchMedia('(max-width: 728px)').matches
       ? 26
@@ -110,7 +138,7 @@ export function Takeover({
 
   useLayoutEffect(() => {
     const p = pens()
-    const at = origin()
+    const at = origin(from)
     const { all, most } = grid(at, p.u, hash(to))
     const m = (moves.current = new Moves())
     const mark = p.el.querySelector<HTMLElement>('.over-mark')!
@@ -262,10 +290,10 @@ export function Takeover({
       aria-hidden="true"
       data-tall={matchMedia(TALL).matches ? '' : undefined}
     >
-      <canvas />
+      <canvas style={{ color: (look || channels[to]).color }} />
       <span className="over-mark">
-        <svg viewBox="0 0 24 24" fillRule="evenodd">
-          <path d={marks[to]} fill="currentColor" />
+        <svg viewBox={`0 0 ${box} ${box}`} fillRule="evenodd">
+          <path d={drawing} fill="currentColor" />
         </svg>
       </span>
       <b className="over-name">

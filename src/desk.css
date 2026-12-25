@@ -190,6 +190,9 @@ html.desk-page #root {
   background: var(--paper);
   transform-origin: 0 50%;
 }
+.desk[data-align="center"] .run-bar {
+  text-align: center;
+}
 .run-text {
   display: block;
   overflow: hidden;
@@ -211,7 +214,7 @@ html.desk-page #root {
   overflow: hidden;
   border-top: 1px solid color-mix(in srgb, var(--type) 40%, transparent);
   font:
-    600 calc(var(--size, 30px) * 0.48) / 1.25 "Bahnschrift",
+    600 var(--sub, 14px) / 1.25 "Bahnschrift",
     "Microsoft YaHei UI",
     sans-serif;
   letter-spacing: 0.04em;

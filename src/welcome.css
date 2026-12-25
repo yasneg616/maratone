@@ -1,0 +1,239 @@
+/* The first page (welcome.tsx): a black strip like the one over the cover, and three
+   slabs side by side, or one under the other where the window is upright. */
+.welcome {
+  --ink: #151517;
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: none;
+  grid-template-rows: calc(var(--top) + env(safe-area-inset-top, 0px)) minmax(
+      0,
+      1fr
+    );
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  overflow: hidden;
+  background: none;
+  color: var(--ink);
+}
+.welcome[open] {
+  display: grid;
+  grid-template-columns: 1fr;
+}
+.welcome::backdrop {
+  background: none;
+}
+.welcome > header {
+  position: relative;
+  z-index: 2;
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: env(safe-area-inset-top, 0px) calc(var(--wco) + 8px) 0 22px;
+  background: var(--ink);
+  color: #e4e5e8;
+  font-weight: 700;
+  -webkit-app-region: drag;
+}
+[data-os="darwin"] .welcome > header {
+  padding-left: 88px;
+}
+.welcome > header .logo {
+  width: 20px;
+  height: 20px;
+  color: var(--a, #c4ef1c);
+}
+.welcome > header button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  align-self: stretch;
+  margin-left: auto;
+  padding: 0 14px;
+  color: #a3a6af;
+  font-weight: 400;
+  -webkit-app-region: no-drag;
+}
+.welcome > header button:hover {
+  background: #e4e5e8;
+  color: var(--ink);
+}
+.slab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 0;
+  min-height: 0;
+  padding: 24px 26px 28px;
+  overflow: hidden;
+  background: var(--c);
+  color: var(--on, #151517);
+  cursor: pointer;
+}
+.slab[data-way="chart"] {
+  --c: var(--a, #c4ef1c);
+}
+.slab[data-way="folder"] {
+  --c: #d7d9dd;
+}
+.slab[data-way="login"] {
+  transition: background-color 90ms steps(3);
+}
+.slab-sign {
+  font: 400 min(44vh, calc((100vw / var(--n) - 56px) / var(--em))) / 0.92
+    var(--tall);
+  white-space: nowrap;
+}
+.slab-foot {
+  position: relative;
+  z-index: 1;
+  width: 330px;
+  max-width: 100%;
+}
+.slab h2 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.slab h2 > button {
+  font: inherit;
+  text-align: left;
+}
+.slab p {
+  margin: 5px 0 0;
+  color: inherit;
+  font-size: 15px;
+}
+.slab-marks {
+  display: flex;
+  gap: 6px;
+  margin-top: 16px;
+}
+.slab-marks > button {
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 50px;
+  background: #151517;
+  color: #e4e5e8;
+}
+.slab-marks svg {
+  width: 26px;
+  height: 26px;
+}
+.slab-marks > button:is(:hover, :focus-visible) {
+  background: #e4e5e8;
+  color: #151517;
+}
+.slab-no {
+  position: absolute;
+  right: 24px;
+  bottom: 28px;
+  font: 400 22px/1 var(--grid);
+  font-style: normal;
+}
+/* over the marks, beside the words */
+.slab[data-way="login"] .slab-no {
+  bottom: 122px;
+}
+.slab :focus-visible {
+  outline: 3px solid #151517;
+  outline-offset: 3px;
+}
+
+/* side by side: the one that is meant takes room from the others */
+@media not all and (max-aspect-ratio: 1/1) {
+  .welcome[open] {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .welcome > header {
+    flex: 0 0 100%;
+    height: calc(var(--top) + env(safe-area-inset-top, 0px));
+  }
+  .slab {
+    flex: 1 1 0;
+    height: calc(100% - var(--top) - env(safe-area-inset-top, 0px));
+    transition: flex-grow 280ms var(--slide);
+  }
+  .slab:is(:hover, :focus-within) {
+    flex-grow: 1.9;
+  }
+}
+/* upright: the sign at the left, what it says at the right under it */
+@media (max-aspect-ratio: 1/1) {
+  .welcome[open] {
+    grid-template-rows: calc(var(--top) + env(safe-area-inset-top, 0px));
+    grid-auto-rows: minmax(0, 1fr);
+  }
+  .slab {
+    padding: 14px 20px 18px;
+  }
+  .slab:last-of-type {
+    padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  }
+  .slab-sign {
+    position: absolute;
+    top: 14px;
+    left: 20px;
+    font-size: min(17vh, calc(33vw / var(--em)));
+  }
+  .slab-foot {
+    align-self: flex-end;
+    width: 60vw;
+    max-width: 330px;
+    margin-top: auto;
+  }
+  .slab h2 {
+    font-size: 20px;
+  }
+  .slab p {
+    font-size: 14px;
+  }
+  .slab-marks {
+    margin-top: 10px;
+  }
+  .slab-marks > button {
+    width: 44px;
+    height: 44px;
+  }
+  .slab .slab-no {
+    top: 18px;
+    bottom: auto;
+    right: 20px;
+  }
+}
+
+/* it is printed when the opening uncovers it, and pushed up and out when it is
+   skipped */
+.welcome:not([data-awake]) :is(.slab-sign, .slab-foot, .slab-no) {
+  visibility: hidden;
+}
+.welcome[data-awake] .slab-sign {
+  animation: act-run 300ms var(--slide) calc(var(--i) * 90ms + 60ms) backwards;
+}
+.welcome[data-awake] :is(.slab-foot, .slab-no) {
+  animation: act-run 200ms steps(6) calc(var(--i) * 90ms + 240ms) backwards;
+}
+.welcome[data-leaving] .slab {
+  transform: translateY(-101%);
+  transition: transform 300ms var(--slide) calc(var(--i) * 45ms);
+}
+.welcome[data-leaving] > header {
+  z-index: 0;
+  opacity: 0;
+  transition: opacity 0s 260ms;
+}
+/* there is no such key on a phone */
+[data-os="android"] .welcome > header .key {
+  display: none;
+}

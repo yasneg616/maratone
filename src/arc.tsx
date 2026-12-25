@@ -7,6 +7,7 @@ import {
   type CSSProperties,
   type MouseEvent,
   type PointerEvent,
+  type WheelEvent,
 } from 'react'
 import { Minimize2, Pause, Play, SkipBack, SkipForward } from 'lucide-react'
 import {
@@ -52,6 +53,9 @@ export type ArcTrack = {
   playing: boolean
   /** for the network, to go on by itself */
   waiting?: boolean
+  /** the song takes long to come: what is said of that */
+  coming?: string
+  volume?: number
   position: number
   duration: number
   line?: string
@@ -783,6 +787,7 @@ export function Arc({
   prev,
   toggle,
   next,
+  wheel,
   exit,
 }: {
   track: ArcTrack
@@ -793,6 +798,8 @@ export function Arc({
   prev: () => void
   toggle: () => void
   next: () => void
+  /** turns the volume */
+  wheel: (e: WheelEvent) => void
   exit: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -815,6 +822,19 @@ export function Arc({
     clearTimeout(still.current)
     still.current = window.setTimeout(() => setIdle(true), 2600)
   }
+  // the volume is said for a moment when somebody turns it
+  const [loud, setLoud] = useState(false)
+  const heard = useRef(track.volume)
+  useEffect(() => {
+    if (heard.current === track.volume) return
+    const first = heard.current == null
+    heard.current = track.volume
+    if (first || track.volume == null) return
+    setLoud(true)
+    wake()
+    const id = setTimeout(() => setLoud(false), 1500)
+    return () => clearTimeout(id)
+  }, [track.volume])
   function want(on: boolean) {
     put('arc-mv', on)
     setWanted(on)
@@ -955,6 +975,7 @@ export function Arc({
     }
   }, [reel])
 
+  const going = track.playing || track.waiting || !!track.coming
   const length = track.duration > 0 ? track.duration : 0
   const ratio = length ? Math.min(1, track.position / length) : 0
   const { aim, held, setAim } = useAim(ratio)
@@ -998,6 +1019,7 @@ export function Arc({
           else exit()
         }}
         onMouseMove={wake}
+        onWheel={wheel}
         onClick={skip}
         onKeyDown={(e) => {
           if (e.ctrlKey || e.metaKey || e.altKey) return
@@ -1106,11 +1128,20 @@ export function Arc({
                 <Sprite name="tower" />
               </span>
               <b className="arc-state">
-                {track.playing
-                  ? tr('正在播放…')
-                  : track.waiting
-                    ? tr('网络不通，恢复后会自动接着播放。')
-                    : tr('已暂停')}
+                {loud ? (
+                  <span
+                    className="arc-loud"
+                    style={{ '--v': track.volume } as CSSProperties}
+                  >
+                    {tr('音量')} <i /> {pad(Math.round(track.volume! * 100), 3)}
+                  </span>
+                ) : track.playing ? (
+                  tr('正在播放…')
+                ) : track.waiting ? (
+                  tr('网络不通，恢复后会自动接着播放。')
+                ) : (
+                  track.coming || tr('已暂停')
+                )}
               </b>
               <strong className="arc-title" key={'t' + track.seed}>
                 <span>
@@ -1143,8 +1174,8 @@ export function Arc({
                 onMouseDown={hold}
                 onClick={toggle}
               >
-                {track.playing || track.waiting ? <Pause /> : <Play />}
-                {track.playing || track.waiting ? tr('暂停') : tr('播放')}
+                {going ? <Pause /> : <Play />}
+                {going ? tr('暂停') : tr('播放')}
               </button>
               <button
                 disabled={!track.can.next}
@@ -1169,6 +1200,8 @@ export function Arc({
                 {tr('播放 / 暂停')}
                 <Key>← →</Key>
                 {tr('切歌')}
+                <Key>↑ ↓</Key>
+                {tr('音量')}
                 {track.film && (
                   <>
                     <Key>V</Key>

@@ -1,0 +1,130 @@
+{
+  "format": 1,
+  "spotify": {
+    "bar": ["[data-testid=playback-progressbar] input[type=range]"],
+    "volume": ["[data-testid=volume-bar] input[type=range]"],
+    "previous": ["[data-testid=control-button-skip-back]"],
+    "toggle": ["[data-testid=control-button-playpause]"],
+    "next": ["[data-testid=control-button-skip-forward]"],
+    "repeat": ["[data-testid=control-button-repeat]"],
+    "shuffle": ["[data-testid=control-button-shuffle]"],
+    "login": ["[data-testid=login-button]"],
+    "account": [
+      "[data-testid=user-widget-link]",
+      "[data-testid=user-widget-avatar]",
+      "[data-testid=account-menu]",
+      "a[href*=\"/library/\"]"
+    ],
+    "home": ["[data-testid=home-button]", "a[href=\"/\"]"],
+    "search": ["input[data-testid=search-input]"],
+    "now": ["[data-testid=now-playing-widget]"],
+    "title": ["[data-testid=context-item-link]"],
+    "artist": ["[data-testid=context-item-info-artist]"],
+    "artwork": ["[data-testid=now-playing-widget] img"],
+    "shelf": [
+      "#Desktop_LeftSidebar_Id",
+      "[data-testid=library-list]",
+      "[data-testid=your-library]",
+      "[data-testid=rootlist]",
+      "[data-testid=library-page]",
+      "nav",
+      "aside"
+    ],
+    "list": [
+      "[id^=\"listrow-title-spotify:\"]",
+      "[aria-labelledby*=\"spotify:playlist:\"]",
+      "[aria-labelledby*=\":playlist:\"]",
+      "a[href*=\"/playlist/\"]"
+    ],
+    "listRow": ["[role=group]", "[role=listitem]", "[role=row]", "li"],
+    "listOpen": [
+      "[role=button][aria-labelledby*=\":playlist:\"]",
+      "[data-testid=mouse-only-link]",
+      "a[href*=\"/playlist/\"]"
+    ],
+    "listName": ["[id^=\"listrow-title-\"]"],
+    "song": ["[data-testid=tracklist-row]"],
+    "songName": ["a[href*=\"/track/\"]", "[data-testid=track-title]"],
+    "songArtist": ["a[href*=\"/artist/\"]"],
+    "songPlay": ["button[aria-label]"],
+    "songMore": ["[data-testid=more-button]"],
+    "card": ["[data-encore-id=card]"],
+    "cardName": ["[data-encore-id=text]"],
+    "cardPlay": ["button[data-testid=play-button]"],
+    "listTitle": ["main h1", "[data-testid=entityTitle] h1", "[role=main] h1"],
+    "lyrics": ["[data-testid=lyrics-button]"],
+    "line": [
+      "[data-testid=lyrics-line]",
+      "[data-testid=lyrics-line-container]",
+      "[data-testid=lyrics-container] [data-testid=lyrics-line-text]"
+    ],
+    "words": ["[data-testid=lyrics-container]", "[data-testid=lyrics-content]"]
+  },
+  "apple": {
+    "toggle": [
+      ".playback-play__pause:not([aria-hidden=true]),.playback-play__play:not([aria-hidden=true]),.playback-play__stop:not([aria-hidden=true])"
+    ],
+    "repeat": ["amp-playback-controls-repeat"],
+    "shuffle": ["amp-playback-controls-shuffle"],
+    "login": ["[data-testid=sign-in-button]"],
+    "account": [
+      "[data-testid=user-widget-link]",
+      "[data-testid=user-widget-avatar]",
+      "[data-testid=account-menu]",
+      "a[href*=\"/library/\"]"
+    ],
+    "home": ["[data-testid=home]"],
+    "search": ["#search-input-form input[type=search]"],
+    "now": ["[data-testid=player-lcd]", ".web-chrome-playback-lcd"],
+    "artwork": ["[data-testid=player-lcd] img"],
+    "list": [
+      "a[href*=\"/library/playlist/\"],a[href*=\"/library/playlists/\"],nav a[href*=\"/playlist/\"],aside a[href*=\"/playlist/\"]"
+    ],
+    "song": [
+      "[data-testid=track-lockup]",
+      ".songs-list-row",
+      "[data-testid=song-cell]"
+    ],
+    "songName": [
+      "a[href*=\"/track/\"]",
+      "[data-testid=track-title]",
+      "[data-testid=track-lockup-title]",
+      ".songs-list-row__song-name",
+      "[data-testid=song-name]"
+    ],
+    "songArtist": [
+      "a[href*=\"/artist/\"]",
+      "[data-testid=track-lockup-subtitle]",
+      ".songs-list-row__by-line"
+    ],
+    "songPlay": ["button[data-testid=play-button]", "button.play-button"],
+    "songMore": ["[data-testid=more-button]"],
+    "card": [
+      ".editorial-card",
+      ".artwork-lockup",
+      "[data-testid=artwork-lockup]"
+    ],
+    "cardPlay": ["button[data-testid=play-button]"],
+    "listTitle": [
+      "main h1",
+      "[data-testid=entityTitle] h1",
+      "[role=main] h1",
+      "h1"
+    ],
+    "lyrics": ["[data-testid=lyrics-button]"],
+    "line": [
+      "[data-testid=lyrics-line]",
+      "[data-testid=lyrics-line-container]",
+      ".lyrics__line",
+      ".lyrics-line",
+      "[data-lyrics-line]",
+      "[data-testid=lyrics-container] [data-testid=lyrics-line-text]"
+    ],
+    "words": [
+      "[data-testid=lyrics-container]",
+      ".lyrics__content",
+      "[data-testid=lyrics-content]"
+    ],
+    "skip": [".skip__button"]
+  }
+}

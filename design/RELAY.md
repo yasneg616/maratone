@@ -345,6 +345,13 @@ MARATONE 是一台**中继终端**，每个平台是一个**中继节点**：
 - `src/sizes.ts`、`src/sizer.tsx`、`src/sizes.css`：界面大小。
 - `src/carry.ts`：整理播放队列。鼠标拖一行换位置，指到时右端的黑块（和“正在播放”的标记同一个位置）是移除；手机按住 0.38 秒拿起，往左滑移除；键盘 `Delete`、`Alt+↑↓`。拿在手上的是一份墨色的拷贝，其余的行让位。正在播放的那首不能移除。清单底部的黑条说明做了什么、可以撤销，第一次打开时也用它说明怎么操作。环盘的绿带里一样能用，一行被拿起时绿带不会跟着走（`rowHeld`）。
 - `src/decode.ts`：MV 对时用的声音，从 MP3 / MP4 里只取音轨，每次解 20 秒。整个解开要一个多 GB，手机受不了。
+- 切歌时不停下来：`src/main.tsx` 的 `coming` 记着“选好的歌还在路上”。一秒之内按键、`ON AIR`、圆环和封面都当作在播，什么也不说；超过一秒才出现 `output.note`（墨色，不是粉色，粉色只给真的出错）。在路上时按暂停就取消。由 `flow-test.cjs` 逐帧检查。
+- 音乐库的路：`src/Cloud.tsx` 的 `Trail`（在 `Player` 手里，页面关掉也在）记着打开过的页、每页的内容、筛选和看到哪一行。按行恢复，不按像素：页面进场时比较窄，上面的内容更高。歌单和文件夹回来时会安静地重读一遍。`data-still` 的行不再印一次。
+- 音量：`src/volume.tsx`（两种播放器共用）、`src/loud.ts`（滚轮、↑ ↓）。长的那条盖在进度线上，不盖住底部导航。↑ ↓ 在音乐库、清单、歌词和输入框里不归音量。字母快捷键用 `src/space.ts` 的 `typing()` 判断：点过的滑杆不算在打字。
+- `src/welcome.tsx`、`src/welcome.css`：第一次打开时的三块板（听、登、存）。只给 `localStorage` 里还没有 `source` 的人看，选了或跳过就记下 `welcome=done`，不再出现。开场动画露出播放器时它才醒（`Opening` 的 `seen`）。平时是模态的 `dialog`；要让颜色盖过去时改成非模态，因为没有东西能盖在模态框上面。选了什么经 `Wish` 交给播放器，由 `Takeover`（`look`、`from`）从按下的那块板漫开。测试用 `test-chinese.cjs` 跳过它，它自己由 `welcome-test.cjs` 测。
+- `desktop/place.cjs`：窗口的大小和位置（`window.json`）。只在真的改过以后才写，否则系统的取整会让它每次启动都大一点。
+- 环盘的滑动等圆环的第一格画好才开始（`ring-hold`，`src/frame.tsx` 的 `ringSlide`；`src/rings.tsx` 用 `readPixels` 等显卡）。以前按时钟结束，显卡慢的电脑上整段动画看不到。结束由 `animationend` 决定。
+- `native/places.json`：Spotify 和 Apple Music 的网页上每样东西在哪里（选择器，按先后试）。`native/controls.js` 用 `find(名字)`、`every(名字)` 读，不要再把选择器写进程序。Spotify 的歌单认编号（`spotify:playlist:…`），不认外观：清单视图里没有链接。`desktop/places.cjs` 每天最多一次从 GitHub 的 `main` 取新的一份，只收认识的名字和真的选择器；`format` 变了旧版就不收。`native/look.cjs` 由 `.github/workflows/websites.yml` 每天跑，少了标记就失败。
 - `src/overlay.ts`：告诉系统正在放什么（Windows 音量旁的面板、锁屏、媒体键）。Android 用自己的通知。
 - `desktop/latest.cjs`、`android/shell/update.js`：查新版本，两边共用。
 - `android/shell/older.js`、`android/shell/start.js`：旧手机的 WebView。88 到 104 缺的方法和样式（`:has()`、`@container`、`cqw`、`translate`）在启动时补上；更旧的、或启动就出错的，显示一页说明，不再是黑屏。`node android/test.cjs old` 比对两边的版面。

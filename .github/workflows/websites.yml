@@ -1,0 +1,23 @@
+# Spotify's website changes now and then, and then the player no longer finds the
+# playlists, the words or a key on it. This looks once a day whether the marks that
+# native/places.json goes by are still in the website's own programs. When one is
+# gone the run fails, and GitHub writes to the owner. Once places.json is repaired on
+# main, every player has it within a day.
+name: websites
+on:
+  schedule:
+    - cron: '23 4 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  spotify:
+    if: github.repository == 'yasneg616/maratone'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node native/look.cjs

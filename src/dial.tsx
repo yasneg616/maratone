@@ -395,11 +395,7 @@ export function Track({
         }}
         onKeyDown={(e) => {
           const step =
-            e.code === 'ArrowRight' || e.code === 'ArrowUp'
-              ? 5
-              : e.code === 'ArrowLeft' || e.code === 'ArrowDown'
-                ? -5
-                : 0
+            e.code === 'ArrowRight' ? 5 : e.code === 'ArrowLeft' ? -5 : 0
           if (!step || !seek || !duration) return
           e.preventDefault()
           seek(Math.min(0.999, Math.max(0, ratio + step / duration)))

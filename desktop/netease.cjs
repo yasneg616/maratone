@@ -56,6 +56,13 @@ function connect(win, gate, partition) {
       mv: t?.mv || undefined,
     }
   }
+  const albumInfo = (t, subtitle) => ({
+    id: t.id,
+    name: t.name,
+    cover: t.picUrl?.replace(/^http:/, 'https:'),
+    subtitle,
+    count: t.size,
+  })
   const actions = {
     account,
     async recommend() {
@@ -251,6 +258,37 @@ function connect(win, gate, partition) {
         songs: songs.map((t) => songInfo(t)),
       }
     },
+    /** the albums of an artist, the newest first */
+    async albums(id) {
+      const { hotAlbums } = await post('artist/albums/' + id, {
+        limit: 100,
+        offset: 0,
+        total: true,
+      })
+      return (hotAlbums || []).map((t) =>
+        albumInfo(
+          t,
+          t.publishTime > 0
+            ? String(new Date(t.publishTime).getFullYear())
+            : undefined,
+        ),
+      )
+    },
+    /** the albums that the account has collected */
+    async shelf() {
+      if (!(await account())) return []
+      const found = []
+      for (;;) {
+        const { data, hasMore } = await post('album/sublist', {
+          limit: 100,
+          offset: found.length,
+          total: true,
+        })
+        for (const t of data || [])
+          found.push(albumInfo(t, t.artists?.map((a) => a.name).join(' / ')))
+        if (!hasMore || !data?.length || found.length > 2000) return found
+      }
+    },
     async artist(id) {
       const { artist, hotSongs } = await post('v1/artist/' + id)
       return {
@@ -391,9 +429,16 @@ module.exports = function registerCloud(win, gate) {
     )
       throw Error('Invalid action')
     if (
-      ['songs', 'lyrics', 'album', 'artist', 'stream', 'mv', 'sound'].includes(
-        action,
-      ) &&
+      [
+        'songs',
+        'lyrics',
+        'album',
+        'albums',
+        'artist',
+        'stream',
+        'mv',
+        'sound',
+      ].includes(action) &&
       !(Number.isSafeInteger(id) && id > 0)
     )
       throw Error('Invalid ID')

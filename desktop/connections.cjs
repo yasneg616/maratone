@@ -4,6 +4,7 @@ const { join } = require('node:path')
 const { createInterface } = require('node:readline')
 const { AsyncLocalStorage } = require('node:async_hooks')
 const { forPage } = require('./cache.cjs')
+const { repairs } = require('./places.cjs')
 
 // Spotify and Apple Music play in WebView2, which only Windows has
 const platforms =
@@ -135,6 +136,15 @@ module.exports = function connections(win) {
       )
     )
       return
+    // wanted while somebody lets the player look for new versions
+    if (command === 'places') {
+      const child = browser
+      void repairs(
+        (text) =>
+          child === browser && child.stdin.write('places ' + text + '\n'),
+      )
+      return
+    }
     if (command === 'bounds') {
       if (values.length !== 4) return
       const [x, y, width, height] = values

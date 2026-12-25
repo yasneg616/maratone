@@ -1047,6 +1047,8 @@ function play(
   canvas: HTMLCanvasElement,
   source: Channel,
   short: boolean,
+  /** the player behind it can be seen from here on */
+  seen: () => void,
   done: () => void,
 ) {
   const g = canvas.getContext('2d')
@@ -1057,6 +1059,7 @@ function play(
   let start = 0
   let raf = 0
   let looked = false
+  let shown = false
   let over = false
   let last = 0
   let late = 0
@@ -1113,6 +1116,10 @@ function play(
     }
     canvas.style.pointerEvents = t < AT.reveal ? 'auto' : 'none'
     canvas.dataset.t = t.toFixed(2)
+    if (!shown && t >= AT.reveal + SWEEP / 2) {
+      shown = true
+      seen()
+    }
     draw(g!, innerWidth, innerHeight, t, S)
     if (t >= AT.end) stop()
   }
@@ -1129,7 +1136,13 @@ function play(
 }
 
 /** Once each time the player is started. A click or a key goes on at once. */
-export function Opening({ source }: { source: Channel }) {
+export function Opening({
+  source,
+  seen,
+}: {
+  source: Channel
+  seen: () => void
+}) {
   const how = useChoice('opening')
   const canvas = useRef<HTMLCanvasElement>(null)
   const [on, setOn] = useState(
@@ -1142,8 +1155,13 @@ export function Opening({ source }: { source: Channel }) {
   useEffect(() => {
     if (!on) return
     sessionStorage.setItem('opened', '1')
-    return play(canvas.current!, source, how === 'short', () => setOn(false))
+    return play(canvas.current!, source, how === 'short', seen, () =>
+      setOn(false),
+    )
   }, [])
+  useEffect(() => {
+    if (!on) seen()
+  }, [on])
   useEffect(() => {
     if (how === 'off') setOn(false)
   }, [how])

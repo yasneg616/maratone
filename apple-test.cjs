@@ -9,6 +9,7 @@ const { chromium } = require('playwright-core')
 const ORIGIN = 'https://music.apple.com'
 const controls = fs.readFileSync('native/controls.js', 'utf8')
 const panels = fs.readFileSync('native/panels.js', 'utf8')
+const places = fs.readFileSync('native/places.json').toString('base64')
 
 function website() {
   // what Apple's own player says, in full seconds; the tests change it
@@ -318,6 +319,181 @@ const parts = {
     assert.equal(await page.evaluate(() => presses), 5)
   },
 
+  /** An account's playlists at Spotify, in every view that the sidebar has: only the
+      one with the covers has links. Built as its own program builds them. */
+  async playlists({ open, read }) {
+    const page = await open('/', { at: 'https://open.spotify.com' })
+    await page.evaluate(() => {
+      document.body.innerHTML =
+        '<div id="Desktop_LeftSidebar_Id"><nav><div class="box" style="height:300px;overflow-y:auto"><div class="all" style="position:relative"></div></div></nav></div>' +
+        '<main><div role="group" aria-labelledby="listrow-title-spotify:playlist:shown"><p id="listrow-title-spotify:playlist:shown">Not mine</p></div></main>'
+      window.opened = []
+      const uri = (kind, id) => `spotify:${kind}:${id}`
+      /** one row of the list; `key`: what a press goes to */
+      window.row = ({ id, name, kind = 'playlist', key = 'button', art }) => {
+        const is = `listrow-title-${uri(kind, id)}`
+        const row = document.createElement('div')
+        row.setAttribute('role', 'listitem')
+        row.innerHTML =
+          `<div role="group" aria-labelledby="${is}" data-encore-id="listRow">` +
+          (key === 'button'
+            ? `<div role="button" tabindex="0" aria-labelledby="${is} listrow-subtitle-${uri(kind, id)}"></div>`
+            : '<div data-testid="mouse-only-link"></div>') +
+          `<img src="https://i.scdn.co/image/${id}"${art ? ` alt="${art}"` : ''}>` +
+          (name
+            ? `<p id="${is}">${name}</p><p id="listrow-subtitle-${uri(kind, id)}">Playlist · me</p>`
+            : '') +
+          '</div>'
+        row.querySelector('[role=button],[data-testid]').onclick = () =>
+          opened.push(id)
+        return row
+      }
+      window.card = ({ id, name }) => {
+        const row = document.createElement('div')
+        row.setAttribute('role', 'listitem')
+        row.innerHTML = `<a href="/playlist/${id}"><img src="https://i.scdn.co/image/${id}"><span>${name}</span></a>`
+        row.querySelector('a').onclick = (e) => {
+          e.preventDefault()
+          opened.push('card ' + id)
+        }
+        return row
+      }
+      window.fill = (rows) =>
+        document.querySelector('.all').replaceChildren(...rows)
+      fill([
+        row({ id: 'one1', name: '跑步 ⚡' }),
+        row({ id: 'alb', name: 'An album', kind: 'album' }),
+        row({ id: 'two2', name: 'Two', key: 'mouse' }),
+        row({ id: 'bare' }),
+        row({ id: 'art4', art: 'By its cover' }),
+      ])
+    })
+    const lists = async (...how) =>
+      (await read(page, ...how)).entries.filter((e) => e.kind === 'library')
+    const first = await lists()
+    assert.deepEqual(
+      first.map((e) => [e.title, e.image, e.disabled]),
+      [
+        ['跑步 ⚡', 'https://i.scdn.co/image/one1', false],
+        ['Two', 'https://i.scdn.co/image/two2', false],
+        ['By its cover', 'https://i.scdn.co/image/art4', false],
+      ],
+    )
+    for (const { id } of first) await read(page, 'pick', id)
+    assert.deepEqual(await page.evaluate(() => opened.splice(0)), [
+      'one1',
+      'two2',
+      'art4',
+    ])
+    // the covers' view: the same playlists, and the same numbers here
+    await page.evaluate(() =>
+      fill([
+        card({ id: 'one1', name: '跑步 ⚡' }),
+        card({ id: 'two2', name: 'Two' }),
+      ]),
+    )
+    const cards = await lists('sync', 1)
+    assert.deepEqual(
+      cards.map((e) => [e.id, e.title]),
+      first.slice(0, 2).map((e) => [e.id, e.title]),
+    )
+    await read(page, 'pick', cards[1].id)
+    assert.deepEqual(await page.evaluate(() => opened.splice(0)), ['card two2'])
+    // of a long list only the rows in sight are there
+    await page.evaluate(() => {
+      const box = document.querySelector('.box')
+      const all = document.querySelector('.all')
+      all.style.height = 150 * 50 + 'px'
+      const draw = () => {
+        const from = Math.floor(box.scrollTop / 50)
+        fill(
+          Array.from({ length: Math.min(8, 150 - from) }, (_, k) => {
+            const el = row({ id: 'n' + (from + k), name: 'List ' + (from + k) })
+            el.style.cssText = `position:absolute;top:${(from + k) * 50}px;height:50px`
+            return el
+          }),
+        )
+      }
+      box.addEventListener('scroll', draw)
+      draw()
+    })
+    let long = await lists('sync', 1)
+    for (let i = 0; long.length < 150 && i < 80; i++) {
+      await page.waitForTimeout(30)
+      long = await lists()
+    }
+    assert.equal(long.length, 150)
+    const far = long.find((e) => e.title === 'List 3')
+    await read(page, 'pick', far.id)
+    for (let i = 0; i < 6; i++) {
+      await page.waitForTimeout(30)
+      await read(page)
+    }
+    assert.deepEqual(await page.evaluate(() => opened), ['n3'])
+  },
+
+  /** What is repaired without a new version: only selectors, only for what is known. */
+  async repairs({ open, read }) {
+    const { clean } = require('./desktop/places.cjs')
+    const page = await open('/', { at: 'https://open.spotify.com' })
+    await page.evaluate(() => {
+      window.presses = 0
+      document.body.innerHTML =
+        '<button data-testid="skip-it">Next</button><button data-testid="control-button-playpause" aria-label="Play"></button>'
+      document.querySelector('button').onclick = () => presses++
+    })
+    const send = (spotify, format = 1) => {
+      const all = clean(JSON.stringify({ format, spotify }))
+      return all ? Buffer.from(JSON.stringify(all)).toString('base64') : ''
+    }
+    assert.equal((await read(page)).next, false)
+    const good = send({ next: ['[data-testid=skip-it]'] })
+    assert.equal((await read(page, 'next', 0, good)).next, true)
+    assert.equal(await page.evaluate(() => presses), 1)
+    // what is no selector, and what is not known, changes nothing
+    const odd = send({
+      next: ['[data-testid=skip-it]', 'alert(1)//'],
+      toggle: ['<img onerror=x>'],
+      command: ['body'],
+      constructor: ['body'],
+    })
+    const now = await read(page, 'read', 0, odd)
+    assert.deepEqual([now.next, now.toggle], [false, true])
+    for (const text of ['x', '{}', '{"format":2,"spotify":{}}', '[]', 7])
+      assert.equal(clean(text), undefined)
+    assert.equal(clean('x'.repeat(50000)), undefined)
+    assert.deepEqual(
+      clean('{"format":1,"spotify":{"a":["b"],"c":"d","e":[1],"f g":["h"]}}'),
+      { spotify: { a: ['b'] }, apple: {} },
+    )
+    // the daily look at the website (native/look.cjs)
+    const { marks, programs, gone } = require('./native/look.cjs')
+    const some = {
+      next: ['[data-testid=a-b]', 'nav [data-testid=c]'],
+      x: ['nav', '#old'],
+    }
+    assert.deepEqual(marks(some), { next: [['a-b'], ['c']] })
+    assert.deepEqual(gone(some, ['"data-testid":"c"']), [])
+    assert.deepEqual(gone(some, ['nothing']), ['next: a-b, c'])
+    const many = (value) =>
+      '{' +
+      Array.from({ length: 30 }, (_, i) => i + ':"' + value(i) + '"') +
+      '}'
+    const files = programs(
+      '<script src="https://x/web-player/web-player.0123abcd.js">',
+      many((i) => 'part-' + i) +
+        many((i) => String(i).padStart(8, '0')) +
+        many((i) => 'css-' + i),
+    )
+    assert.equal(files.length, 31)
+    assert.equal(files[0], 'web-player.0123abcd.js')
+    assert.equal(files[8], 'part-7.00000007.js')
+    // and the file itself is one that is taken
+    const own = JSON.parse(fs.readFileSync('native/places.json', 'utf8'))
+    const kept = clean(fs.readFileSync('native/places.json', 'utf8'))
+    assert.deepEqual(kept, { spotify: own.spotify, apple: own.apple })
+  },
+
   async page({ open, read }) {
     const page = await open('/cn/home')
     await page.evaluate(() => {
@@ -495,9 +671,9 @@ async function test() {
         await page.goto(at + path)
         return page
       },
-      read: (page, command = 'read', amount = 0) =>
+      read: (page, command = 'read', amount = 0, repairs = '') =>
         page.evaluate(
-          `(${controls})(${JSON.stringify(command)},${amount},true,'',(${panels}))`,
+          `(${controls})(${JSON.stringify(command)},${amount},true,'',(${panels}),true,true,'${places}','${repairs}')`,
         ),
     }
     await part(tools)

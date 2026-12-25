@@ -21,6 +21,7 @@ import {
 } from './folders'
 import { openSizer, SizeSlider } from './sizer'
 import { applySizes } from './sizes'
+import { typing } from './space'
 import { TuneIcon } from './marks'
 import { canReport, REPORT, Report } from './report'
 import { Colours } from './swatches'
@@ -505,6 +506,7 @@ function Reset() {
 
 const hits = { s: '小', m: '标准', l: '大' }
 const names = { corner: '左上角', arm: '圆环上的唱针' }
+const sides = { left: '靠左', center: '居中' }
 const openings = { full: '完整 · 11 秒', short: '精简 · 3 秒', off: '不播放' }
 /** Where the music of this computer lies. */
 function Folders() {
@@ -635,9 +637,19 @@ function Sheet({ report }: { report: () => void }) {
               label={tr('启动时打开桌面歌词')}
               hint={tr('平时按 L 开关。')}
             />
-            <Row label={tr('桌面歌词字号')}>
+            <Row
+              label={tr('桌面歌词字号')}
+              hint={tr('歌词条的高度跟着字号变。')}
+            >
               <SizeSlider id="desk" />
             </Row>
+            <Row
+              label={tr('桌面歌词译文字号')}
+              hint={tr('100% 约为原文的一半，调到 165% 就只比原文小一号。')}
+            >
+              <SizeSlider id="desk-sub" />
+            </Row>
+            <Pick name="desk-align" names={sides} label={tr('桌面歌词对齐')} />
             <Switch
               name="desk-lock"
               label={tr('锁定桌面歌词')}
@@ -672,6 +684,13 @@ function Sheet({ report }: { report: () => void }) {
           label={tr('圆环跟着鼓点跳')}
           hint={tr(
             '方块和封面也会跟着。关闭后，圆环按自己的节奏变化；界面动效也关闭时，圆环静止。',
+          )}
+        />
+        <Switch
+          name="cover"
+          label={tr('封面动效')}
+          hint={tr(
+            '暂停时分成两半、切歌时变成条带、跟着鼓点错位。关闭后，封面始终是完整的一张。',
           )}
         />
         <Pick
@@ -897,7 +916,7 @@ export function Settings() {
         e.key !== ',' ||
         e.repeat ||
         e.altKey ||
-        (e.target as HTMLElement | null)?.closest('input, textarea, select') ||
+        typing(e.target) ||
         document.querySelector('dialog[open]')
       )
         return

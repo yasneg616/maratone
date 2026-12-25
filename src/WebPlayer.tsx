@@ -18,8 +18,6 @@ import {
   Repeat,
   Repeat1,
   Shuffle,
-  VolumeX,
-  Volume2,
 } from 'lucide-react'
 import { names, type Source } from './Cloud'
 import { PlaySign } from './halves'
@@ -30,7 +28,10 @@ import { Arc } from './arc'
 import { chase, ears, pace } from './hear'
 import { Beat } from './beat'
 import { overhear } from './pulse'
-import { spaceTaken } from './space'
+import { spaceTaken, typing } from './space'
+import { louder, turned, useWheel } from './loud'
+import { Volume } from './volume'
+import type { Wish } from './welcome'
 import { Tail } from './tail'
 import { Acts, head } from './acts'
 import { TwinMark, TwinQuestion, TwinSwitch, useTwin } from './twin'
@@ -40,7 +41,6 @@ import {
   Finder,
   Item,
   Key,
-  Meter,
   Plate,
   Seek,
   Tally,
@@ -359,10 +359,13 @@ const sameTrack = (a: SavedTrack, b: SavedTrack) =>
 
 export function WebPlayer({
   source,
+  wish,
   change,
   retry,
 }: {
   source: Exclude<Platform, Source>
+  /** what somebody said on the first page: an account, as nothing else leads here */
+  wish?: Wish
   change: Switch
   retry: () => void
 }) {
@@ -495,6 +498,19 @@ export function WebPlayer({
     setLogin(true)
     command('login')
   }
+  // asked for on the first page: as soon as the website is there, and nobody is
+  // signed in there from before
+  const entering = useRef(false)
+  useEffect(() => {
+    if (!wish) return
+    entering.current = true
+    wish.done()
+  }, [wish])
+  useEffect(() => {
+    if (!entering.current || !(live?.guest || live?.signedIn)) return
+    entering.current = false
+    if (live.guest) authorize()
+  }, [live])
   const [auth, setAuth] = useState('')
   const [status, setStatus] = useState('loading')
   const host = source === 'apple' ? 'music.apple.com' : 'open.spotify.com'
@@ -655,6 +671,12 @@ export function WebPlayer({
     if (status === 'ready' || status === 'loaded')
       window.media.webControl(source, 'fade', fades ? 1 : 0)
   }, [source, status, fades])
+  // where things have moved to on the website since this version (desktop/places.cjs)
+  const news = useSetting('updates')
+  useEffect(() => {
+    if (news && (status === 'ready' || status === 'loaded'))
+      window.media.webControl(source, 'places')
+  }, [source, status, news])
   // the ring moves to what is playing, and the music video stays with it
   const hearing = useMemo(
     () => ears((on) => window.media.webControl(source, 'listen', on ? 1 : 0)),
@@ -767,6 +789,19 @@ export function WebPlayer({
   const duration = media?.duration || 0
   const at = media?.position || 0
   const volume = media?.volume ?? 0
+  // Spotify's own control goes in steps of a tenth
+  const notch = source === 'spotify' ? 0.1 : 0.05
+  /** where it was sent last: the player says a little later that it is there */
+  const sent = useRef({ at: 0, to: 0 })
+  function turnUp(by: number) {
+    if (media?.volume == null) return
+    const { at, to } = sent.current
+    const now = Date.now()
+    const next = turned(now - at < 900 ? to : media.volume, by)
+    sent.current = { at: now, to: next }
+    command('volume', next)
+  }
+  const wheel = useWheel(turnUp, notch)
   const title = media?.title || standby?.title || platforms[source]
   const current = { title, artist: media?.artist || '' }
   const saved = !!local
@@ -887,29 +922,15 @@ export function WebPlayer({
     </button>
   )
   const loud = (
-    <div className="volume">
-      <button
-        aria-label={tr('静音切换')}
-        disabled={!media}
-        onClick={() => command('mute')}
-      >
-        {media?.muted ? <VolumeX /> : <Volume2 />}
-      </button>
-      <Meter level={volume}>
-        <input
-          aria-label={tr('音量')}
-          type="range"
-          disabled={media?.volume == null}
-          max={1}
-          step={source === 'spotify' ? 0.1 : 0.01}
-          value={volume}
-          onChange={(e) => command('volume', +e.target.value)}
-        />
-      </Meter>
-      <b className="level">
-        {media?.volume == null ? '---' : pad(Math.round(volume * 100), 3)}
-      </b>
-    </div>
+    <Volume
+      level={media?.volume}
+      muted={!!media?.muted}
+      still={!media}
+      step={source === 'spotify' ? 0.1 : 0.01}
+      set={(to) => command('volume', to)}
+      mute={() => command('mute')}
+      wheel={wheel}
+    />
   )
   // The ring shows the line being sung, which the platform only reports while
   // its lyrics view is open: the ring opens it, and shuts what it has opened.
@@ -958,6 +979,11 @@ export function WebPlayer({
         e.preventDefault()
         if (!e.repeat) command('toggle')
       }
+      const way = login ? 0 : louder(e)
+      if (way) {
+        e.preventDefault()
+        turnUp(way * notch)
+      }
       if (
         e.code === 'KeyF' &&
         !e.repeat &&
@@ -967,10 +993,7 @@ export function WebPlayer({
         !arc &&
         immersive &&
         !document.querySelector('dialog[open]') &&
-        !(
-          e.target instanceof HTMLElement &&
-          e.target.closest('input,select,textarea')
-        )
+        !typing(e.target)
       ) {
         e.preventDefault()
         setArc(true)
@@ -983,10 +1006,7 @@ export function WebPlayer({
         !e.metaKey &&
         desk.available &&
         !document.querySelector('dialog[open]') &&
-        !(
-          e.target instanceof HTMLElement &&
-          e.target.closest('input,select,textarea')
-        )
+        !typing(e.target)
       ) {
         e.preventDefault()
         if (!desk.open) showLyrics()
@@ -1571,6 +1591,10 @@ export function WebPlayer({
             {tr('搜索')}
             <Key>O</Key>
             {tr('环盘')}
+            <span className="cmd-more">
+              <Key>↑ ↓</Key>
+              {tr('音量')}
+            </span>
           </span>
           <span className="cmd-end">
             <SleepTimer pause={() => send('pause')} />
@@ -1665,6 +1689,7 @@ export function WebPlayer({
           prev={() => command('previous')}
           toggle={() => command('toggle')}
           next={() => command('next')}
+          wheel={wheel}
           exit={() => setArc(false)}
         />
       )}

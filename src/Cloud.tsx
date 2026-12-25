@@ -9,6 +9,7 @@ import {
   type MouseEvent,
 } from 'react'
 import {
+  AudioLines,
   ChevronLeft,
   Play,
   Plus,
@@ -100,7 +101,11 @@ type Search = {
   kind: keyof typeof categories
   offset: number
 }
-type Hit = Entity & { cover?: string; subtitle?: string; count?: number }
+export type Hit = Entity & {
+  cover?: string
+  subtitle?: string
+  count?: number
+}
 type Detail = {
   note?: string
   items?: Hit[]
@@ -109,6 +114,11 @@ type Detail = {
   description?: string
   cover?: string
   songs: Song[]
+  /** of a search: so many were asked for, page by page */
+  asked?: number
+  /** of an artist, the newest first; `wide`: all of them are shown */
+  albums?: Hit[]
+  wide?: boolean
 }
 type Edit = {
   op: 'create' | 'rename' | 'delete' | 'add' | 'del'
@@ -120,6 +130,64 @@ export type Page =
   | { type: 'artist' | 'album'; id: number | string }
   | { type: 'list'; list: List }
   | { type: 'folder'; folder: Folder }
+/** What somebody had before them on a page when they left it. */
+type Left = {
+  detail?: Detail
+  mine: Song[]
+  query: string
+  most: number
+  /** the first row that was seen, and how far below the upper edge it began */
+  row: number
+  at: number
+}
+/** The way through the library. It closes for every song that is picked, and opens
+    again at the same place. */
+export type Trail = {
+  pages: Page[]
+  left: WeakMap<object, Left>
+  user: User | null
+  lists: List[]
+  /** the albums that the account has collected */
+  shelf: Hit[]
+  /** the account has been asked for */
+  asked?: boolean
+  /** to the first page of all, while the library is open */
+  home?: () => void
+}
+export const trail = (): Trail => ({
+  pages: [],
+  left: new WeakMap(),
+  user: null,
+  lists: [],
+  shelf: [],
+})
+/** stands for the first page, which is none of the others */
+const FIRST = {}
+/** What is scrolled: the page beside the playlists, or upright all of it. */
+const scroller = (inside: Element) =>
+  ['.cloud > article', '.cloud']
+    .map((q) => inside.closest(q)!)
+    .find((box) => getComputedStyle(box).overflowY !== 'visible')!
+const ROWS = '.songrow, .tiles > button'
+/** By its row, and not by how far it was scrolled: while the page comes in it is
+    narrower, and what stands over the rows is higher. */
+function seenIn(article: Element) {
+  const box = scroller(article)
+  const edge = box.getBoundingClientRect().top
+  if (!box.scrollTop) return { row: -1, at: 0 }
+  const rows = [...article.querySelectorAll(ROWS)]
+  const row = rows.findIndex((r) => r.getBoundingClientRect().bottom > edge)
+  if (row < 0) return { row, at: 0 }
+  return { row, at: rows[row].getBoundingClientRect().top - edge }
+}
+function bringBack(article: Element, { row, at }: { row: number; at: number }) {
+  const box = scroller(article)
+  const el = article.querySelectorAll(ROWS)[row]
+  box.scrollTop = 0
+  if (!el) return
+  const now = el.getBoundingClientRect().top - box.getBoundingClientRect().top
+  box.scrollTop = now - at
+}
 export const qualities: Record<string, string> = {
   standard: '标准',
   higher: '较高',
@@ -169,6 +237,9 @@ export type CloudApi = {
   ): Promise<{ original: string; translated: string }>
   (action: 'search', keyword: string, options: Search): Promise<Detail>
   (action: 'album' | 'artist', id: number | string): Promise<Detail>
+  (action: 'albums', id: number | string): Promise<Hit[]>
+  /** the account's own; only NetEase's website tells them */
+  (action: 'shelf'): Promise<Hit[]>
   (
     action: 'edit',
     id: number,
@@ -199,11 +270,9 @@ export function Cover({ url, size = 96 }: { url?: string; size?: number }) {
 export function Credits({
   song,
   visit,
-  artistsOnly,
 }: {
   song: Song
   visit: (page: Page) => void
-  artistsOnly?: boolean
 }) {
   return (
     <div className="credits">
@@ -222,7 +291,7 @@ export function Credits({
           ),
         )}
       </div>
-      {!artistsOnly && song.album && !!song.album.id && (
+      {song.album && !!song.album.id && (
         <button
           title={song.album.name}
           onClick={() => visit({ type: 'album', id: song.album!.id })}
@@ -230,7 +299,7 @@ export function Credits({
           {song.album.name}
         </button>
       )}
-      {!artistsOnly && song.file && song.album && (
+      {song.file && song.album && (
         <small title={song.album.name}>{song.album.name}</small>
       )}
     </div>
@@ -256,6 +325,10 @@ function single(first: MouseEvent) {
 
 export function Cloud({
   source,
+  trail,
+  now,
+  albums,
+  collect,
   play,
   mixed,
   playOne,
@@ -266,10 +339,17 @@ export function Cloud({
   logout,
   close,
   initial,
+  enter,
   connected,
   elsewhere,
 }: {
   source: Source
+  trail: Trail
+  /** the song that is on */
+  now?: number
+  /** the albums that were collected here, on this device */
+  albums: Hit[]
+  collect: (albums: Hit[]) => boolean
   play: (songs: Song[], start?: number) => void
   /** all of them, at random */
   mixed: (songs: Song[]) => void
@@ -285,6 +365,8 @@ export function Cloud({
   /** opens a page of another platform there */
   elsewhere: (platform: Source, page: Page) => void
   initial?: Page
+  /** straight to the platform's own page to sign in, unless somebody is */
+  enter?: boolean
 }) {
   const cloud = window.media[source]
   // what NetEase's website lets this window do, the others do on their own page
@@ -295,31 +377,78 @@ export function Cloud({
     count: outside ? 100 : 200,
     own: false,
   }
-  const [user, setUser] = useState<User | null>(null)
-  const [lists, setLists] = useState<List[]>([])
+  const [user, setUser] = useState(trail.user)
+  const [lists, setLists] = useState(trail.lists)
+  const [shelf, setShelf] = useState(trail.shelf)
+  const collected = [
+    ...albums,
+    ...shelf.filter((a) => !albums.some((b) => b.id === a.id)),
+  ]
   const [newTarget, setNewTarget] = useState(false)
-  const [history, setHistory] = useState<Page[]>(initial ? [initial] : [])
+  const [history, turn] = useState<Page[]>(initial ? [initial] : trail.pages)
   const page = history.at(-1)
+  /** as it was left, or nothing if nobody has been here yet */
+  const [left] = useState(() => trail.left.get(page || FIRST))
   const search = page?.type === 'search' ? page : undefined
   const link = search && linkOf(search.keyword)
   const other = link === source ? undefined : link
-  const selected = page?.type === 'list' ? page.list : undefined
+  // songs may have been put on it since this page was opened
+  const selected =
+    page?.type === 'list'
+      ? [...local, ...lists].find((l) => l.id === page.list.id) || page.list
+      : undefined
   const folder = page?.type === 'folder' ? page.folder : undefined
   const folders = useFolders()
   const reading = useReading()
-  const [detail, setDetail] = useState<Detail>()
+  const [detail, setDetail] = useState(left?.detail)
   /** what the search finds in the folders of this device */
-  const [mine, setMine] = useState<Song[]>([])
+  const [mine, setMine] = useState(left?.mine || [])
   /** what the next page is filtered by from the start */
   const preset = useRef('')
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
-  const [query, filter] = useState('')
+  const [query, filter] = useState(left?.query || '')
   const [task, setTask] = useState<Task>()
   const [revision, refresh] = useState(0)
   /** a folder can hold ten thousand songs: they are set as somebody gets there */
-  const [most, setMost] = useState(PART)
-  useEffect(() => setMost(PART), [page, query])
+  const [most, setMost] = useState(left?.most || PART)
+  /** the next part of a search did not come */
+  const [stuck, setStuck] = useState(false)
+  /** from this row on nothing is printed anew: it was here before, or it comes in
+      under what is there */
+  const [still, setStill] = useState(left ? 0 : Infinity)
+  const article = useRef<HTMLElement>(null)
+  const here = useRef<() => void>(() => {})
+  here.current = () => {
+    trail.pages = history
+    trail.left.set(page || FIRST, {
+      detail,
+      mine,
+      query,
+      most,
+      ...seenIn(article.current!),
+    })
+  }
+  useLayoutEffect(() => () => here.current(), [])
+  useLayoutEffect(() => {
+    bringBack(
+      article.current!,
+      trail.left.get(page || FIRST) || { row: -1, at: 0 },
+    )
+  }, [page])
+  /** To another page: a new one, or one from before as it was left. */
+  function go(pages: Page[]) {
+    here.current()
+    const left = trail.left.get(pages.at(-1) || FIRST)
+    turn(pages)
+    setDetail(left?.detail)
+    setMine(left?.mine || [])
+    filter(left?.query ?? preset.current)
+    setMost(left?.most || PART)
+    setStill(left ? 0 : Infinity)
+    setStuck(false)
+    preset.current = ''
+  }
   const all = [...lists, ...local]
   // a file of this computer can only go on a list of this computer
   const files = task?.kind === 'add' && task.songs.some((s) => s.file)
@@ -345,23 +474,56 @@ export function Cloud({
   }
   async function sync() {
     const account = await cloud('account')
-    setUser(account)
-    const items = account ? await cloud('lists') : []
-    setLists(items || [])
-    return items || []
+    know(account, trail.lists)
+    const items = (account && (await cloud('lists'))) || []
+    know(account, items)
+    trail.asked = true
+    // the lists do not wait for these, and are there without them
+    if (account && !outside)
+      void cloud('shelf').then(
+        (found) => setShelf((trail.shelf = found)),
+        (e) => fault('CHORUS', e),
+      )
+    return items
+  }
+  async function signIn() {
+    await cloud('login')
+    const fresh = await sync()
+    if (await cloud('account')) await connected(fresh)
+    else setMessage(tr('尚未检测到登录，请在官网完成确认。'))
+  }
+  function know(user: User | null, lists: List[]) {
+    setUser((trail.user = user))
+    setLists((trail.lists = lists))
+    if (!user) setShelf((trail.shelf = []))
   }
   useEffect(() => {
-    void run(async () => {
-      await sync()
-    })
+    // what is known already stands there, and nothing has to be waited for
+    if (trail.asked && !enter) void sync().catch((e) => fault('CHORUS', e))
+    else
+      void run(async () => {
+        await sync()
+        if (enter && !trail.user) await signIn()
+      })
   }, [])
   useEffect(() => {
+    trail.home = () => {
+      if (page) go([])
+      else scroller(article.current!).scrollTop = 0
+      setMessage('')
+    }
+    return () => (trail.home = undefined)
+  })
+  const loaded = useRef(revision)
+  useEffect(() => {
     let stale = false
-    setDetail(undefined)
-    filter(preset.current)
-    preset.current = ''
-    setMine([])
+    const anew = loaded.current !== revision
+    loaded.current = revision
+    if (anew) setDetail(undefined)
+    const known = !anew && !!detail
     if (!page) return
+    // a list or a folder may have got other songs since
+    if (known && page.type !== 'list' && page.type !== 'folder') return
     // with the network or without it, and before the platform has answered
     if (page.type === 'search' && page.kind === 'song' && !page.offset && !link)
       searchFolders(page.keyword).then(
@@ -373,7 +535,7 @@ export function Cloud({
       if (page.type === 'search') return cloud('search', page.keyword, page)
       if (page.type === 'folder') return openFolder(page.folder)
       if (page.type !== 'list') return cloud(page.type, page.id)
-      const list = page.list
+      const list = selected!
       return {
         name: list.name,
         cover: list.cover,
@@ -382,23 +544,64 @@ export function Cloud({
     }
     load()
       .then((d) => {
-        if (!stale) setDetail(d)
+        if (stale) return
+        setDetail(d)
+        if (page.type === 'artist')
+          cloud('albums', page.id).then(
+            (albums) => !stale && setDetail((d) => d && { ...d, albums }),
+            (e) => fault('CHORUS', e),
+          )
       })
       .catch((e) => {
-        if (!stale) setMessage(tr('详情加载失败，请重试') + fault('CHORUS', e))
+        const code = fault('CHORUS', e)
+        if (!stale && !known) setMessage(tr('详情加载失败，请重试') + code)
       })
     return () => {
       stale = true
     }
   }, [page, revision])
+  /** The next part of what a search finds, under what is there already. */
+  function find() {
+    if (!search || !detail) return
+    const { asked = 30 } = detail
+    const from = page
+    setStuck(false)
+    cloud('search', search.keyword, { ...search, offset: asked }).then(
+      (more) => {
+        if (at.current !== from) return
+        const some = more.songs.length || more.items?.length
+        const add = <T extends { id: number | string }>(old: T[], all: T[]) => {
+          const have = new Set(old.map((x) => x.id))
+          return [...old, ...all.filter((x) => !have.has(x.id))]
+        }
+        setStill((n) => Math.min(n, (detail.items || detail.songs).length))
+        setDetail((old) => {
+          if (!old) return old
+          return {
+            ...old,
+            songs: add(old.songs, more.songs),
+            items: old.items && add(old.items, more.items || []),
+            // some platforms count more than they give
+            asked: some ? asked + 30 : Infinity,
+          }
+        })
+      },
+      (e) => {
+        fault('CHORUS', e)
+        if (at.current === from) setStuck(true)
+      },
+    )
+  }
+  const at = useRef<Page>(undefined)
+  at.current = page
   function visit(p: Page) {
     setMessage('')
-    setHistory((h) => [...h, p])
+    go([...history, p])
   }
   function newFolder() {
     void run(async () => {
       const [first] = await addFolder()
-      if (first) setHistory([{ type: 'folder', folder: first }])
+      if (first) go([{ type: 'folder', folder: first }])
     })
   }
   function resultPage(hit: Hit): Exclude<Page, Search | { type: 'folder' }> {
@@ -428,11 +631,11 @@ export function Cloud({
   }
   function changeSearch(next: Search) {
     setMessage('')
-    setHistory([...history.slice(0, -1), next])
+    go([...history.slice(0, -1), next])
   }
   function show(list: List) {
     setMessage('')
-    setHistory([{ type: 'list', list }])
+    go([{ type: 'list', list }])
   }
   async function apply(form: FormData) {
     if (!task) return
@@ -470,7 +673,7 @@ export function Cloud({
     } else if (kind !== 'create' && target?.songs) {
       if (kind === 'delete') {
         if (!persist(local.filter((l) => l.id !== target.id))) return
-        setHistory([])
+        go([])
       } else {
         let songs = target.songs
         if (task.kind === 'add') {
@@ -514,7 +717,7 @@ export function Cloud({
       const updated = await sync()
       if (target?.special) await refreshLikes(updated)
       const item = updated.find((l) => l.id === result.id)
-      if (kind === 'delete') setHistory([])
+      if (kind === 'delete') go([])
       else if (item && (kind !== 'add' || selected?.id === item.id)) show(item)
     }
     setTask(undefined)
@@ -525,8 +728,36 @@ export function Cloud({
   const matches = (s: string) =>
     s.toLowerCase().includes(query.trim().toLowerCase())
   const rows = detail?.songs.filter((s) => meant(s, query.trim())) || []
+  const album =
+    page?.type === 'album' && detail
+      ? {
+          id: page.id,
+          name: detail.name,
+          cover: detail.cover || detail.songs[0]?.cover,
+          subtitle: detail.songs[0]?.artist,
+          count: detail.songs.length,
+        }
+      : undefined
+  const kept = !!album && albums.some((a) => a.id === album.id)
+  const openAlbum = (id: number | string) => () => visit({ type: 'album', id })
+  const tile = (a: Hit) => (
+    <button key={a.id} onClick={openAlbum(a.id)}>
+      <Cover url={a.cover} size={320} />
+      <b>{a.name}</b>
+      <small>
+        {[a.subtitle, a.count ? a.count + ' ' + tr('首') : '']
+          .filter(Boolean)
+          .join('　/　')}
+      </small>
+    </button>
+  )
   const row = (s: Song, i: number) => (
-    <div className="songrow with-queue" key={i}>
+    <div
+      className={'songrow with-queue' + (s.id === now ? ' on' : '')}
+      aria-current={s.id === now || undefined}
+      data-still={i >= still || undefined}
+      key={i}
+    >
       <button
         onClick={(e) => {
           single(e)
@@ -536,6 +767,11 @@ export function Cloud({
         }}
       >
         <Cover url={s.cover} />
+        {s.id === now && (
+          <i className="on-air" aria-hidden="true">
+            <AudioLines />
+          </i>
+        )}
         <b>{s.title}</b>
         {s.mv && <MvMark />}
         {s.vip && <span>VIP</span>}
@@ -614,7 +850,7 @@ export function Cloud({
                 title={f.path}
                 onClick={() => {
                   setMessage('')
-                  setHistory([{ type: 'folder', folder: f }])
+                  go([{ type: 'folder', folder: f }])
                 }}
               >
                 <FolderIcon />
@@ -654,14 +890,35 @@ export function Cloud({
               </div>
             ),
         )}
+        {collected.length > 0 && (
+          <div>
+            <h4>{tr('收藏的专辑')}</h4>
+            {collected.map((a) => (
+              <button
+                key={a.id}
+                className={album?.id === a.id ? 'active' : ''}
+                title={a.subtitle}
+                onClick={() => {
+                  setMessage('')
+                  go([{ type: 'album', id: a.id }])
+                }}
+              >
+                <Cover url={a.cover} />
+                <b>{a.name}</b>
+                <small>{a.count || ''}</small>
+              </button>
+            ))}
+          </div>
+        )}
       </nav>
-      <article>
+      <article ref={article}>
         <div className="tools">
           {page && (
             <button
               aria-label={tr('返回')}
+              data-back=""
               onClick={() => {
-                setHistory(history.slice(0, -1))
+                go(history.slice(0, -1))
                 setMessage('')
               }}
             >
@@ -677,7 +934,7 @@ export function Cloud({
                   run(async () => {
                     const fresh = await sync()
                     await refreshLikes(fresh)
-                    setHistory([])
+                    go([])
                     if (selected) {
                       const item = [...local, ...fresh, hot].find(
                         (l) => l.id === selected.id,
@@ -697,9 +954,8 @@ export function Cloud({
                   run(async () => {
                     await cloud('logout')
                     logout()
-                    setUser(null)
-                    setLists([])
-                    setHistory([])
+                    know(null, [])
+                    go([])
                   })
                 }
               >
@@ -710,14 +966,7 @@ export function Cloud({
             <button
               disabled={busy}
               className="acid"
-              onClick={() =>
-                run(async () => {
-                  await cloud('login')
-                  const fresh = await sync()
-                  if (await cloud('account')) await connected(fresh)
-                  else setMessage(tr('尚未检测到登录，请在官网完成确认。'))
-                })
-              }
+              onClick={() => run(signIn)}
             >
               {tr(signs[source])}
             </button>
@@ -729,7 +978,7 @@ export function Cloud({
                 run(async () => {
                   await cloud('manage')
                   await sync()
-                  setHistory([])
+                  go([])
                 })
               }
             >
@@ -741,7 +990,10 @@ export function Cloud({
               aria-label={tr('筛选')}
               placeholder={page ? tr('筛选歌曲、歌手或专辑') : tr('筛选歌单')}
               value={query}
-              onChange={(e) => filter(e.target.value)}
+              onChange={(e) => {
+                filter(e.target.value)
+                setMost(PART)
+              }}
             />
           )}
           <button
@@ -784,30 +1036,9 @@ export function Cloud({
               ))}
             {/* a link leads to one playlist, or to none */}
             {!link && (
-              <>
-                <small>
-                  {detail?.total ?? '…'} {tr('条')}
-                </small>
-                <button
-                  disabled={!search.offset}
-                  onClick={() =>
-                    changeSearch({ ...search, offset: search.offset - 30 })
-                  }
-                >
-                  {tr('上一页')}
-                </button>
-                {1 + search.offset / 30}
-                <button
-                  disabled={
-                    !detail || search.offset + 30 >= (detail.total || 0)
-                  }
-                  onClick={() =>
-                    changeSearch({ ...search, offset: search.offset + 30 })
-                  }
-                >
-                  {tr('下一页')}
-                </button>
-              </>
+              <small>
+                {detail?.total ?? '…'} {tr('条')}
+              </small>
             )}
           </div>
         )}
@@ -860,6 +1091,18 @@ export function Cloud({
                   </button>
                 ))}
             </div>
+            {collected.length > 0 && (
+              <>
+                <h2>
+                  {tr('收藏的专辑')} <span>{collected.length}</span>
+                </h2>
+                <div className="tiles">
+                  {collected
+                    .filter((a) => matches(a.name + ' ' + (a.subtitle || '')))
+                    .map(tile)}
+                </div>
+              </>
+            )}
           </div>
         ) : detail ? (
           <>
@@ -921,11 +1164,26 @@ export function Cloud({
                         onClick={() =>
                           run(async () => {
                             await dropFolder(folder.id)
-                            setHistory([])
+                            go([])
                           })
                         }
                       >
                         {tr('移除文件夹')}
+                      </button>
+                    )}
+                    {album && !shelf.some((a) => a.id === album.id) && (
+                      <button
+                        aria-pressed={kept}
+                        onClick={() =>
+                          collect(
+                            kept
+                              ? albums.filter((a) => a.id !== album.id)
+                              : [album, ...albums],
+                          )
+                        }
+                      >
+                        {kept ? <Minus /> : <Plus />}
+                        {kept ? tr('取消收藏') : tr('收藏专辑')}
                       </button>
                     )}
                     {!selected?.songs && !folder && (
@@ -949,6 +1207,29 @@ export function Cloud({
                 </div>
               </div>
             )}
+            {!!detail.albums?.length && !query && (
+              <div className="albums" data-wide={detail.wide || undefined}>
+                <h4>
+                  {tr('专辑')}
+                  <span>{detail.albums.length}</span>
+                  {detail.albums.length > 4 && (
+                    <button
+                      onClick={() =>
+                        setDetail({ ...detail, wide: !detail.wide })
+                      }
+                    >
+                      {detail.wide ? tr('收起') : tr('查看全部')}
+                    </button>
+                  )}
+                </h4>
+                <div className="tiles">
+                  {detail.albums
+                    .slice(0, detail.wide ? undefined : 9)
+                    .map(tile)}
+                </div>
+                <h4>{tr('热门歌曲')}</h4>
+              </div>
+            )}
             {search && search.kind !== 'song' ? (
               <div className="library hits">
                 {other ? (
@@ -964,8 +1245,12 @@ export function Cloud({
                 ) : (
                   !detail.items?.length && <p>{tr('没有匹配结果')}</p>
                 )}
-                {detail.items?.map((hit) => (
-                  <div className="songrow" key={hit.id}>
+                {detail.items?.map((hit, i) => (
+                  <div
+                    className="songrow"
+                    key={hit.id}
+                    data-still={i >= still || undefined}
+                  >
                     <button onClick={() => visit(resultPage(hit))}>
                       <Cover url={hit.cover} />
                       <b>{hit.name}</b>
@@ -1002,10 +1287,27 @@ export function Cloud({
                 )}
                 {rows.slice(0, most).map(row)}
                 {rows.length > most && (
-                  <More key={most} show={() => setMost(most + PART)} />
+                  <More
+                    key={most}
+                    show={() => {
+                      setStill(Math.min(still, most))
+                      setMost(most + PART)
+                    }}
+                  />
                 )}
               </div>
             )}
+            {search &&
+              !link &&
+              (detail.asked || 30) < (detail.total || 0) &&
+              (stuck ? (
+                <button className="find-more" onClick={find}>
+                  <RefreshCw />
+                  {tr('重新加载')}
+                </button>
+              ) : (
+                <More key={detail.asked} show={find} />
+              ))}
           </>
         ) : (
           <p>
@@ -1135,14 +1437,20 @@ const PART = 400
 function More({ show }: { show: () => void }) {
   const ref = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
+    const el = ref.current!
     const watch = new IntersectionObserver(
       ([entry]) => entry.isIntersecting && show(),
-      { rootMargin: '900px' },
+      // ahead of what is seen, which the part that is scrolled would cut off
+      { root: scroller(el), rootMargin: '900px' },
     )
-    watch.observe(ref.current!)
+    watch.observe(el)
     return () => watch.disconnect()
   }, [])
-  return <p ref={ref}>…</p>
+  return (
+    <p ref={ref} className="more">
+      …
+    </p>
+  )
 }
 function Editor({
   title,

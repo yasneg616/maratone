@@ -415,8 +415,9 @@ dialog,
 .ring-view.ring-snap #root .plate {
   transition: clip-path 170ms var(--slide);
 }
-/* pulled back, springing back or sliding shut: the console shows again */
-.ring-view:is(.ring-drag, .ring-snap, .ring-closing) #root:has(.plate) {
+/* on its way, pulled back or springing back: the console shows */
+.ring-view:is(.ring-drag, .ring-snap, .ring-opening, .ring-closing)
+  #root:has(.plate) {
   & > :is(.topbar, .rail, .deck, main, .cloud, .waiting),
   & > .web-slot > main {
     visibility: visible;
@@ -436,6 +437,25 @@ dialog,
 }
 .ring-opening #root .plate {
   animation: ring-open 260ms var(--slide);
+}
+/* where it begins, until the first picture is there (frame.tsx) */
+.ring-hold #root:has(.plate) {
+  & .plate {
+    animation-play-state: paused;
+  }
+  & .seam {
+    transition: none;
+  }
+}
+.ring-hold.ring-opening #root:has(.plate) .seam {
+  top: 50%;
+  left: calc(var(--lw) - var(--from, 0px));
+  translate: -50% -50%;
+}
+.ring-hold.ring-closing #root:has(.plate) .seam {
+  top: calc(50% + var(--top) / 2);
+  left: var(--from, 0px);
+  translate: 0 -50%;
 }
 @keyframes ring-open {
   from {
@@ -1114,8 +1134,16 @@ html:not(.ring-view) .plate-head .codes {
 .plate-tools :is(button, input) {
   -webkit-app-region: no-drag;
 }
+/* there is room beside it here: the line itself grows */
 .plate-tools .meter {
   width: 96px;
+  transition: width 140ms var(--slide);
+}
+.plate-tools .volume:is(:hover, :active) .meter {
+  width: 240px;
+}
+.plate-tools .volume-more {
+  display: none;
 }
 /* a song with a music video: a small solid stamp, in lists and in the strip */
 .mv {
@@ -1324,7 +1352,7 @@ html:not(.ring-view) .plate-head .codes {
     left 260ms var(--slide),
     top 260ms var(--slide),
     translate 260ms var(--slide),
-    scale 360ms cubic-bezier(0.2, 1.7, 0.4, 1),
+    scale 300ms cubic-bezier(0.2, 1.2, 0.4, 1),
     background-size 120ms steps(4),
     color 0s 40ms;
   touch-action: none;
@@ -2407,9 +2435,72 @@ html:not(.ring-view) .plate-head .codes {
   color: var(--dim);
 }
 .volume {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
+}
+/* the long line, on a slab that comes up out of the short one */
+.volume-more {
+  --rule: color-mix(in srgb, var(--ink) 45%, transparent);
+  position: absolute;
+  right: -8px;
+  /* over the line of the song, and not over the tabs */
+  bottom: calc(100% + 1px);
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  width: min(312px, 100cqw - 2 * var(--m) + 16px);
+  height: 38px;
+  padding: 0 16px 0 18px;
+  background: var(--chalk);
+  color: var(--ink);
+  clip-path: inset(100% 0 -14px 0);
+  visibility: hidden;
+  transition:
+    clip-path 110ms var(--slide),
+    visibility 0s 110ms;
+}
+/* the way from the one to the other is part of it */
+.volume-more::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 -12px;
+}
+.volume:is(:hover, :active) .volume-more {
+  clip-path: inset(0 0 -14px 0);
+  visibility: visible;
+  transition-delay: 60ms, 60ms;
+}
+.volume-more .meter {
+  flex: 1;
+  width: auto;
+  height: 100%;
+  /* the line, and a mark at every quarter */
+  background:
+    linear-gradient(var(--rule) 0 0) 0 50% / 100% 1px no-repeat,
+    repeating-linear-gradient(
+        90deg,
+        var(--rule) 0 1px,
+        transparent 1px calc(25% - 0.25px)
+      )
+      0 50% / 100% 12px no-repeat;
+}
+.volume-more .meter i {
+  top: calc(50% - 4px);
+  height: 8px;
+  background: var(--ink);
+}
+.volume-more .meter input {
+  inset: 0 -9px;
+  width: calc(100% + 18px);
+  height: 100%;
+}
+.volume-more > b {
+  min-width: 42px;
+  font: 400 19px/1 var(--grid);
+  text-align: right;
 }
 .volume > button {
   display: grid;
@@ -2497,6 +2588,43 @@ output {
   font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
+}
+/* nothing went wrong: a word in the player's own colours */
+output.note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--chalk);
+  color: var(--ink);
+  animation: note 160ms steps(4);
+}
+/* a block that goes to and fro while the song is on its way */
+output.note > i {
+  position: relative;
+  width: 20px;
+  height: 6px;
+  background: linear-gradient(var(--chalk-dim) 0 0) 0 50% / 100% 1px no-repeat;
+}
+output.note > i::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 6px;
+  background: var(--ink);
+  animation: note-run 700ms steps(4, jump-none) infinite alternate;
+}
+@keyframes note {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes note-run {
+  to {
+    transform: translateX(14px);
+  }
 }
 /* with something to choose in it */
 output.slow {
@@ -2804,12 +2932,18 @@ output.slow svg {
   font-size: 14px;
 }
 .results {
+  /* the word gives way, not the line: the list under it stays where it is */
+  flex-wrap: nowrap;
   padding: 6px 0;
   border-block: 1px solid var(--rule);
   font: 11px/1 var(--mono);
   color: var(--dim);
 }
+.results > button {
+  flex: none;
+}
 .results > b {
+  min-width: 40px;
   max-width: 220px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2818,6 +2952,7 @@ output.slow svg {
   color: var(--text);
 }
 .results > small {
+  flex: none;
   margin: 0 6px 0 auto;
 }
 .overview h2 {
@@ -2929,6 +3064,38 @@ output.slow svg {
 .songrow:hover {
   background: var(--slab);
 }
+/* the song that is on: inked, as in the queue */
+.songrow.on {
+  border-color: transparent;
+  background: var(--chalk);
+  color: var(--ink);
+}
+.songrow.on + .songrow {
+  border-color: transparent;
+}
+.songrow.on :is(small, .credits, .credits > div) {
+  color: inherit;
+}
+.songrow.on > button:not(:first-child) {
+  box-shadow: none;
+}
+.songrow.on .queue-actions button:hover,
+.songrow.on > button:not(:first-child):hover {
+  background: var(--ink);
+  color: var(--chalk);
+}
+.on-air {
+  position: absolute;
+  left: 0;
+  display: grid;
+  /* over the stamp of a video, which stands at the foot */
+  place-items: start center;
+  padding-top: 5px;
+  width: 36px;
+  height: 36px;
+  background: var(--ink);
+  color: var(--chalk);
+}
 .library .songrow.with-queue {
   grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) 40px auto 32px auto;
   gap: 5px;
@@ -3011,11 +3178,13 @@ output.slow svg {
   width: 15px;
   height: 15px;
 }
+/* who, and under it on which album: neither takes the room of the other */
 .songrow .credits {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  display: grid;
+  align-content: center;
+  gap: 5px;
   min-width: 0;
+  padding-left: 6px;
   overflow: hidden;
   font-size: 12px;
   color: var(--dim);
@@ -3026,6 +3195,11 @@ output.slow svg {
   gap: 6px;
   min-width: 0;
   overflow: hidden;
+  color: var(--text);
+}
+.songrow .credits > :is(button, small) {
+  justify-self: start;
+  max-width: 100%;
 }
 .songrow .credits :is(button, small) {
   overflow: hidden;
@@ -3038,6 +3212,70 @@ output.slow svg {
 }
 .hits .songrow {
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto 32px;
+}
+/* the end of what is there, while more of it is on its way */
+.library + .more {
+  min-height: 48px;
+  margin-top: -12px;
+  border: 0;
+}
+.find-more {
+  display: flex;
+  align-items: center;
+  align-self: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: 13px;
+}
+.find-more:hover {
+  background: var(--chalk);
+  color: var(--ink);
+}
+.find-more svg.lucide {
+  width: 16px;
+  height: 16px;
+}
+/* an artist's albums, in one row until somebody wants to see them all */
+.albums h4 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.albums h4 span {
+  font: 11px/1 var(--mono);
+  color: var(--acid);
+}
+.albums h4 button {
+  min-height: 32px;
+  margin-left: auto;
+  padding: 0 8px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.albums h4 button:hover {
+  background: var(--chalk);
+  color: var(--ink);
+}
+.albums .tiles {
+  grid-template-columns: repeat(auto-fill, minmax(116px, 1fr));
+  margin-top: 4px;
+}
+.albums:not([data-wide]) .tiles {
+  grid-template-rows: auto;
+  grid-auto-rows: 0;
+  row-gap: 0;
+  overflow: hidden;
+}
+.albums h4:last-child {
+  margin: 8px 0 -12px;
+}
+.overview .tiles + h2 {
+  margin-top: 30px;
 }
 /* the songs of this device that a search finds, over those of the platform */
 .library.mine {
@@ -3741,6 +3979,19 @@ dialog.arc.idle {
   font-weight: 400;
   color: var(--acid);
 }
+/* how loud it is, for as long as somebody turns it */
+.arc-loud {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.arc-loud i {
+  width: 96px;
+  height: 4px;
+  background:
+    linear-gradient(currentColor 0 0) 0 / calc(var(--v) * 100%) 100% no-repeat,
+    linear-gradient(currentColor 0 0) 0 / 100% 1px no-repeat;
+}
 .arc-title {
   max-width: 100%;
   overflow: hidden;
@@ -4418,6 +4669,18 @@ html[data-fx="off"] :is(.opening, .arc-drop, .arc-intro) {
   }
   .meter {
     width: 60px;
+  }
+}
+/* the last of the hints is there where there is room for it */
+.cmd-more {
+  display: contents;
+}
+.cmd-more > .key {
+  margin-left: 12px;
+}
+@container (max-width: 700px) {
+  .cmd-more {
+    display: none;
   }
 }
 /* half of a small window: the transport draws together */

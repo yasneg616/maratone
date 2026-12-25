@@ -13,8 +13,19 @@ import {
   useSetting,
 } from './store'
 import { Opening } from './opening'
+import {
+  isFirst,
+  looks,
+  Welcome,
+  welcomed,
+  type Way,
+  type Wish,
+} from './welcome'
+import type { Look } from './takeover'
 import { wire } from './sound'
-import { spaceTaken } from './space'
+import { spaceTaken, typing } from './space'
+import { louder, turned, useWheel } from './loud'
+import { Volume } from './volume'
 import { Tail } from './tail'
 import { useUpdates } from './update'
 import {
@@ -33,7 +44,6 @@ import {
   Item,
   Key,
   Link,
-  Meter,
   MvMark,
   Plate,
   Seek,
@@ -53,6 +63,7 @@ import {
   useSheet,
 } from './frame'
 import {
+  AudioLines,
   FileAudio,
   FolderPlus,
   HeartPulse,
@@ -66,8 +77,6 @@ import {
   Shuffle,
   SkipBack,
   SkipForward,
-  Volume2,
-  VolumeX,
   Waypoints,
   X,
 } from 'lucide-react'
@@ -119,6 +128,7 @@ import { DeskLyrics, DeskSwitch, LEAD, useDesk, useDeskFeed } from './desk'
 import { asked, linkOf } from './links'
 import {
   Cloud,
+  trail,
   names,
   charts,
   type Source,
@@ -130,6 +140,7 @@ import {
   type Page,
   type CloudApi,
   type Song,
+  type Hit,
 } from './Cloud'
 
 type Track = {
@@ -243,6 +254,7 @@ function LocalArc({
   prev: () => void
   toggle: () => void
   next: () => void
+  wheel: (e: React.WheelEvent) => void
   exit: () => void
 }) {
   const line = useLyricLine(
@@ -365,26 +377,47 @@ function App() {
   /** the colour of the next platform, over everything while it takes over */
   const [over, setOver] = useState<{
     to: Platform
+    look?: Look
+    from?: DOMRect
     ready: boolean
     covered: () => void
   }>()
+  /** nobody has said yet where to begin (welcome.tsx), and then what they said */
+  const [first, setFirst] = useState(isFirst)
+  const [awake, wake] = useState(false)
+  const [wish, setWish] = useState<Wish>()
   const [start] = useState<Platform>(() => {
     const saved = localStorage.getItem('source') || 'cloud'
     return offered().find((id) => id === saved) || 'cloud'
   })
-  async function switchTo(key: Platform, library: boolean | Page = false) {
+  async function switchTo(
+    key: Platform,
+    library: boolean | Page = false,
+    way?: Way,
+    from?: DOMRect,
+  ) {
     if (pending.current) return
     pending.current = true
     setProblem('')
     // nothing under the colour changes before it covers everything
     const covered =
-      connection && connection.active !== key && motionOn() && !document.hidden
+      connection &&
+      (way || connection.active !== key) &&
+      motionOn() &&
+      !document.hidden
         ? new Promise<void>((covered) => {
-            setOver({ to: key, ready: false, covered })
+            const look = way && way.to !== 'login' ? looks[way.to] : undefined
+            setOver({ to: key, look, from, ready: false, covered })
             // a window that nobody sees draws nothing
             setTimeout(covered, 2500)
           })
         : undefined
+    // it is on its way while the colour still runs
+    const songs =
+      way?.to === 'chart'
+        ? window.media.cloud('songs', charts.cloud)
+        : undefined
+    songs?.catch(() => {})
     try {
       const [state] = await Promise.all([
         window.media.connection('select', key),
@@ -393,6 +426,17 @@ function App() {
       localStorage.setItem('source', key)
       setOpenLibrary(library)
       setConnection(state)
+      if (!way) return
+      welcomed()
+      setFirst(false)
+      await new Promise<void>((done) =>
+        setWish(
+          way.to === 'chart'
+            ? { ...way, songs: songs!, done }
+            : { ...way, done },
+        ),
+      )
+      setWish(undefined)
     } catch (e) {
       setProblem(tr('切换未完成，请重试。') + fault('RELAY', e))
     } finally {
@@ -415,7 +459,37 @@ function App() {
   useEffect(() => {
     if (active) paintChannel(active)
   }, [active])
-  const opening = <Opening source={start} />
+  // another window, or a test, may have said that it is known
+  useEffect(() => {
+    if (!first) return
+    const look = () => isFirst() || setFirst(false)
+    window.addEventListener('storage', look)
+    return () => window.removeEventListener('storage', look)
+  }, [first])
+  const opening = (
+    <>
+      {first && (
+        <Welcome
+          key="welcome"
+          awake={awake}
+          ready={!!connection && !over}
+          choose={(way, from) =>
+            void switchTo(
+              way.to === 'login' ? way.platform : start,
+              false,
+              way,
+              from,
+            )
+          }
+          skip={() => {
+            welcomed()
+            setFirst(false)
+          }}
+        />
+      )}
+      <Opening key="opening" source={start} seen={() => wake(true)} />
+    </>
+  )
   if (!connection)
     return (
       <>
@@ -451,6 +525,7 @@ function App() {
         <WebPlayer
           key={source}
           source={source}
+          wish={wish}
           change={switchTo}
           retry={() => switchTo(source)}
         />
@@ -458,6 +533,7 @@ function App() {
         <Player
           key={source}
           source={source}
+          wish={wish}
           switchTo={switchTo}
           openLibrary={openLibrary}
         />
@@ -471,10 +547,13 @@ function App() {
 function Recommendations({
   source,
   linked,
+  now,
   play,
 }: {
   source: Source
   linked: boolean
+  /** the song that is on */
+  now?: number
   play: (songs: Song[], index: number) => void
 }) {
   const [lists, setLists] = useState<{ id: number; name: string }[]>([])
@@ -552,6 +631,7 @@ function Recommendations({
         {songs.map((song, i) => (
           <button
             key={i}
+            className={song.id === now ? 'active' : ''}
             style={{ '--i': Math.min(i, 24) } as React.CSSProperties}
             onClick={() => play(songs, i)}
           >
@@ -562,6 +642,11 @@ function Recommendations({
               <small>{song.artist}</small>
             </div>
             {song.vip ? 'VIP' : time(song.duration)}
+            {song.id === now && (
+              <span className="now" aria-hidden="true">
+                <AudioLines />
+              </span>
+            )}
           </button>
         ))}
       </div>
@@ -590,11 +675,22 @@ const stations = {
 }
 /** where the things of each platform are kept, and what its search is called */
 const shelves = {
-  cloud: { quality: 'quality', lists: 'playlists', find: '搜索网易云' },
-  qq: { quality: 'qq-quality', lists: 'qq-playlists', find: '搜索QQ音乐' },
+  cloud: {
+    quality: 'quality',
+    lists: 'playlists',
+    albums: 'albums',
+    find: '搜索网易云',
+  },
+  qq: {
+    quality: 'qq-quality',
+    lists: 'qq-playlists',
+    albums: 'qq-albums',
+    find: '搜索QQ音乐',
+  },
   kugou: {
     quality: 'kugou-quality',
     lists: 'kugou-playlists',
+    albums: 'kugou-albums',
     find: '搜索酷狗音乐',
   },
 } as const
@@ -605,10 +701,13 @@ let started = false
 
 function Player({
   source,
+  wish,
   switchTo,
   openLibrary,
 }: {
   source: Source
+  /** what somebody said on the first page */
+  wish?: Wish
   switchTo: (s: Platform, library?: boolean | Page) => void
   /** the library, or one page of it */
   openLibrary: boolean | Page
@@ -650,13 +749,28 @@ function Player({
   /** The network is gone, and the song goes on when it is back. Nothing moves, but it
       is no pause: that is what the key is for. */
   const [waiting, wait] = useState(false)
-  const going = playing || waiting
+  /** The song that was chosen is on its way. That mostly takes a tenth of a second,
+      so nothing stops for it and nothing is said, unless it takes its time. With
+      `plays` it will be heard as soon as it is there. */
+  const [coming, come] = useState<{ plays: boolean; late?: boolean }>()
+  useEffect(() => {
+    if (!coming || coming.late) return
+    const timer = setTimeout(() => come((c) => c && { ...c, late: true }), 1000)
+    return () => clearTimeout(timer)
+  }, [!coming, coming?.late])
+  /** what the key is for */
+  const going = playing || waiting || !!coming?.plays
+  /** what is seen to move */
+  const live = playing || (!!coming?.plays && !coming.late)
+  const [slept, sleep] = useState(false)
   const [position, setPosition] = useState(last?.position ?? 0)
   const [volume, setVolume] = useState(() => {
     const last = Number(kept('volume'))
     return last > 0 && last <= 1 ? last : 0.65
   })
   const previousVolume = useRef(volume)
+  const turnUp = (by: number) => setVolume((now) => turned(now, by))
+  const wheel = useWheel(turnUp)
   const fades = useSetting('fade')
   const [mode, setMode] = useState<Mode>(() => {
     const last = kept('repeat')
@@ -670,7 +784,14 @@ function Player({
   const [error, setError] = useState('')
   const [invalid, setInvalid] = useState(false)
   const track = tracks[index]
-  const [library, browse] = useState<{ page?: Page } | undefined>(
+  const [library, browse] = useState<
+    | {
+        page?: Page
+        /** the platform's own page to sign in comes at once */
+        login?: boolean
+      }
+    | undefined
+  >(
     openLibrary
       ? { page: openLibrary === true ? undefined : openLibrary }
       : undefined,
@@ -678,6 +799,7 @@ function Player({
   const [sheet, setSheet] = useSheet()
   const [linked, setLinked] = useState(false)
   const [local, persist] = useStoredLists<List>(shelf.lists)
+  const [albums, collect] = useStoredLists<Hit>(shelf.albums)
   const [likes, setLikes] = useState<{ id: number; ids: Set<number> }>()
   const hearts = local.find((l) => l.id === 0)?.songs || []
   const saved = hearts.some((s) => s.id === track.song?.id)
@@ -834,6 +956,8 @@ function Player({
   )
   const request = useRef(0)
   const [searchId, nextSearch] = useState(0)
+  /** where somebody was in the library */
+  const [route] = useState(trail)
   const [keyword, setKeyword] = useState('')
   const [loadingHome, setLoadingHome] = useState(!last)
   const [arc, setArc] = useState(false)
@@ -991,10 +1115,12 @@ function Player({
     history.started()
     ++request.current
     setError('')
+    sleep(false)
     fade(audio.current!, volume)
     audio.current!.play().catch((e) => {
       if (e.name === 'AbortError' || cut.token === request.current) return
       wait(false)
+      come(undefined)
       setError(tr('播放失败，请检查音频格式或链接') + fault('MUTE', e))
     })
   }
@@ -1021,6 +1147,7 @@ function Player({
       setError(tr('网络不通，请按播放键接着播放。') + code)
     }
     setPlaying(false)
+    come(undefined)
     cut.off()
     if (late()) return rest()
     wait(true)
@@ -1037,10 +1164,12 @@ function Player({
     void select(index, tracks, quality, false, position, undefined, true)
   function toggle() {
     if (loadingHome) return
-    if (waiting) {
+    if (waiting || coming?.plays) {
       ++request.current
       wait(false)
+      come(undefined)
       setError('')
+      audio.current!.pause()
       return
     }
     if (!audio.current!.hasAttribute('src') || audio.current!.error) {
@@ -1082,6 +1211,9 @@ function Player({
     if (!back) {
       wait(false)
       cut.uid = 0
+      setError('')
+      sleep(false)
+      come((c) => ({ plays: !changing, late: c?.late }))
     }
     const token = ++request.current
     const next = (i + list.length) % list.length
@@ -1094,14 +1226,15 @@ function Player({
     }
     const item = list[next]
     const player = audio.current!
-    if (!changing) detach(player)
+    if (!changing) {
+      detach(player)
+      setPlaying(false)
+    }
     if (item.cloudId) {
       if (!changing) {
         player.removeAttribute('src')
         player.load()
-        setPlaying(false)
       }
-      if (!back) setError(tr('正在获取') + label + tr('音源…'))
       try {
         const thrifty = metered() && choice('data-quality') === 'standard'
         const wanted = thrifty ? 'standard' : level
@@ -1123,6 +1256,7 @@ function Player({
           }
           fault('TEMPO', Error('Refused: ' + result.error))
           wait(false)
+          come(undefined)
           setError(tr(result.error || '歌曲不可用'))
           return
         }
@@ -1133,12 +1267,13 @@ function Player({
         if (at) player.currentTime = at
         setActual({ level: result.level, br: result.br })
         setError('')
-        if (paused) return
+        if (paused) return come(undefined)
       } catch (e) {
         if (token !== request.current) return
         const code = fault('TEMPO', e)
         if (!changing && unplugged(e)) return broke(code, item, start)
         wait(false)
+        come(undefined)
         setError(tr('获取') + label + tr('音源失败，请重试') + code)
         return
       }
@@ -1296,6 +1431,7 @@ function Player({
       setIndex(0)
       setPlaying(false)
       wait(false)
+      come(undefined)
       setPosition(0)
       setError('')
     } else setIndex(remaining.indexOf(track))
@@ -1340,6 +1476,7 @@ function Player({
     player.load()
     setPlaying(false)
     wait(false)
+    come(undefined)
     setPosition(0)
     setActual(undefined)
     setError('')
@@ -1351,6 +1488,34 @@ function Player({
       browse(undefined)
     }
   }
+  useEffect(() => {
+    if (!wish) return
+    if (wish.to === 'login') browse({ login: true })
+    else if (wish.to === 'folder')
+      browse({ page: { type: 'folder', folder: wish.folder } })
+    else {
+      wish.songs
+        .then((songs) => {
+          // visitors are not given all of them
+          const free = songs.findIndex((s) => !s.vip)
+          playCloud(songs, Math.max(0, free))
+        })
+        .catch((e) => {
+          const code = fault('ENCORE', e)
+          setError(
+            unplugged(e)
+              ? tr('现在没有网络，只能播放本机的音乐。')
+              : tr('无法加载') +
+                  label +
+                  tr('首页，请检查网络或重新登录') +
+                  code,
+          )
+        })
+        .finally(wish.done)
+      return
+    }
+    wish.done()
+  }, [wish])
   function find(text: string) {
     nextSearch((n) => n + 1)
     browse({
@@ -1419,7 +1584,8 @@ function Player({
   }
   const picked = useRef((_: number) => {})
   picked.current = (i) => {
-    if (i === index) return toggle()
+    // the second press of a double one does not take the first one back
+    if (i === index) return coming ? undefined : toggle()
     head(i > index ? 1 : -1, false)
     void select(i)
   }
@@ -1480,6 +1646,11 @@ function Player({
         e.preventDefault()
         if (!e.repeat) toggle()
       }
+      const way = louder(e)
+      if (way) {
+        e.preventDefault()
+        turnUp(way * 0.05)
+      }
       if (
         e.code === 'KeyF' &&
         !e.repeat &&
@@ -1489,10 +1660,7 @@ function Player({
         !arc &&
         !loadingHome &&
         !document.querySelector('dialog[open]') &&
-        !(
-          e.target instanceof HTMLElement &&
-          e.target.closest('input,select,textarea')
-        )
+        !typing(e.target)
       ) {
         e.preventDefault()
         setArc(true)
@@ -1505,10 +1673,7 @@ function Player({
         !e.metaKey &&
         desk.available &&
         !document.querySelector('dialog[open]') &&
-        !(
-          e.target instanceof HTMLElement &&
-          e.target.closest('input,select,textarea')
-        )
+        !typing(e.target)
       ) {
         e.preventDefault()
         desk.set(!desk.open)
@@ -1575,26 +1740,20 @@ function Player({
     toggle: () => (mode === 'heart' ? stopHeart() : void startHeart()),
   }
   const loud = (
-    <div className="volume">
-      <button
-        aria-label={tr('静音切换')}
-        onClick={() => setVolume(volume ? 0 : previousVolume.current)}
-      >
-        {volume ? <Volume2 /> : <VolumeX />}
-      </button>
-      <Meter level={volume}>
-        <input
-          aria-label={tr('音量')}
-          type="range"
-          value={volume}
-          max="1"
-          step=".01"
-          onChange={(e) => setVolume(+e.target.value)}
-        />
-      </Meter>
-      <b className="level">{pad(Math.round(volume * 100), 3)}</b>
-    </div>
+    <Volume
+      level={volume}
+      muted={!volume}
+      set={setVolume}
+      mute={() => setVolume(volume ? 0 : previousVolume.current)}
+      wheel={wheel}
+    />
   )
+  /** nothing went wrong, but it is worth a word */
+  const note = coming?.late
+    ? track.cloudId
+      ? tr('正在获取') + label + tr('音源…')
+      : tr('正在读取') + '…'
+    : slept && !going && tr('已定时暂停')
   const ready = !loadingHome
   const still = !!(track.cloudId && !actual) || !Number.isFinite(track.duration)
   const jump = (to: number) =>
@@ -1631,12 +1790,16 @@ function Player({
           active.current = track
           setPlaying(true)
           wait(false)
+          come(undefined)
           fade(e.currentTarget, volume)
           remember(e.currentTarget, true)
         }}
         onPause={(e) => {
           remember(e.currentTarget, true)
+          // at its end the next one follows at once
+          if (e.currentTarget.ended) return
           setPlaying(false)
+          come(undefined)
         }}
         onSeeked={(e) => {
           fade(e.currentTarget, volume)
@@ -1647,10 +1810,12 @@ function Player({
           const code = fault('MUTE', error)
           if (/^https?:/.test(currentSrc) && unplugged(error)) {
             // the key fetches it anew, when it is wanted again
-            if (paused) return
+            if (paused) return come(undefined)
             return broke(code, track, player.currentTime || position)
           }
           wait(false)
+          setPlaying(false)
+          come(undefined)
           setError(tr('无法加载音频，请检查格式或链接') + code)
         }}
         onTimeUpdate={(e) => {
@@ -1667,7 +1832,7 @@ function Player({
         }}
         onEnded={() => step(1)}
       />
-      <header className={'topbar' + (playing ? ' live' : '')}>
+      <header className={'topbar' + (live ? ' live' : '')}>
         <Settings />
         <Finder
           value={keyword}
@@ -1695,7 +1860,7 @@ function Player({
         <button
           className={library ? 'active' : ''}
           aria-label={label}
-          onClick={() => browse({})}
+          onClick={() => (library ? route.home?.() : browse({}))}
         >
           <Item n="02" icon={<Library />}>
             {tr('音乐库')}
@@ -1720,12 +1885,17 @@ function Player({
         <Cloud
           key={library.page?.type === 'search' ? searchId : 'library'}
           source={source}
+          trail={route}
+          now={track.song?.id}
+          albums={albums}
+          collect={collect}
           connected={loadHome}
           local={local}
           persist={persist}
           refreshLikes={refreshLikes}
           enqueue={enqueue}
           initial={library.page}
+          enter={library.login}
           elsewhere={switchTo}
           play={playCloud}
           mixed={(songs) => {
@@ -1785,7 +1955,6 @@ function Player({
                   <Credits
                     song={track.song}
                     visit={(page) => browse({ page })}
-                    artistsOnly
                   />
                   <Like
                     key={track.song.id}
@@ -1822,7 +1991,7 @@ function Player({
               seed={trackKey}
               no={pad(index + 1)}
               total={tracks.length}
-              playing={playing}
+              playing={live}
               queue={{
                 open: shown === 'queue',
                 toggle: () => setSheet(shown === 'queue' ? '' : 'queue'),
@@ -1847,6 +2016,7 @@ function Player({
                 <Recommendations
                   source={source}
                   linked={linked}
+                  now={track.song?.id}
                   play={(songs, i) => {
                     playCloud(songs, i)
                     setSheet('queue')
@@ -1887,7 +2057,7 @@ function Player({
       )}
       <Plate
         seed={trackKey}
-        playing={playing}
+        playing={live}
         position={position}
         duration={track.duration}
         title={track.title}
@@ -2002,13 +2172,19 @@ function Player({
           )}
         </section>
       </Plate>
-      <footer className={'deck' + (playing ? ' live' : '')}>
+      <footer className={'deck' + (live ? ' live' : '')}>
         {error && (
           <output>
             <Said text={error} report />
           </output>
         )}
-        {slow && !error && (
+        {!error && note && (
+          <output className="note">
+            {coming && <i aria-hidden="true" />}
+            {note}
+          </output>
+        )}
+        {slow && !error && !note && (
           <output className="slow">
             {tr('歌曲传得太慢，断断续续。')}
             {less && (
@@ -2087,14 +2263,20 @@ function Player({
             {tr('搜索')}
             <Key>O</Key>
             {tr('环盘')}
+            <span className="cmd-more">
+              <Key>↑ ↓</Key>
+              {tr('音量')}
+            </span>
           </span>
           <span className="cmd-end">
             <SleepTimer
               pause={() => {
                 ++request.current
                 wait(false)
+                come(undefined)
                 audio.current?.pause()
-                setError(tr('已定时暂停'))
+                setError('')
+                sleep(true)
               }}
             />
             <DeskSwitch desk={desk} />
@@ -2142,7 +2324,7 @@ function Player({
         page={library ? 'library' : loadingHome ? 'wait' : 'deck'}
         sheet={shown}
       />
-      <Beat playing={playing} />
+      <Beat playing={live} />
       <Queued />
       {desk.open && (
         <LocalDesk
@@ -2167,8 +2349,10 @@ function Player({
             artist: track.artist,
             source,
             grade,
-            playing,
+            playing: live,
             waiting,
+            coming: (coming?.late && note) || undefined,
+            volume,
             position,
             duration: track.duration,
             can: {
@@ -2193,6 +2377,7 @@ function Player({
           prev={() => step(-1)}
           toggle={toggle}
           next={() => step(1)}
+          wheel={wheel}
           exit={() => setArc(false)}
         />
       )}

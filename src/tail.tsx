@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react'
 import { tr } from './language'
+import { typing } from './space'
 import { motionOn, Sprite } from './frame'
 import { Logo } from './marks'
 import { rowHeld } from './carry'
@@ -232,7 +233,7 @@ export function Tail({
         e.metaKey ||
         e.altKey ||
         e.defaultPrevented ||
-        on?.closest('input, textarea, select, [contenteditable]') ||
+        typing(on) ||
         document.querySelector('dialog[open], .picker')
       )
         return

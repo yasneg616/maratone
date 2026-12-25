@@ -223,9 +223,12 @@ async function test() {
           .every((i) => i.naturalWidth > 0),
       )
       await p.screenshot({ path: 'test-output/search.png' })
-      await click('下一页')
-      await p.waitForSelector('.songrow .credits')
-      await click('上一页')
+      // more of them come as somebody gets there
+      await p
+        .locator('.songrow')
+        .last()
+        .evaluate((e) => e.scrollIntoView())
+      await p.locator('.songrow').nth(45).waitFor({ state: 'attached' })
       for (const tab of ['歌手', '专辑', '歌单']) {
         await click(tab)
         await p.locator('.hits .songrow b').first().waitFor()
@@ -668,11 +671,8 @@ async function test() {
     await p.keyboard.press('Escape')
     await p.waitForSelector('dialog.arc', { state: 'detached' })
     assert.equal(await p.evaluate(() => window.film.hasAttribute('src')), false)
-    // the album is not named on the page; its link is in the library's rows
-    assert.equal(
-      await p.getByRole('button', { name: '测试专辑', exact: true }).count(),
-      0,
-    )
+    // the album of the song stands behind who sings it
+    await p.locator('.meta').getByText('测试专辑', { exact: true }).waitFor()
     await click('网易云音乐')
     await p.locator('nav').getByText('收藏测试').click()
     await p

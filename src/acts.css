@@ -210,7 +210,9 @@
 }
 /* rows that are only set as somebody scrolls to them have been printed long ago */
 .list[data-still] > button,
-.list[data-still] > button::before {
+.list[data-still] > button::before,
+.songrow[data-still],
+.songrow[data-still]::before {
   animation: none !important;
 }
 /* a bar of ink runs over a row and leaves it behind */

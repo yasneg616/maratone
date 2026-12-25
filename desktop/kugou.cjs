@@ -385,6 +385,23 @@ function connect(win, gate, store) {
         songs: songs(list.info),
       }
     },
+    /** the albums of an artist, the newest first */
+    async albums(id) {
+      const { info } = await ask('singer/album', {
+        singerid: await singer(id),
+        page: 1,
+        pagesize: 100,
+      })
+      return (info || [])
+        .filter((t) => positive(t.albumid) && t.albumname)
+        .map((t) => ({
+          id: t.albumid,
+          name: t.albumname,
+          cover: image(t.imgurl),
+          subtitle: t.publishtime?.slice(0, 4),
+          count: t.songcount,
+        }))
+    },
     async album(albumid) {
       const [info, rows] = await Promise.all([
         ask('album/info', { albumid }),
@@ -540,7 +557,7 @@ module.exports = function registerKuGou(win, gate) {
       !positive(id)
     )
       throw Error('Invalid ID')
-    if (action === 'artist' && !positive(id) && !named(id))
+    if (['artist', 'albums'].includes(action) && !positive(id) && !named(id))
       throw Error('Invalid singer')
     if (action === 'mv' && !(typeof id === 'string' && /^\w{1,40}$/.test(id)))
       throw Error('Invalid video')

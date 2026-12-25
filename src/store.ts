@@ -15,6 +15,8 @@ const switches = {
   autoplay: false,
   /** the drum hits move the ring */
   beat: true,
+  /** the cover comes apart: paused, from song to song, and on the hits */
+  cover: true,
   fx: true,
   'arc-mv': true,
   /** the second line under a foreign lyric */
@@ -47,6 +49,8 @@ export const choices = {
   opening: ['full', 'short', 'off'],
   /** where the 环盘视图 has the title: in the corner, or on the ring's wall */
   'ring-name': ['corner', 'arm'],
+  /** on which side the words of the desktop lyrics begin */
+  'desk-align': ['left', 'center'],
   /** how far the ring's slabs fly on a hit */
   'beat-size': ['m', 's', 'l'],
   eq: [

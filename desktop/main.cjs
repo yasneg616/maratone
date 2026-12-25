@@ -3,6 +3,7 @@ const { execFile } = require('node:child_process')
 const path = require('node:path')
 // before anything is handled
 require('./where.cjs')
+const place = require('./place.cjs')
 
 ipcMain.handle('session', async (_, action) => {
   if (
@@ -55,12 +56,9 @@ if (!app.requestSingleInstanceLock()) app.quit()
 else {
   require('./cache.cjs').settle()
   app.whenReady().then(() => {
+    const at = place.last()
     const win = new BrowserWindow({
-      width: 1240,
-      height: 820,
-      // narrow or upright, the two halves lie one over the other
-      minWidth: 420,
-      minHeight: 680,
+      ...at,
       backgroundColor: '#151517',
       icon: path.join(__dirname, windows ? 'icon.ico' : 'icon.png'),
       autoHideMenuBar: true,
@@ -79,7 +77,8 @@ else {
         nodeIntegration: false,
       },
     })
-    // first of those that listen to the close button
+    place.follow(win, at)
+    // first of those that may keep the close button from closing
     const { show } = require('./tray.cjs')(win)
     if (windows) caption(win)
     app.on('second-instance', show)

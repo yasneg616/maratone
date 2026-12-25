@@ -6,17 +6,65 @@ function readPlayer(
   panels,
   armed = true,
   fading = true,
+  places = '',
+  repairs = '',
 ) {
   const spotify = location.origin === 'https://open.spotify.com'
   if (!spotify && location.origin !== 'https://music.apple.com') return null
-  const find = (s) => document.querySelector(s)
-  const test = (id) => find('[data-testid="' + id + '"]')
   const state = (window.__signalMusic ||= {
     sequence: 0,
     shift: 0,
     lists: new Map(),
     songs: new Map(),
   })
+  // Where things stand on the page (places.json): as this version came with it, and
+  // name by name as it has been repaired since. That is only ever a selector: what is
+  // unknown here, or means nothing to the page, is not taken.
+  if (state.from !== places + '|' + repairs) {
+    state.from = places + '|' + repairs
+    const read = (text) => {
+      try {
+        const bytes = Uint8Array.from(atob(text), (c) => c.charCodeAt(0))
+        const all = JSON.parse(new TextDecoder().decode(bytes))
+        return all[spotify ? 'spotify' : 'apple'] || {}
+      } catch {
+        return {}
+      }
+    }
+    const fits = (s) => {
+      if (typeof s !== 'string' || !s || s.length > 400) return false
+      try {
+        document.createDocumentFragment().querySelector(s)
+        return true
+      } catch {
+        return false
+      }
+    }
+    state.at = read(places)
+    const better = read(repairs)
+    for (const name of Object.keys(state.at)) {
+      const all = Object.hasOwn(better, name) && better[name]
+      if (
+        Array.isArray(all) &&
+        all.length &&
+        all.length < 20 &&
+        all.every(fits)
+      )
+        state.at[name] = all
+    }
+  }
+  const at = (name) => state.at[name] || []
+  /** the first of them that is there, in the order of the list */
+  const find = (name, root = document) => {
+    for (const s of at(name)) {
+      const el = root.querySelector(s)
+      if (el) return el
+    }
+    return null
+  }
+  const every = (name, root = document) =>
+    at(name).length ? [...root.querySelectorAll(at(name).join())] : []
+  const one = (s) => document.querySelector(s)
   // Apple's own player. Its account can belong to another country than the page, and
   // then even a subscriber hears samples only: their own page is opened instead.
   const kit = spotify ? undefined : window.MusicKit?.getInstance?.()
@@ -47,30 +95,20 @@ function readPlayer(
     sounds.find((el) => !el.paused) ||
     (state.sound?.isConnected && state.sound) ||
     sounds[0] ||
-    find('audio')
+    one('audio')
   state.sound = audio
-  const bar = test('playback-progressbar')?.querySelector('input[type=range]')
-  const volume = test('volume-bar')?.querySelector('input[type=range]')
-  const skips = document.querySelectorAll('.skip__button')
-  const buttons = spotify
-    ? {
-        previous: test('control-button-skip-back'),
-        toggle: test('control-button-playpause'),
-        next: test('control-button-skip-forward'),
-      }
-    : {
-        previous: skips[0],
-        next: skips[1],
-        toggle: find(
-          '.playback-play__pause:not([aria-hidden=true]),.playback-play__play:not([aria-hidden=true]),.playback-play__stop:not([aria-hidden=true])',
-        ),
-      }
-  const loop = spotify
-    ? test('control-button-repeat')
-    : find('amp-playback-controls-repeat')?.shadowRoot?.querySelector('button')
-  const mix = spotify
-    ? test('control-button-shuffle')
-    : find('amp-playback-controls-shuffle')?.shadowRoot?.querySelector('button')
+  const bar = find('bar')
+  const volume = find('volume')
+  const skips = every('skip')
+  const buttons = {
+    previous: spotify ? find('previous') : skips[0],
+    next: spotify ? find('next') : skips[1],
+    toggle: find('toggle'),
+  }
+  // Apple's stand in a part of their own
+  const inner = (el) => (spotify ? el : el?.shadowRoot?.querySelector('button'))
+  const loop = inner(find('repeat'))
+  const mix = inner(find('shuffle'))
   const enabled = (b) =>
     !!b && !b.disabled && b.getAttribute('aria-disabled') !== 'true'
   function setRange(el, fraction) {
@@ -105,7 +143,7 @@ function readPlayer(
     }
     return [Math.max(0, at), Number.isFinite(length) ? length : 0]
   }
-  const [at, duration] =
+  const [time, duration] =
     enabled(bar) && bar.max > 0
       ? [Number(bar.value) / 1000, Number(bar.max) / 1000]
       : clock()
@@ -137,12 +175,8 @@ function readPlayer(
     else if (audio && Number.isFinite(audio.duration))
       audio.currentTime = audio.duration * fraction
   }
-  const signIn = test(spotify ? 'login-button' : 'sign-in-button')
-  const account =
-    test('user-widget-link') ||
-    test('user-widget-avatar') ||
-    test('account-menu') ||
-    find('a[href*="/library/"]')
+  const signIn = find('login')
+  const account = find('account')
   // Apple fetches a picture once its row is seen, and says before where it lies.
   function cover(img) {
     const parts = img?.closest('picture')?.querySelector('source')?.srcset
@@ -237,7 +271,7 @@ function readPlayer(
   }
   let notice = ''
   // what the page itself could not play, and what it wants to be answered
-  const refusal = !spotify && find('dialog.error[open]')
+  const refusal = !spotify && one('dialog.error[open]')
   if (refusal) {
     notice = refusal.innerText.trim().split(/\n+/).slice(0, 2).join(' · ')
     refusal.querySelector('button:last-of-type')?.click()
@@ -295,40 +329,71 @@ function readPlayer(
       state[group].set(id, { item, top: box?.scrollTop || 0 })
     } else if (entries.length < 90) entries.push(item)
   }
-  if (!signIn)
-    for (const a of document.querySelectorAll(
-      '[data-testid=library-list] a[href*="/playlist/"],[data-testid=your-library] a[href*="/playlist/"],nav a[href*="/playlist/"],aside a[href*="/playlist/"],[data-testid="rootlist"] a[href*="/playlist/"],[data-testid="library-page"] a[href*="/playlist/"],a[href*="/library/playlist/"],a[href*="/library/playlists/"]',
-    )) {
+  /** what stands on a link, or beside it */
+  const nameOf = (el) =>
+    el.textContent.trim() ||
+    el.ariaLabel ||
+    el.title ||
+    el.closest('[role=listitem]')?.innerText?.split('\n')[0]
+  if (!signIn && !spotify)
+    for (const a of every('list'))
       add(
-        a.textContent.trim() ||
-          a.ariaLabel ||
-          a.title ||
-          a.closest('[role=listitem]')?.innerText?.split('\n')[0],
+        nameOf(a),
         '',
         cover(a.querySelector('img')),
         a,
         'library',
         a.pathname,
       )
+  // Spotify's playlists go by their number, wherever on a row that stands: only the
+  // view with the covers has links, in the lists a row is a button.
+  if (!signIn && spotify) {
+    const number = (el) =>
+      /[:/]playlist[:/](\w+)/.exec(
+        [
+          el.id,
+          el.getAttribute('aria-labelledby'),
+          el.getAttribute('href'),
+        ].join(' '),
+      )?.[1]
+    const found = new Map()
+    for (const shelf of every('shelf'))
+      for (const el of every('list', shelf)) {
+        const n = number(el)
+        if (n) found.set(n, (found.get(n) || new Set()).add(el))
+      }
+    for (const [n, marks] of found) {
+      const [first] = marks
+      const own = (el) => !number(el) || number(el) === n
+      let row = at('listRow').length && first.closest(at('listRow').join())
+      // a frame round several of them is no row
+      if (!row || !every('list', row).every(own)) row = first
+      const keys = [row, ...every('listOpen', row)].filter((el) =>
+        at('listOpen').some((s) => el.matches(s)),
+      )
+      const open =
+        keys.find((el) => number(el) === n) || keys.find(own) || first
+      // of a narrow sidebar only the covers are left
+      const name = [row, ...marks, find('listName', row)].find(
+        (el) => el && at('listName').some((s) => el.matches(s)),
+      )
+      const image = row.querySelector('img')
+      add(
+        name?.textContent.trim() || nameOf(open) || nameOf(row) || image?.alt,
+        '',
+        cover(image),
+        open,
+        'library',
+        '/playlist/' + n,
+      )
     }
-  const rows = spotify
-    ? '[data-testid=tracklist-row]'
-    : '[data-testid=track-lockup],.songs-list-row,[data-testid=song-cell]'
+  }
   let index = 0
-  for (const row of document.querySelectorAll(rows)) {
+  for (const row of every('song')) {
     index++
-    const get = (s) => row.querySelector(s)
-    const name = get(
-      'a[href*="/track/"],[data-testid=track-title],[data-testid=track-lockup-title],.songs-list-row__song-name,[data-testid=song-name]',
-    )
-    const by = get(
-      'a[href*="/artist/"],[data-testid=track-lockup-subtitle],.songs-list-row__by-line',
-    )
-    const play = get(
-      spotify
-        ? 'button[aria-label]'
-        : 'button[data-testid=play-button],button.play-button',
-    )
+    const name = find('songName', row)
+    const by = find('songArtist', row)
+    const play = find('songPlay', row)
     if (spotify && !/play|播放|pause|暂停|暫停/i.test(play?.ariaLabel)) continue
     const pos =
       row.dataset.row ??
@@ -337,24 +402,22 @@ function readPlayer(
     add(
       name?.textContent,
       by?.textContent,
-      cover(get('img')),
+      cover(row.querySelector('img')),
       play,
       'song',
       [route, pos, name?.textContent, by?.textContent].join('|'),
-      get('[data-testid=more-button]')?.closest('button'),
+      find('songMore', row)?.closest('button'),
     )
   }
   if (!playlist)
-    for (const card of document.querySelectorAll(
-      '[data-encore-id=card],.editorial-card,.artwork-lockup,[data-testid=artwork-lockup]',
-    )) {
+    for (const card of every('card')) {
       const link = card.querySelector('a[href]')
       const name =
         link?.textContent?.trim() ||
-        card.querySelector('[data-encore-id=text]')?.textContent ||
+        find('cardName', card)?.textContent ||
         card.querySelector('img')?.alt
       const artist = card.querySelector('a[href*="/artist/"]')?.textContent
-      const play = card.querySelector('button[data-testid=play-button]')
+      const play = find('cardPlay', card)
       const path = link?.pathname || ''
       const kind = path.includes('/playlist/')
         ? 'playlist'
@@ -439,9 +502,10 @@ function readPlayer(
     state.pending = null
     state.searching = null
     if (spotify) {
-      if (!home) (test('home-button') || find('a[href="/"]'))?.click()
+      if (!home) find('home')?.click()
     } else {
-      const link = (signIn ? test('new') : test('home')) || test('new')
+      const fresh = one('[data-testid=new]')
+      const link = (!signIn && find('home')) || fresh
       if (link && link.pathname !== location.pathname) link.click()
     }
   }
@@ -449,23 +513,19 @@ function readPlayer(
     const term = new TextDecoder().decode(
       Uint8Array.from(atob(query), (c) => c.charCodeAt(0)),
     )
-    if (!spotify && !find('#search-input-form'))
-      find('a[href*="/search"]')?.click()
+    if (!spotify && !one('#search-input-form'))
+      one('a[href*="/search"]')?.click()
     let retries = 0
     function search() {
       if (state.searching !== search) return
-      const box = find(
-        spotify
-          ? 'input[data-testid=search-input]'
-          : '#search-input-form input[type=search]',
-      )
+      const box = find('search')
       if (!box) {
         if (
           !spotify &&
           retries === 10 &&
           !location.pathname.endsWith('/search')
         )
-          find('a[href*="/search"]')?.click()
+          one('a[href*="/search"]')?.click()
         if (++retries < 55) setTimeout(search, 150)
         return
       }
@@ -488,19 +548,15 @@ function readPlayer(
     state.searching = search
     search()
   }
-  const title =
-    meta?.title || test('context-item-link')?.textContent || audio?.title || ''
-  const artist =
-    meta?.artist || test('context-item-info-artist')?.textContent || ''
+  const title = meta?.title || find('title')?.textContent || audio?.title || ''
+  const artist = meta?.artist || find('artist')?.textContent || ''
   const identity = JSON.stringify([title, artist, meta?.album])
   if (state.identity !== identity) {
     state.identity = identity
     state.currentId = ++state.sequence
   }
   // Only target the now-playing widget, never a similarly named search result.
-  const widget = spotify
-    ? test('now-playing-widget')
-    : test('player-lcd') || find('.web-chrome-playback-lcd')
+  const widget = find('now')
   let liked, currentMore
   if (title && account && !signIn) {
     for (const button of widget?.querySelectorAll('button') || []) {
@@ -554,10 +610,7 @@ function readPlayer(
     if (command === 'currentMore' && amount === state.currentId)
       menuButton = currentMore
   }
-  const artwork =
-    meta?.artwork?.at(-1)?.src ||
-    find('[data-testid=now-playing-widget] img, [data-testid=player-lcd] img')
-      ?.src
+  const artwork = meta?.artwork?.at(-1)?.src || find('artwork')?.src
   return {
     ...panels({
       command,
@@ -568,17 +621,12 @@ function readPlayer(
       playlist,
       title,
       signIn,
+      find,
+      every,
     }),
     playlist,
     playlistName: playlist
-      ? (
-          find('main h1') ||
-          find('[data-testid=entityTitle] h1') ||
-          find('[role=main] h1') ||
-          (!spotify && find('h1'))
-        )?.textContent
-          ?.trim()
-          .slice(0, 130)
+      ? find('listTitle')?.textContent?.trim().slice(0, 130)
       : undefined,
     home,
     currentId: state.currentId,
@@ -604,7 +652,7 @@ function readPlayer(
     artist: artist.slice(0, 200),
     playing: armed && !!playing,
     muted,
-    position: at,
+    position: time,
     duration,
     previous: enabled(buttons.previous),
     next: enabled(buttons.next),

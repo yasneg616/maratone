@@ -1001,6 +1001,9 @@ function painter(canvas: HTMLCanvasElement, { taps, shells }: Effort) {
   return {
     dye,
     drop: sheet.drop,
+    /** until the graphics card has drawn what it was given */
+    wait: () =>
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)),
     /** Puts a drawn line of the lyric on one of the two lanes. */
     words(lane: number, line: HTMLCanvasElement) {
       gl.activeTexture(gl.TEXTURE1)
@@ -1606,6 +1609,8 @@ export function Rings(props: {
       }
       reset()
       show()
+      // the plate slides when this is there, and not only sent off (frame.tsx)
+      if (!shown) gl?.wait()
     })
     /** The words keep off the title and the edges of the new shape. */
     const reset = () => {

@@ -37,7 +37,16 @@ async function start(system, id, deck) {
     await page.waitForSelector('.rail')
     await page.keyboard.press('Escape') // on with the opening
     await page.waitForSelector('.opening', { state: 'detached' })
-    if (offline) await page.locator('output').first().waitFor()
+    if (offline)
+      await page.locator('output').first().waitFor({ state: 'attached' })
+    // the three ways to begin, in the same language
+    const signs = page.locator('.slab-sign')
+    await signs.first().waitFor()
+    assert.equal(await signs.count(), 3)
+    assert.equal(
+      (await signs.first().innerText()).trim(),
+      { en: 'PLAY', ja: '聴', ko: '듣기', 'zh-TW': '聽', 'zh-CN': '听' }[id],
+    )
     const seen = await page.evaluate(() => ({
       says: navigator.language,
       id: document.documentElement.lang,

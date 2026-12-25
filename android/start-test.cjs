@@ -99,6 +99,23 @@ async function test() {
     )
     await page.run(() => document.querySelector('.opening')?.click())
     await until(page, () => !document.querySelector('.opening'))
+    await wait(1500)
+    // the first page: three ways to begin, and the back key past them
+    const slabs = await page.run(() =>
+      [...document.querySelectorAll('.slab')].map((slab) => {
+        const { width, height } = slab.getBoundingClientRect()
+        return [Math.round(width), Math.round(height)]
+      }),
+    )
+    console.log('To begin with:', slabs.join(' | '))
+    assert.equal(slabs.length, 3)
+    assert.ok(
+      slabs.every(([w, h]) => w > 200 && h > 100),
+      'too small',
+    )
+    shot('welcome')
+    await page.run(() => shell.back())
+    await until(page, () => !document.querySelector('.welcome'))
     await wait(2000)
     // what was missing there: the cover, the title and the size of its letters
     for (const part of ['.plate', '.title h1', '.seam', '.controls .play']) {

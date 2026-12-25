@@ -7,6 +7,8 @@ function panels({
   playlist,
   title,
   signIn,
+  find,
+  every,
 }) {
   const all = (selector, root = document) =>
     Array.from(root.querySelectorAll(selector))
@@ -35,7 +37,7 @@ function panels({
   const words = document.querySelector('amp-lyrics')?.shadowRoot
   const lyricButton = buttons.find(
     (b) =>
-      b.dataset.testid === 'lyrics-button' ||
+      b === find('lyrics') ||
       // the second one of Apple's fills the screen
       (b.dataset.testid !== 'lyrics-fullscreen-button' &&
         /^(显示|隱藏|顯示|隐藏|查看|打开|show |hide )?(歌词|歌詞|lyrics)$/i.test(
@@ -49,9 +51,7 @@ function panels({
   // as well, without the view that follows it
   const shown = pressed.length
     ? pressed.includes('true')
-    : !!document.querySelector(
-        '[data-testid=lyrics-container],.lyrics__content,[data-testid=lyrics-line]',
-      )
+    : !!(find('words') || find('line'))
   const turn = usable(lyricButton) && lyricButton
   if (command === 'lyrics') {
     state.lyrics = !!amount
@@ -95,14 +95,9 @@ function panels({
     )
     out.translation = !!usable(translate)
     if (command === 'translate' && out.translation) translate.click()
-    let rows = all(
-      '[data-testid=lyrics-line],[data-testid=lyrics-line-container],.lyrics__line,.lyrics-line,[data-lyrics-line],[data-testid=lyrics-container] [data-testid=lyrics-line-text]',
-    ).filter(
-      (b) =>
-        !b.parentElement.closest(
-          '[data-testid=lyrics-line],[data-testid=lyrics-line-container],.lyrics__line,.lyrics-line,[data-lyrics-line]',
-        ),
-    )
+    let rows = every('line')
+    // one within another is a part of it
+    rows = rows.filter((b) => !rows.some((r) => r !== b && r.contains(b)))
     const marked = (b) =>
       b.getAttribute('aria-current') === 'true' ||
       b.dataset.active === 'true' ||
@@ -187,9 +182,7 @@ function panels({
           .filter(Boolean)
           .map((text) => ({ text: text.slice(0, 700) }))
     } else if (!rows.length) {
-      const block = document.querySelector(
-        '[data-testid=lyrics-container],.lyrics__content,[data-testid=lyrics-content]',
-      )
+      const block = find('words')
       if (block)
         out.lines = block.innerText
           .trim()

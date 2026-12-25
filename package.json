@@ -1,6 +1,6 @@
 {
   "name": "signal-fm",
-  "version": "0.8.5",
+  "version": "0.8.6",
   "private": true,
   "main": "desktop/main.cjs",
   "scripts": {
@@ -14,8 +14,8 @@
     "test:qq": "npm run build && node qq-test.cjs && node qq-login-test.cjs",
     "test:kugou": "npm run build && node kugou-test.cjs",
     "test:android": "npm run build:android && node android/test.cjs",
-    "test": "npm run build && node sound-test.cjs && node test.cjs && node opening-test.cjs && node cloud-test.cjs && node cloud-login-test.cjs && node listening-test.cjs && node settings-test.cjs && node library-test.cjs && node sizes-test.cjs && node ring-test.cjs && node quality-test.cjs && node appimage-test.cjs && node apple-test.cjs && node twin-test.cjs && node tint-test.cjs && node motion-test.cjs && node queue-test.cjs && node network-test.cjs",
-    "test:offline": "node sound-test.cjs && node test.cjs && node opening-test.cjs && node cloud-test.cjs && node cloud-login-test.cjs && node listening-test.cjs && node settings-test.cjs && node library-test.cjs && node sizes-test.cjs && node ring-test.cjs && node quality-test.cjs && node appimage-test.cjs && node apple-test.cjs && node tint-test.cjs && node motion-test.cjs && node queue-test.cjs && node network-test.cjs"
+    "test": "npm run build && node sound-test.cjs && node test.cjs && node opening-test.cjs && node welcome-test.cjs && node cloud-test.cjs && node cloud-login-test.cjs && node listening-test.cjs && node settings-test.cjs && node library-test.cjs && node sizes-test.cjs && node ring-test.cjs && node quality-test.cjs && node appimage-test.cjs && node apple-test.cjs && node twin-test.cjs && node tint-test.cjs && node motion-test.cjs && node queue-test.cjs && node flow-test.cjs && node network-test.cjs",
+    "test:offline": "node sound-test.cjs && node test.cjs && node opening-test.cjs && node welcome-test.cjs && node cloud-test.cjs && node cloud-login-test.cjs && node listening-test.cjs && node settings-test.cjs && node library-test.cjs && node sizes-test.cjs && node ring-test.cjs && node quality-test.cjs && node appimage-test.cjs && node apple-test.cjs && node tint-test.cjs && node motion-test.cjs && node queue-test.cjs && node flow-test.cjs && node network-test.cjs"
   },
   "build": {
     "appId": "local.maratone.player",
@@ -38,6 +38,7 @@
       "files": [
         "native/controls.js",
         "native/panels.js",
+        "native/places.json",
         "native/out/MusicView.exe",
         "native/out/Swap.exe",
         "native/out/Microsoft.Web.WebView2.Core.dll",

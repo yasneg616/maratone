@@ -159,8 +159,77 @@ async function slow(known) {
     })
   }
 }
+/** A card that needs more than half a second for the first picture of the ring. The
+    plate still slides all the way, and does not only stand there afterwards. */
+async function slides() {
+  const profile = fs.mkdtempSync(path.resolve('test-output/ring-'))
+  const app = await _electron.launch({
+    args: ['.', '--mute-audio', '--user-data-dir=' + profile],
+  })
+  try {
+    const page = await app.firstWindow()
+    page.setDefaultTimeout(process.env.CI ? 60000 : 30000)
+    await chinese(page)
+    await page.addInitScript(() => {
+      const { prototype } = WebGLRenderingContext
+      const draw = prototype.drawArrays
+      prototype.drawArrays = function (...how) {
+        if (this.canvas.className === 'plate-ring' && window.weak) {
+          window.weak = false
+          const until = performance.now() + 600
+          while (performance.now() < until);
+        }
+        return draw.apply(this, how)
+      }
+    })
+    await page.reload()
+    await page.waitForSelector('.rail')
+    /** in how many places the edge of the plate was seen on its way */
+    const places = () =>
+      page.evaluate(async () => {
+        const seen = new Set()
+        const html = document.documentElement
+        window.weak = true
+        document.body.dispatchEvent(
+          new KeyboardEvent('keydown', { code: 'KeyO', bubbles: true }),
+        )
+        await new Promise((done) => {
+          const look = () => {
+            if (!/ring-(opening|closing)/.test(html.className)) return done()
+            seen.add(
+              getComputedStyle(document.querySelector('.plate')).clipPath,
+            )
+            requestAnimationFrame(look)
+          }
+          look()
+        })
+        return seen.size
+      })
+    const open = await places()
+    await page.waitForSelector('html.ring-view')
+    await page.waitForTimeout(400)
+    const shut = await places()
+    await page.waitForSelector('html:not(.ring-view)', { state: 'attached' })
+    assert.ok(open > 5 && shut > 5, `It slides: ${open}, ${shut}`)
+    // pressed again on the way, it turns round
+    await page.keyboard.press('o')
+    await page.waitForTimeout(80)
+    await page.keyboard.press('o')
+    await page.waitForFunction(() => !document.documentElement.className)
+    console.log('PASS: the ring slides on a weak card')
+  } finally {
+    await app.close()
+    fs.rmSync(profile, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 200,
+    })
+  }
+}
 slow(true)
   .then(() => slow(false))
+  .then(slides)
   .then(
     () => console.log('PASS: the ring without a graphics card'),
     (error) => {

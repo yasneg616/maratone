@@ -37,12 +37,13 @@ async function checkPanels(page) {
   const fs = require('node:fs')
   const read = fs.readFileSync('native/controls.js', 'utf8')
   const panels = fs.readFileSync('native/panels.js', 'utf8')
+  const places = fs.readFileSync('native/places.json').toString('base64')
   const result = await page.evaluate(`(()=>{
    const navigator={mediaSession:{metadata:{title:'测试曲'}}}
    const location={origin:'https://open.spotify.com',pathname:'/playlist/demo',search:''}
    const root=document.createElement('div')
    document.body.prepend(root)
-   const run=(command='read',amount=0,query='')=>(${read})(command,amount,true,query,(${panels}))
+   const run=(command='read',amount=0,query='')=>(${read})(command,amount,true,query,(${panels}),true,true,'${places}')
    try{
      root.innerHTML='<nav></nav><button data-testid="lyrics-button">歌词</button><div data-testid="lyrics-container"><button data-testid="lyrics-line" aria-current="true">测试行</button></div><button data-testid="lyrics-translate-button">翻译</button><section id="fixture"></section>'
      const nav=root.querySelector('nav')
@@ -119,6 +120,8 @@ async function checkPanels(page) {
      tracks.replaceChildren()
      const audio = document.createElement('audio')
      root.prepend(audio)
+     // the player's own was found before it
+     window.__signalMusic.sound=null
      Object.defineProperties(audio, {
        currentTime: {value:1.5, writable:true},
        duration: {value:30},
@@ -243,7 +246,7 @@ async function test() {
         await song.click()
         await p.waitForFunction(() => window.lastPlayer.media.position > 0)
         // no song name leaves for another platform before this is answered
-        const ask = p.getByRole('dialog', { name: '查找 MV' })
+        const ask = p.getByRole('dialog', { name: '帮这里的歌找 MV？' })
         await ask.getByRole('button', { name: '不用' }).click()
         assert.equal(
           await p.evaluate(() => localStorage.getItem('twin-videos')),

@@ -102,6 +102,15 @@
     top: var(--cover);
     left: 50%;
   }
+  .ring-hold.ring-opening #root:has(.plate) .seam {
+    top: var(--cover);
+    left: 50%;
+  }
+  .ring-hold.ring-closing #root:has(.plate) .seam {
+    top: calc(100% - var(--block) / 2 - 10px);
+    left: 50%;
+    translate: -50% -50%;
+  }
   .ring-view.ring-closing #root:has(.plate) .plate {
     animation-name: ring-close-tall;
   }
@@ -410,6 +419,9 @@
     flex: 1 0 auto;
     justify-content: center;
   }
+  .results {
+    flex-wrap: wrap;
+  }
   .library .songrow,
   .library .songrow.with-queue {
     grid-template-columns: minmax(0, 1fr) auto auto auto;
@@ -433,6 +445,10 @@
   }
   .songrow > button:first-child .mv {
     bottom: calc(50% - 22px);
+  }
+  .on-air {
+    width: 44px;
+    height: 44px;
   }
   .library .songrow .credits {
     grid-area: 2 / 1;

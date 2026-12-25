@@ -9,7 +9,7 @@ import {
 import { Pause, Play, SkipBack, SkipForward } from 'lucide-react'
 import { Key, motionOn } from './frame'
 import { useScale } from './sizes'
-import { put, setting, useSetting } from './store'
+import { put, setting, useChoice, useSetting } from './store'
 import './desk.css'
 
 /**
@@ -182,21 +182,26 @@ function demo(set: (line: DeskLine) => void) {
   return () => clearInterval(timer)
 }
 
-/** Lyric size: as large as fits one line of the window, 18–32px times `scale`. */
-function fit(text: string, scale: number) {
+/** The size of a line: `most`, or as large as fits the width of the window. */
+function fit(text: string, most: number, least: number) {
   let em = 1.2
   for (const ch of text)
     em += /[⺀-￿]/.test(ch) ? 1.02 : /\s/.test(ch) ? 0.3 : 0.64
-  return Math.max(16, Math.min(32 * scale, Math.floor(900 / em)))
+  return Math.max(least, Math.min(most, Math.floor(900 / em)))
 }
 
 function Run({ line, out }: { line: DeskLine; out: boolean }) {
-  const size = useScale('desk')
+  const size = fit(line.text, 32 * useScale('desk'), 16)
+  // about half of what is sung, unless somebody wants it otherwise
+  const sub = size * 0.48 * useScale('desk-sub')
   return (
     <div
       className={'run' + (out ? ' out' : '')}
       style={
-        { '--size': fit(line.text, size) + 'px' } as CSSProperties
+        {
+          '--size': size + 'px',
+          '--sub': fit(line.sub, sub, Math.min(sub, 12)) + 'px',
+        } as CSSProperties
       }
     >
       <div className="run-frame">
@@ -237,6 +242,7 @@ export function DeskLyrics() {
     return () => clearTimeout(timer)
   }, [line])
   const locked = useSetting('desk-lock')
+  const align = useChoice('desk-align')
   const [hover, setHover] = useState(false)
   useEffect(() => {
     const fx = () =>
@@ -314,6 +320,7 @@ export function DeskLyrics() {
         (locked ? ' locked' : '') +
         (window.lyricsBridge?.drag ? '' : ' native')
       }
+      data-align={align}
       style={
         line
           ? ({ '--c': line.color, '--on': line.on } as CSSProperties)

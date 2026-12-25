@@ -79,6 +79,10 @@ jobs:
       - if: ${{ !cancelled() }}
         run: node queue-test.cjs
       - if: ${{ !cancelled() }}
+        run: node welcome-test.cjs
+      - if: ${{ !cancelled() }}
+        run: node flow-test.cjs
+      - if: ${{ !cancelled() }}
         run: node network-test.cjs
       # Apple Music itself is for Windows only; this is the script for its page
       - if: ${{ !cancelled() && runner.os == 'Linux' }}

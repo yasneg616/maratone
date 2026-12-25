@@ -16,6 +16,11 @@ window.addEventListener(
 const TYPED =
   'textarea, [contenteditable], input:not([type="range"], [type="checkbox"], [type="radio"], [type="file"])'
 
+/** Whether letters are written there. The line of the song and the volume keep the
+    focus after a press, but nobody writes on them. */
+export const typing = (target: EventTarget | null) =>
+  target instanceof Element && !!target.closest(TYPED + ', select')
+
 /** Whether Space means something to what has the focus, and is not ours. */
 export function spaceTaken({ target }: KeyboardEvent) {
   if (!(target instanceof Element)) return false

@@ -125,7 +125,7 @@ export function Beat({ playing }: { playing: boolean }) {
         mine,
       )
       const strong = beat.low > 0.45 || beat.high > 0.45
-      if (!strong || now - torn < 380) return
+      if (!strong || now - torn < 380 || !setting('cover')) return
       torn = now
       bands = Array.from({ length: Math.random() < 0.4 ? 2 : 1 }, () => ({
         y: 0.12 + Math.random() * 0.74,
