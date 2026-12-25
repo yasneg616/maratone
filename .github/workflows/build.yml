@@ -153,6 +153,10 @@ jobs:
         with:
           name: MARATONE-android-unstable
           path: MARATONE-android.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-test
+          path: test.apk
       - name: Start an emulator
         env:
           # the tools and the emulator look for it in different places otherwise
@@ -214,7 +218,7 @@ jobs:
         run: |
           # without them Chinese is boxes, and the rest wider than on any phone
           sudo apt-get install -y fonts-noto-cjk > /dev/null
-          node android/test.cjs player folder words old
+          node android/test.cjs player folder words wall old
       - if: ${{ !cancelled() }}
         run: |
           timeout 20 $ANDROID_HOME/platform-tools/adb exec-out screencap -p > test-output/android-screen.png || true
@@ -223,4 +227,57 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: screens-android
+          path: test-output/
+
+  # Phones that nobody brought up to date: Android 10 came with a web view that is too old
+  # and has to be told apart from a black screen, Android 12 with one that has to do.
+  android-old:
+    needs: android
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 31]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-test
+      - name: Start an emulator
+        env:
+          ANDROID_AVD_HOME: /home/runner/avd
+        run: |
+          mkdir -p "$ANDROID_AVD_HOME" test-output
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          tools=$ANDROID_HOME/cmdline-tools/latest/bin
+          image='system-images;android-${{ matrix.api }};google_apis;x86_64'
+          yes | $tools/sdkmanager --install "$image" emulator platform-tools > /dev/null
+          echo no | $tools/avdmanager create avd -n phone -k "$image" -d pixel_4
+          nohup $ANDROID_HOME/emulator/emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > test-output/emulator.log 2>&1 &
+          for i in $(seq 100); do
+            timeout 9 $ANDROID_HOME/platform-tools/adb shell dumpsys activity activities 2>/dev/null | grep -qi 'ResumedActivity.*launcher' && exit 0
+            sleep 3
+          done
+          tail -40 test-output/emulator.log
+          timeout 9 $ANDROID_HOME/platform-tools/adb shell getprop sys.boot_completed | grep 1
+      - run: |
+          adb=$ANDROID_HOME/platform-tools/adb
+          $adb shell settings put secure immersive_mode_confirmations confirmed
+          $adb install test.apk
+          $adb shell am start -W -n local.maratone.player/.MainActivity
+          sleep 15
+          node android/start-test.cjs
+      - if: ${{ !cancelled() }}
+        run: |
+          timeout 20 $ANDROID_HOME/platform-tools/adb logcat -d > test-output/logcat.txt || true
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens-android-${{ matrix.api }}
           path: test-output/

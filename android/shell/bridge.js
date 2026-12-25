@@ -155,3 +155,14 @@ window.shell = {
   },
 }
 document.documentElement.dataset.os = 'android'
+// a tablet can have one (see android-hover in android/vite.config.mjs)
+for (const event of ['pointerover', 'pointerdown'])
+  addEventListener(
+    event,
+    ({ pointerType }) =>
+      document.documentElement.classList.toggle(
+        'mouse',
+        pointerType === 'mouse',
+      ),
+    true,
+  )

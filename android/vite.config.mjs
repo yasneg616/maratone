@@ -28,6 +28,18 @@ export default {
   plugins: [
     places(),
     {
+      // After a finger has gone the key that it touched still counts as pointed at, until
+      // it touches something else. So on a phone a key looks like that while it is held,
+      // and as on a computer only under a mouse (shell/bridge.js tells). Neither changes
+      // which rule comes first.
+      name: 'android-hover',
+      enforce: 'pre',
+      transform: (code, id) =>
+        /\.css$/.test(id)
+          ? code.replace(/:hover\b/g, ':is(:active, :where(.mouse *):hover)')
+          : undefined,
+    },
+    {
       name: 'android-start',
       generateBundle() {
         this.emitFile({

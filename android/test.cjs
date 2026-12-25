@@ -3,7 +3,7 @@
 //                                  stand-in for MainActivity.java
 //   node android/test.cjs device   in the app itself, on the phone or emulator
 //                                  that adb sees (a debug build, already started)
-// `player`, `folder`, `words`, `old`, `cloud`, `qq` and `kugou` behind that run only those
+// `player`, `folder`, `words`, `wall`, `old`, `cloud`, `qq` and `kugou` behind that run only those
 // parts; the last three ask the real servers of that platform.
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
@@ -785,6 +785,77 @@ async function test(part) {
     await page.waitForSelector('dialog.fault', { state: 'detached' })
     console.log('Came back after it had stopped')
   }
+  /** A key that was touched does not stay dark, though the page still takes it for the
+      one that is pointed at (#12). */
+  async function keys() {
+    const key = page.locator('.controls > button').nth(2)
+    const colour = () =>
+      key.evaluate((e) => getComputedStyle(e).backgroundColor)
+    const before = await colour()
+    await tap(key)
+    await page.waitForTimeout(700)
+    assert.ok(await key.evaluate((e) => e.matches(':hover')))
+    assert.equal(await colour(), before)
+  }
+  /** The immersive wall while its picture changes: whole pictures go from one canvas into
+      another, and few of them. Once there were thousands for each frame, and a phone that
+      took 5 ms for one stood still for a minute (#11). */
+  async function wall() {
+    await page.route(ORIGIN + '/net/**', (route) =>
+      route.fulfill({ status: 502, headers: { 'x-failed': '1' } }),
+    )
+    await page.addInitScript(() => {
+      const draw = CanvasRenderingContext2D.prototype.drawImage
+      window.copies = []
+      let now = 0
+      CanvasRenderingContext2D.prototype.drawImage = function (from, ...rest) {
+        if (from instanceof HTMLCanvasElement && document.querySelector('.arc'))
+          now++
+        return draw.call(this, from, ...rest)
+      }
+      const count = () => {
+        if (now) copies.push(now)
+        now = 0
+        requestAnimationFrame(count)
+      }
+      requestAnimationFrame(count)
+    })
+    await keys()
+    // on the graphics chip, and where that lets go of it
+    for (const lost of [false, true]) {
+      await page.reload()
+      await page.waitForSelector('h1', { state: 'attached' })
+      await page.waitForTimeout(1500)
+      await press('播放')
+      await moving()
+      await press('沉浸模式')
+      await page.waitForSelector('.arc[data-phase="on"]')
+      if (lost)
+        await page.evaluate(() =>
+          document
+            .querySelector('.arc-wall')
+            .getContext('webgl')
+            .getExtension('WEBGL_lose_context')
+            .loseContext(),
+        )
+      // two changes, and what follows them
+      await page.waitForTimeout(18000)
+      const all = await page.evaluate(() => copies)
+      console.log(
+        all.length,
+        'pictures, at most',
+        Math.max(...all),
+        'copies each',
+      )
+      assert.ok(all.length > 100, 'the wall stands still')
+      assert.ok(Math.max(...all) < 12)
+      const walls = await page
+        .locator('.arc-wall:not([hidden])')
+        .evaluateAll((all) => all.map((e) => e.getBoundingClientRect().height))
+      assert.deepEqual(walls, [await page.evaluate(() => innerHeight)])
+      await shot(lost ? 'wall-lost' : 'wall')
+    }
+  }
   /** Phones that nobody brought up to date: the page looks there as it does in a new
       web view, and where that is too old it says so. It used to stay black. */
   async function old() {
@@ -1406,7 +1477,7 @@ async function test(part) {
   }
   try {
     await page.waitForSelector('h1', { state: 'attached' })
-    const own = { player, folder, words, old }[part]
+    const own = { player, folder, words, wall, old }[part]
     await (own ? own() : platform(part))
     assert.deepEqual(errors, [])
     console.log('PASS:', part, device ? 'in the app' : 'at a phone’s size')
@@ -1423,7 +1494,7 @@ async function all() {
   const every = [
     'player',
     'folder',
-    ...(device ? [] : ['words', 'old']),
+    ...(device ? [] : ['words', 'wall', 'old']),
     ...['cloud', 'qq', 'kugou'],
   ]
   const named = every.filter((part) => process.argv.includes(part))

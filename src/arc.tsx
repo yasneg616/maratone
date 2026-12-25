@@ -28,6 +28,7 @@ import { align, type Cut } from './align'
 import { fault } from './faults'
 import { useAim } from './dial'
 import { arch, createFilm, HALF } from './film'
+import { f1, surface } from './gl'
 import { Load } from './load'
 import { Logo } from './marks'
 import { useStep } from './steps'
@@ -88,7 +89,8 @@ function recall(key: string, value?: Cut[] | null): Cut[] | null | undefined {
 
 /* Wall palette, darkest to lightest. The SVG filter below maps luminance onto it. */
 const PAL = ['#07051a', '#170d5e', '#3720c9', '#7b37ea', '#27c3dd', '#86f0ee']
-const VOID = '#050409'
+/** #050409, as it lies in memory: what is around the wall */
+const AROUND = 0xff090405
 const FRAME = 1000 / 12
 /** what flies, falls and streams is drawn more often than it changes */
 const FINE = 1000 / 31
@@ -141,6 +143,39 @@ const GLYPH: Record<string, string> = {
 const RAIN = '0123456789ABCDEF#+:/'
 
 type Ctx = CanvasRenderingContext2D
+/** The flat wall is drawn in memory, not on the graphics chip. There a phone took 5 ms
+    for every piece that went from one of these canvases into another, however small, and
+    stood still for a minute over the thousands of them in one change of picture (#11).
+    So whole pictures go across, and only a few for each frame. */
+const pen = (canvas: HTMLCanvasElement) =>
+  canvas.getContext('2d', { willReadFrequently: true })!
+
+/** Bends the flat wall onto the arch, all of it at once: the columns, two pixels wide,
+    grow taller and denser toward the sides. */
+const BEND = `precision highp float;
+uniform sampler2D flat_;
+uniform vec2 size;
+uniform vec4 arch;
+uniform vec4 around;
+float at(float u) {
+  return ((asin(clamp(u, -1., 1.) * ${f1(Math.sin(HALF))}) / ${f1(HALF)} + 1.) * .5) * size.x;
+}
+void main() {
+  float x = floor(gl_FragCoord.x);
+  float y = size.y - 1. - floor(gl_FragCoord.y);
+  float first = floor(x * .5) * 2.;
+  float u = first / size.x * 2. - 1.;
+  float next = (first + 2.) / size.x * 2. - 1.;
+  float mid = (u + next) * .5;
+  float from = at(u);
+  float top = floor(size.y * (arch.x - arch.z * mid * mid) + .5);
+  float foot = floor(size.y * (arch.y + arch.w * mid * mid) + .5);
+  gl_FragColor = around;
+  if (y < top || y >= foot) return;
+  vec2 p = vec2(from + (x - first + .5) * .5 * max(.5, at(next) - from), (y - top + .5) / (foot - top) * size.y);
+  gl_FragColor = texture2D(flat_, (floor(p) + .5) / size);
+}`
+
 function write(c: Ctx, s: string, x: number, y: number, k = 1) {
   for (const ch of s.toUpperCase()) {
     const g = GLYPH[ch]
@@ -189,11 +224,31 @@ function createWall(
   film.canvas.className = 'arc-film'
   film.canvas.hidden = true
   canvas.before(film.canvas)
-  const v = canvas.getContext('2d')!
+  // The graphics chip bends the wall. Without it, or once it lets go of the picture, that
+  // is worked out here, onto the canvas that waits below.
+  const glass = document.createElement('canvas')
+  let bender = surface(glass, BEND)
+  if (bender) {
+    const { gl } = bender
+    glass.className = 'arc-wall'
+    canvas.before(glass)
+    canvas.hidden = true
+    bender.texture(0, gl.NEAREST)
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
+    glass.addEventListener('webglcontextlost', () => {
+      if (!bender) return
+      bender = null
+      glass.remove()
+      canvas.hidden = false
+      curve()
+      draw()
+    })
+  }
+  const v = pen(canvas)
   const S = document.createElement('canvas')
-  const s = S.getContext('2d')!
+  const s = pen(S)
   const prev = document.createElement('canvas')
-  const p = prev.getContext('2d')!
+  const p = pen(prev)
   const big = document.createElement('canvas')
   const block = document.createElement('canvas')
   const tiny = document.createElement('canvas')
@@ -206,7 +261,15 @@ function createWall(
   let cover = ''
   let num = 1
   let birds: Bird[] = []
+  /** the blocks of a change, in the order in which they go */
   let order: Int32Array = new Int32Array(0)
+  /** how many of them have gone */
+  let gone = 0
+  /** for each pixel of the arch the one of the flat wall that is seen there */
+  let bent: Int32Array = new Int32Array(0)
+  let flat: Uint32Array = new Uint32Array(0)
+  let shape: ImageData
+  let arched: Uint32Array
   let t = 0
   let frame = 0
   let fade = 0
@@ -235,7 +298,7 @@ function createWall(
     ].map(([a, b]) => {
       const c = document.createElement('canvas')
       c.width = c.height = 4
-      const x = c.getContext('2d')!
+      const x = pen(c)
       x.fillStyle = b
       x.fillRect(0, 0, 4, 4)
       x.fillStyle = a
@@ -248,7 +311,7 @@ function createWall(
     const dpr = devicePixelRatio || 1
     W = Math.max(160, Math.ceil((innerWidth * dpr) / 3))
     H = Math.max(90, Math.ceil((innerHeight * dpr) / 3))
-    for (const c of [canvas, S, prev]) {
+    for (const c of [canvas, glass, S, prev]) {
       c.width = W
       c.height = H
     }
@@ -257,17 +320,17 @@ function createWall(
     patterns()
     reorder()
     layers()
+    curve()
   }
   function reorder() {
     const n = Math.ceil(W / 12) * Math.ceil(H / 12)
     const r = rng(num ^ 0x5bd1)
-    order = new Int32Array(n)
-    const ids = Array.from({ length: n }, (_, i) => i)
+    order = Int32Array.from({ length: n }, (_, i) => i)
     for (let i = n - 1; i > 0; i--) {
       const j = Math.floor(r() * (i + 1))
-      ;[ids[i], ids[j]] = [ids[j], ids[i]]
+      ;[order[i], order[j]] = [order[j], order[i]]
     }
-    ids.forEach((id, rank) => (order[id] = rank))
+    gone = 0
   }
   function layers() {
     const scale =
@@ -279,8 +342,8 @@ function createWall(
     big.height = H
     block.width = W
     block.height = H
-    const b = big.getContext('2d')!
-    const k = block.getContext('2d')!
+    const b = pen(big)
+    const k = pen(block)
     b.fillStyle = k.fillStyle = PAL[1]
     b.fillRect(0, 0, 2 * span, H)
     k.fillRect(0, 0, W, H)
@@ -296,7 +359,7 @@ function createWall(
     b.restore()
     tiny.width = Math.ceil(W / 8)
     tiny.height = Math.ceil(H / 8)
-    const q = tiny.getContext('2d')!
+    const q = pen(tiny)
     q.imageSmoothingEnabled = true
     q.drawImage(
       img,
@@ -322,6 +385,8 @@ function createWall(
     }))
   }
   function cut() {
+    p.clearRect(0, 0, W, H)
+    gone = 0
     if (filming) {
       const now = performance.now()
       film.paint(now, false)
@@ -525,61 +590,78 @@ function createWall(
       const B = 12
       const cols = Math.ceil(W / B)
       const n = order.length
-      const shown = ((FADE - fade + 1) / (FADE + 1)) * n
-      for (let i = 0; i < n; i++) {
-        const rank = order[i]
-        if (rank < shown) continue
-        const x = (i % cols) * B
-        const y = Math.floor(i / cols) * B
-        if (rank < shown + n * 0.06) {
-          s.fillStyle = rank % 2 ? PAL[4] : PAL[3]
-          s.fillRect(x, y, B, B)
-        } else s.drawImage(prev, x, y, B, B, x, y, B, B)
+      const at = (rank: number) =>
+        [(order[rank] % cols) * B, Math.floor(order[rank] / cols) * B] as const
+      // the blocks that are over go from the old picture, and the rest of it lies on top
+      const shown = Math.ceil(((FADE - fade + 1) / (FADE + 1)) * n)
+      for (; gone < shown; gone++) p.clearRect(...at(gone), B, B)
+      s.drawImage(prev, 0, 0)
+      for (let rank = shown; rank < Math.min(n, shown + n * 0.06); rank++) {
+        s.fillStyle = rank % 2 ? PAL[4] : PAL[3]
+        s.fillRect(...at(rank), B, B)
       }
     }
-    if (filming) {
-      v.clearRect(0, 0, W, H)
-      if (covered) bend(v)
-    } else {
-      film.canvas.hidden = true
-      v.fillStyle = VOID
-      v.fillRect(0, 0, W, H)
-      bend(v)
-    }
+    if (!filming) film.canvas.hidden = true
+    if (!filming || covered) bend()
+    else if (bender) bender.gl.clear(bender.gl.COLOR_BUFFER_BIT)
+    else v.clearRect(0, 0, W, H)
   }
   function show(now: number) {
     film.canvas.hidden = false
     film.paint(now)
   }
-  /* Bend the flat frame onto the arch: columns grow taller and denser toward the sides. */
-  function bend(v: Ctx) {
+  /** Where each pixel of the arch comes from: the columns grow taller and denser toward
+      the sides. */
+  function curve() {
+    const wall = arch(W, H)
+    if (bender) {
+      const { gl, at } = bender
+      gl.uniform2f(at('size'), W, H)
+      gl.uniform4f(at('arch'), wall.top, wall.foot, wall.rise, wall.drop)
+      return
+    }
     const cw = 2
     const theta = HALF
-    const wall = arch(W, H)
     const sinT = Math.sin(theta)
     const y0 = wall.top * H
     const y1 = wall.foot * H
     const at = (u: number) =>
       ((Math.asin(Math.max(-1, Math.min(1, u)) * sinT) / theta + 1) / 2) * W
+    // one more than there are: what is above and below the wall
+    flat = new Uint32Array(W * H + 1)
+    bent = new Int32Array(W * H).fill(W * H)
+    shape = v.createImageData(W, H)
+    arched = new Uint32Array(shape.data.buffer)
     for (let x = 0; x < W; x += cw) {
       const u0 = (x / W) * 2 - 1
       const u1 = ((x + cw) / W) * 2 - 1
       const um = (u0 + u1) / 2
       const sx = at(u0)
+      const wide = Math.max(0.5, at(u1) - sx)
       const top = Math.round(y0 - wall.rise * H * um * um)
       const bot = Math.round(y1 + wall.drop * H * um * um)
-      v.drawImage(
-        S,
-        sx,
-        0,
-        Math.max(0.5, at(u1) - sx),
-        H,
-        x,
-        top,
-        cw,
-        bot - top,
-      )
+      for (let i = 0; i < cw && x + i < W; i++) {
+        const from = Math.min(W - 1, Math.floor(sx + ((i + 0.5) / cw) * wide))
+        for (let y = Math.max(0, top); y < Math.min(H, bot); y++)
+          bent[y * W + x + i] =
+            Math.floor(((y - top + 0.5) / (bot - top)) * H) * W + from
+      }
     }
+  }
+  /** Bends the flat frame onto the arch. */
+  function bend() {
+    // over a film there is nothing around it
+    if (bender) {
+      const { gl, at, paint } = bender
+      const [r, g, b, a] = filming ? [0, 0, 0, 0] : [5, 4, 9, 255]
+      gl.uniform4f(at('around'), r / 255, g / 255, b / 255, a / 255)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, S)
+      return paint()
+    }
+    flat.set(new Uint32Array(s.getImageData(0, 0, W, H).data.buffer))
+    flat[W * H] = filming ? 0 : AROUND
+    for (let i = 0; i < bent.length; i++) arched[i] = flat[bent[i]]
+    v.putImageData(shape, 0, 0)
   }
   function loop(now: number) {
     raf = requestAnimationFrame(loop)
@@ -675,6 +757,10 @@ function createWall(
     stop() {
       film.stop()
       film.canvas.remove()
+      const gone = bender?.gl
+      bender = null
+      gone?.getExtension('WEBGL_lose_context')?.loseContext()
+      glass.remove()
       cancelAnimationFrame(raf)
       removeEventListener('resize', resize)
     },
