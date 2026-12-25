@@ -1,7 +1,7 @@
 import { tr } from './language'
 import { fault } from './faults'
 import { Said } from './report'
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import type { Song, Source } from './Cloud'
 import { motionOn } from './frame'
 import { useSetting, useText } from './store'
@@ -76,13 +76,8 @@ function useSung(
   }, [lines, active, time, playing, shift])
   return active
 }
-/** The line being sung now, for views that show one line instead of the sheet. */
-export function useLyricLine(
-  source: Source | undefined,
-  song: Sung | undefined,
-  place: Place,
-  lead = 0,
-) {
+/** All lines of a song with their times, for as long as there is a `source`. */
+export function useLines(source: Source | undefined, song: Sung | undefined) {
   const [lines, setLines] = useState<ReturnType<typeof align>>([])
   useEffect(() => {
     setLines([])
@@ -98,8 +93,20 @@ export function useLyricLine(
     }
   }, [song?.id, source])
   const both = useSetting('translate')
-  const line = lines[useSung(lines, place, lead)]
-  return line && !both ? { ...line, translation: '' } : line
+  return useMemo(
+    () => (both ? lines : lines.map((line) => ({ ...line, translation: '' }))),
+    [lines, both],
+  )
+}
+/** The line being sung now, for views that show one line instead of the sheet. */
+export function useLyricLine(
+  source: Source | undefined,
+  song: Sung | undefined,
+  place: Place,
+  lead = 0,
+) {
+  const lines = useLines(source, song)
+  return lines[useSung(lines, place, lead)]
 }
 export function Lyrics({
   source,

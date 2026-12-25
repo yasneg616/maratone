@@ -184,7 +184,7 @@ export const contrast = (a: string, b: string) => {
 }
 /** Our black or white, whichever is read better on this colour. On one that is
     neither dark nor bright both are too soft; there the pure ones are taken. */
-const inkOn = (paper: string) => {
+export const inkOn = (paper: string) => {
   const best = (a: string, b: string) =>
     contrast(paper, a) >= contrast(paper, b) ? a : b
   const ink = best(INK, CHALK)

@@ -216,7 +216,7 @@ jobs:
           $adb install -r test.apk
           $adb shell am start -W -n local.maratone.player/.MainActivity
           sleep 10
-          node android/test.cjs device player
+          node android/test.cjs device over player
       # through the system's own dialog, which is not the same on every device
       - name: A folder with music, chosen in the app
         if: ${{ !cancelled() }}
@@ -240,7 +240,7 @@ jobs:
         run: |
           # without them Chinese is boxes, and the rest wider than on any phone
           sudo apt-get install -y fonts-noto-cjk > /dev/null
-          node android/test.cjs player folder words wall old
+          node android/test.cjs player folder over words wall awake old
       - if: ${{ !cancelled() }}
         run: |
           timeout 20 $ANDROID_HOME/platform-tools/adb exec-out screencap -p > test-output/android-screen.png || true

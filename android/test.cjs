@@ -232,7 +232,16 @@ async function browser() {
       open: (url, hosts) => (told.open = [url, hosts]),
       shut: () => shell.closed(),
       immersive: (on) => (told.immersive = on),
-      now: (song) => (told.now = JSON.parse(song)),
+      now: (song) => {
+        told.now = JSON.parse(song)
+        told.all?.push(told.now.playing)
+      },
+      words: (sheet) => (told.words = JSON.parse(sheet)),
+      look: (look) => (told.look = JSON.parse(look)),
+      say: (words) => (told.said = words),
+      // the system's own switch, which stays from start to start
+      mayFloat: () => localStorage.getItem('test-may') === 'on',
+      askFloat: (words) => (told.asked = words),
       metered: () => !!told.metered,
       report: (url) => !!(told.report = url),
       release: (url) => !!(told.release = url),
@@ -546,7 +555,7 @@ async function test(part) {
     )
     // only what can be played here is offered
     assert.equal(await page.locator('.swap option').count(), 3)
-    assert.equal(await page.locator('.desk-switch').count(), 0)
+    assert.equal(await page.locator('.desk-switch').count(), 1)
     await fits()
     await page.waitForTimeout(2500)
     await shot('main')
@@ -604,7 +613,7 @@ async function test(part) {
       )
     await press('设置')
     await page.waitForSelector('dialog[open]')
-    assert.equal(await page.getByRole('switch').count(), 10)
+    assert.equal(await page.getByRole('switch').count(), 12)
     // its rows come in one after the other
     await page.waitForTimeout(800)
     await shot('settings')
@@ -1314,7 +1323,7 @@ async function test(part) {
     await pick.scrollIntoViewIfNeeded()
     await shot('settings')
     // what only a computer has is not offered
-    for (const label of ['均衡器', '全局快捷键', '桌面歌词字号'])
+    for (const label of ['均衡器', '全局快捷键', '启动时打开桌面歌词'])
       assert.equal(await page.getByText(label, { exact: true }).count(), 0)
     await pick.selectOption('never')
     await page.evaluate(() => shell.back())
@@ -1404,6 +1413,258 @@ async function test(part) {
     )
     await tap(page.getByRole('button', { name: /^浏览公开歌单/ }))
     await page.locator('.songrow').nth(3).waitFor({ timeout: 30000 })
+  }
+  /** From one song to the next the phone is never told that it is paused: it would let
+      go of what keeps it awake, and with the screen off the next song never came
+      (#14). The platform takes its time here. */
+  async function awake() {
+    await page.evaluate((song) => {
+      const { title, artist, duration } = song
+      localStorage.setItem(
+        'cloud-recent',
+        JSON.stringify([{ title, artist, duration, position: 0, song }]),
+      )
+    }, SONG)
+    await page.route(ORIGIN + '/net/**', async (route) => {
+      await new Promise((done) => setTimeout(done, 1500))
+      return answer(route)
+    })
+    await page.reload()
+    await page.waitForSelector('h1', { state: 'attached' })
+    await page.waitForTimeout(1500)
+    await press('播放')
+    await moving()
+    // the queue has only this one, so it comes again, and is asked for anew
+    await page.evaluate(() => {
+      const audio = document.querySelector('audio')
+      told.all = []
+      told.was = audio.currentSrc
+      audio.addEventListener('ended', () => (told.ended = true))
+      audio.addEventListener('emptied', () => (told.emptied = true))
+      // on to its end: what is served here cannot be wound
+      audio.playbackRate = 16
+    })
+    await page.waitForFunction(() => told.ended && told.emptied)
+    await moving()
+    await page.waitForTimeout(300)
+    const { all, now } = await page.evaluate(() => told)
+    assert.ok(!all.includes(false), 'It said that it was paused: ' + all)
+    assert.equal(now.playing, true)
+    // but a pause is one
+    await press('暂停')
+    await page.waitForFunction(() => told.now.playing === false)
+  }
+  /** The lyrics over other apps, and what the notification is told besides. The page
+      only hands it over; what is made of it is seen in the app itself. */
+  async function over() {
+    const { title: name, artist, duration } = SONG
+    await page.evaluate(
+      (kept) => localStorage.setItem('cloud-recent', JSON.stringify([kept])),
+      { title: name, artist, duration, position: 0, song: SONG },
+    )
+    await page.reload()
+    await page.waitForSelector('h1', { state: 'attached' })
+    await page.waitForTimeout(1500)
+    const it = (what) => page.evaluate(what)
+    const until = (what) => page.waitForFunction(what)
+    const key = page.locator('.desk-switch')
+    const command = (word, value) =>
+      page.evaluate(
+        ([word, value]) => shell.command(word, value),
+        [word, value],
+      )
+    await press('播放')
+    await moving()
+    // nobody wants the words yet, so they were not asked for
+    await until(() => told.now.moving && told.now.duration > 20)
+    assert.deepEqual(await it(() => told.words.lines), [])
+    assert.equal(await it(() => told.look.on), false)
+
+    // the system has to allow it first
+    await tap(key)
+    assert.match(await it(() => told.asked), /MARATONE/)
+    assert.equal(await key.getAttribute('aria-pressed'), 'false')
+    await it(() => shell.floating(false))
+    assert.match(await it(() => told.said), /没有得到允许/)
+    assert.equal(await it(() => told.look.on), false)
+    await tap(key)
+    await it(() => {
+      localStorage.setItem('test-may', 'on')
+      shell.floating(true)
+    })
+    await until(() => told.look.on)
+    assert.equal(await key.getAttribute('aria-pressed'), 'true')
+    assert.match(await it(() => told.said), /离开播放器/)
+    await until(() => told.words.lines.length === 3)
+    assert.deepEqual(await it(() => told.words.lines[1]), {
+      at: 3,
+      text: LINES[1][0],
+      sub: LINES[1][1],
+    })
+    assert.equal(await it(() => told.words.seed === told.now.seed), true)
+    await fits()
+    await shot('over')
+
+    // the keys on the words and in the notification
+    const was = await it(() => told.look.size)
+    await command('larger')
+    await until(() => told.look.size > 1)
+    await command('smaller')
+    assert.equal(await it(() => told.look.size), was)
+    await command('lock')
+    await until(() => told.look.lock)
+    // the first press lets them loose, the second one takes them away
+    await command('words')
+    await until(() => !told.look.lock)
+    assert.equal(await it(() => told.look.on), true)
+    await command('words')
+    await until(() => !told.look.on)
+    await until(() => !told.words.lines.length)
+    await command('words')
+    await until(() => told.look.on && told.words.lines.length === 3)
+    await command('close')
+    await until(() => !told.look.on)
+    // no account is signed in: the heart is one of this phone
+    assert.equal(await it(() => told.now.liked), false)
+    await command('like')
+    await until(() => told.now.liked)
+    await page.getByRole('button', { name: /^取消喜欢 · 本机/ }).waitFor()
+    await command('like')
+    await until(() => !told.now.liked)
+
+    // the notification alone wants them as well
+    await press('设置')
+    await page.getByRole('switch', { name: '通知栏显示歌词' }).click()
+    await until(() => told.look.note && told.words.lines.length === 3)
+    await page.waitForTimeout(800)
+    await fits()
+    await page
+      .getByText('锁定桌面歌词', { exact: true })
+      .scrollIntoViewIfNeeded()
+    await shot('over-settings')
+    await it(() => shell.back())
+    await page.waitForSelector('dialog.settings', { state: 'detached' })
+    await press('暂停')
+    await until(() => !told.now.moving && !told.now.playing)
+
+    // left open, they are there again at the next start; not without the permission
+    await tap(key)
+    await until(() => told.look.on)
+    await page.reload()
+    await until(() => window.told?.look?.on)
+    await it(() => localStorage.removeItem('test-may'))
+    await page.reload()
+    await until(() => window.told?.look)
+    await page.waitForTimeout(1000)
+    assert.equal(await it(() => told.look.on), false)
+
+    // a song that can be wound: the phone is told where it is, and not all the time
+    await it(() => {
+      localStorage.removeItem('cloud-recent')
+      localStorage.removeItem('note-words')
+    })
+    await page.reload()
+    await page.waitForSelector('h1', { state: 'attached' })
+    await page.waitForTimeout(1500)
+    await press('播放')
+    await moving()
+    await until(() => told.now.moving)
+    assert.equal(
+      await it(() => 'liked' in told.now),
+      !!(await it(() => document.querySelector('.meta .like, .meta .keep'))),
+    )
+    await it(() => (told.all = []))
+    await page.waitForTimeout(2500)
+    assert.deepEqual(await it(() => told.all), [])
+    await command('seek', 20)
+    await until(() => told.now.position >= 20 && told.now.position < 21)
+    await until(() => document.querySelector('audio').currentTime >= 20)
+  }
+  /** The same in the app: over the home screen, and in what the system shows. */
+  async function overApps() {
+    await shell(`appops set ${APP} SYSTEM_ALERT_WINDOW allow`)
+    await page.evaluate(() => {
+      localStorage.setItem('note-words', 'on')
+      localStorage.setItem('phone-words', 'on')
+    })
+    await page.reload()
+    await page.waitForSelector('h1', { state: 'attached' })
+    await page.waitForTimeout(3000)
+    await press('播放')
+    await moving()
+    // the built-in songs have no words, so they are given some
+    const give = (lines) =>
+      page.evaluate((lines) => {
+        const seed = told.seed
+        Native.words(JSON.stringify({ seed, lines }))
+      }, lines)
+    await page.evaluate(() => {
+      const { now } = window.media
+      window.told = {}
+      window.media.now = (song) => {
+        told.seed = song.seed
+        now(song)
+      }
+      const a = document.querySelector('audio')
+      a.currentTime = 1
+    })
+    await page.waitForFunction(() => told.seed)
+    await give([
+      { at: 0, text: '信号穿过午夜的城市', sub: 'A signal through the city' },
+      { at: 30, text: LINES[2][0], sub: LINES[2][1] },
+    ])
+    const frame = async () => {
+      const all = await shell('dumpsys window windows')
+      const own = all.split(/Window #\d+/).find((w) => /MARATONE words/.test(w))
+      if (!own) return
+      const [, x, y, right, bottom] =
+        /[ (]m?[fF]rame=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]/
+          .exec(own)
+          .map(Number)
+      return { x, y, right, bottom, loose: !/NOT_TOUCHABLE/.test(own) }
+    }
+    assert.equal(await frame(), undefined, 'over the player itself')
+    await shell('input keyevent KEYCODE_HOME')
+    await page.waitForTimeout(2500)
+    const short = await frame()
+    assert.ok(short?.loose, 'no words over the home screen')
+    await shot('over-short')
+    // a pull moves them, a touch brings out their keys
+    const x = Math.round((short.x + short.right) / 2)
+    const y = Math.round((short.y + short.bottom) / 2)
+    await shell(`input swipe ${x} ${y} ${x} ${y + 300} 600`)
+    await page.waitForTimeout(700)
+    const down = await frame()
+    assert.ok(Math.abs(down.y - short.y - 300) < 60, 'pulled to ' + down.y)
+    await shell(`input tap ${x} ${y + 300}`)
+    await page.waitForTimeout(700)
+    const open = await frame()
+    assert.ok(open.bottom - open.y > down.bottom - down.y + 60, 'no keys')
+    await shot('over-keys')
+    // to the next line, which is long
+    await page.evaluate(() => shell.command('seek', 29))
+    await page.waitForTimeout(2500)
+    await shot('over-long')
+    await shell('cmd statusbar expand-notifications')
+    await page.waitForTimeout(2500)
+    await shot('notification')
+    await shell('cmd statusbar collapse')
+    const session = await shell('dumpsys media_session')
+    assert.match(session, new RegExp(LINES[2][0].slice(0, 30)))
+    assert.match(session, /桌面歌词/)
+    // locked, every touch goes through to what is under them
+    await page.evaluate(() => shell.command('lock'))
+    await page.waitForTimeout(1000)
+    assert.equal((await frame()).loose, false)
+    await shot('over-locked')
+    await page.evaluate(() => shell.command('words'))
+    await page.waitForTimeout(1000)
+    assert.equal((await frame()).loose, true)
+    await shell(`am start -W -n ${APP}/.MainActivity`)
+    await page.waitForTimeout(2000)
+    assert.equal(await frame(), undefined, 'over the player itself')
+    await page.evaluate(() => shell.command('close'))
+    await press('暂停')
   }
   /** On the wall the words keep clear of the keys, however long they are and
       however large somebody has set both. */
@@ -1523,7 +1784,15 @@ async function test(part) {
   }
   try {
     await page.waitForSelector('h1', { state: 'attached' })
-    const own = { player, folder, words, wall, old }[part]
+    const own = {
+      player,
+      folder,
+      words,
+      wall,
+      awake,
+      over: device ? overApps : over,
+      old,
+    }[part]
     await (own ? own() : platform(part))
     assert.deepEqual(errors, [])
     console.log('PASS:', part, device ? 'in the app' : 'at a phone’s size')
@@ -1540,7 +1809,8 @@ async function all() {
   const every = [
     'player',
     'folder',
-    ...(device ? [] : ['words', 'wall', 'old']),
+    'over',
+    ...(device ? [] : ['words', 'wall', 'awake', 'old']),
     ...['cloud', 'qq', 'kugou'],
   ]
   const named = every.filter((part) => process.argv.includes(part))

@@ -133,9 +133,11 @@ export function TwinMark({ title, artist }: Wanted) {
     const row = ref.current?.closest('button')
     if (!row || !open) return
     let timer = 0
-    const watch = new IntersectionObserver(([entry]) => {
+    const watch = new IntersectionObserver((looks) => {
       clearTimeout(timer)
-      if (entry.isIntersecting) timer = window.setTimeout(() => want(song), 500)
+      // several can come at once: the last one is how it is
+      const { isIntersecting } = looks[looks.length - 1]
+      if (isIntersecting) timer = window.setTimeout(() => want(song), 500)
       else forget(song)
     })
     watch.observe(row)

@@ -15,6 +15,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -69,6 +70,7 @@ public class MainActivity extends Activity {
     private static final Pattern PART = Pattern.compile("/(\\d+)-(\\d+)(/.*)");
     private static final int PICK = 1;
     private static final int FOLDER = 2;
+    private static final int FLOAT = 3;
     /** How long a page may go on without an answer once the system has noticed, in ms;
         that takes it 5 s after a touch. */
     private static final int PATIENCE = 5000;
@@ -85,9 +87,13 @@ public class MainActivity extends Activity {
     private boolean whole;
     private boolean stuck;
 
-    /** prev, toggle or next, from the notification or a headset. */
+    /** What a key says, from the notification, the words over other apps or a headset. */
     static void command(String word) {
         if (live != null) live.tell("command('" + word + "')");
+    }
+
+    static void command(String word, double value) {
+        if (live != null) live.tell("command('" + word + "'," + value + ")");
     }
 
     @Override
@@ -130,6 +136,18 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
     }
 
+    @Override
+    protected void onStart() {
+        super.onStart();
+        PlayService.front(true);
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        PlayService.front(false);
+    }
+
     private void tell(String call) {
         main.post(() -> {
             if (page != null) page.evaluateJavascript("window.shell && shell." + call, null);
@@ -163,6 +181,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        // some systems know of their own answer only after a moment
+        if (request == FLOAT) main.postDelayed(
+                () -> tell("floating(" + PlayService.mayFloat(this) + ")"), 400);
         if (request == FOLDER) {
             Uri tree = result == RESULT_OK && data != null ? data.getData() : null;
             String folder = tree == null ? null : files.take(tree);
@@ -189,6 +210,24 @@ public class MainActivity extends Activity {
         } catch (ActivityNotFoundException e) {
             tell("folder('')");
         }
+    }
+
+    /** Leads to where the system lets an app stand over others. Since Android 11 that is
+        the list of all apps, so it is said which one to look for. */
+    private void askFloat(String words) {
+        Uri me = Uri.parse("package:" + getPackageName());
+        for (Intent way : new Intent[] {
+                new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, me),
+                new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION),
+                new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, me)})
+            try {
+                startActivityForResult(way, FLOAT);
+                Toast.makeText(this, words, Toast.LENGTH_LONG).show();
+                return;
+            } catch (ActivityNotFoundException | SecurityException e) {
+                // the next one then
+            }
+        tell("floating(false)");
     }
 
     /** Status and navigation bar away, and the phone may be turned on its side. */
@@ -425,6 +464,36 @@ public class MainActivity extends Activity {
         public void now(String json) throws JSONException {
             JSONObject song = new JSONObject(json);
             main.post(() -> PlayService.show(MainActivity.this, song));
+        }
+
+        /** The lines of the song with their times, for as long as somebody wants them. */
+        @JavascriptInterface
+        public void words(String json) throws JSONException {
+            JSONObject all = new JSONObject(json);
+            main.post(() -> PlayService.words(all));
+        }
+
+        /** How the notification and the words over other apps are to be. */
+        @JavascriptInterface
+        public void look(String json) throws JSONException {
+            JSONObject how = new JSONObject(json);
+            main.post(() -> PlayService.look(how));
+        }
+
+        @JavascriptInterface
+        public boolean mayFloat() {
+            return PlayService.mayFloat(MainActivity.this);
+        }
+
+        /** shell.floating is told what came of it. */
+        @JavascriptInterface
+        public void askFloat(String words) {
+            main.post(() -> MainActivity.this.askFloat(words));
+        }
+
+        @JavascriptInterface
+        public void say(String words) {
+            main.post(() -> Toast.makeText(MainActivity.this, words, Toast.LENGTH_LONG).show());
         }
     }
 

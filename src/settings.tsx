@@ -630,33 +630,51 @@ function Sheet({ report }: { report: () => void }) {
           <SizeSlider id="lyrics" />
         </Row>
         <Shift />
-        {!phone && (
-          <>
-            <Switch
-              name="desk-start"
-              label={tr('启动时打开桌面歌词')}
-              hint={tr('平时按 L 开关。')}
-            />
-            <Row
-              label={tr('桌面歌词字号')}
-              hint={tr('歌词条的高度跟着字号变。')}
-            >
-              <SizeSlider id="desk" />
-            </Row>
-            <Row
-              label={tr('桌面歌词译文字号')}
-              hint={tr('100% 约为原文的一半，调到 165% 就只比原文小一号。')}
-            >
-              <SizeSlider id="desk-sub" />
-            </Row>
-            <Pick name="desk-align" names={sides} label={tr('桌面歌词对齐')} />
-            <Switch
-              name="desk-lock"
-              label={tr('锁定桌面歌词')}
-              hint={tr('锁定后不能拖动，鼠标点击会穿过去。')}
-            />
-          </>
+        {phone ? (
+          <Switch
+            name="note-words"
+            label={tr('通知栏显示歌词')}
+            hint={tr(
+              '正在唱的那一句代替歌手名。连着蓝牙时，车机或音箱上也可能看到。',
+            )}
+          />
+        ) : (
+          <Switch
+            name="desk-start"
+            label={tr('启动时打开桌面歌词')}
+            hint={tr('平时按 L 开关。')}
+          />
         )}
+        <Row
+          label={tr('桌面歌词字号')}
+          hint={
+            phone
+              ? tr('在播放台底部打开，离开播放器后才会显示。')
+              : tr('歌词条的高度跟着字号变。')
+          }
+        >
+          <SizeSlider id="desk" />
+        </Row>
+        <Row
+          label={tr('桌面歌词译文字号')}
+          hint={
+            phone
+              ? undefined
+              : tr('100% 约为原文的一半，调到 165% 就只比原文小一号。')
+          }
+        >
+          <SizeSlider id="desk-sub" />
+        </Row>
+        <Pick name="desk-align" names={sides} label={tr('桌面歌词对齐')} />
+        <Switch
+          name="desk-lock"
+          label={tr('锁定桌面歌词')}
+          hint={
+            phone
+              ? tr('锁定后不能拖动，点按会穿过去。通知栏的歌词按钮也能解锁。')
+              : tr('锁定后不能拖动，鼠标点击会穿过去。')
+          }
+        />
       </>,
     ],
     [
@@ -724,7 +742,7 @@ function Sheet({ report }: { report: () => void }) {
         />
       </>,
     ],
-    ['tint', tr('配色'), <Colours phone={phone} />],
+    ['tint', tr('配色'), <Colours />],
     [
       'film',
       tr('沉浸模式'),

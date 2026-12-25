@@ -137,6 +137,20 @@ async function test() {
   try {
     await chinese(p)
     await app.evaluate(account)
+    // as on a busy computer: what has come into sight is told late, and with it what
+    // was told before
+    await p.addInitScript(() => {
+      const Real = window.IntersectionObserver
+      window.IntersectionObserver = class extends Real {
+        constructor(tell, how) {
+          let all = []
+          super((entries, me) => {
+            if (!all.length) setTimeout(() => tell(all.splice(0), me), 400)
+            all.push(...entries)
+          }, how)
+        }
+      }
+    })
     const wav = silence()
     await p.route('https://m10.music.126.net/**', (r) =>
       r.fulfill({

@@ -320,6 +320,10 @@
   .cmd-end > * {
     min-height: 44px;
   }
+  /* it is dark while the words are out, with as much of it on both sides */
+  .cmd-end .desk-switch {
+    padding: 0 10px;
+  }
 
   .cloud {
     display: block;

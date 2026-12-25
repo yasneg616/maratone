@@ -24,6 +24,8 @@ const switches = {
   /** the desktop lyrics open with the player, and let the mouse through */
   'desk-start': false,
   'desk-lock': false,
+  /** a phone's notification shows the line that is sung */
+  'note-words': false,
   /** the close button leaves the player in the notification area */
   tray: false,
   /** over all other windows */

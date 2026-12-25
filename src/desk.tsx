@@ -8,7 +8,7 @@ import {
 } from 'react'
 import { Pause, Play, SkipBack, SkipForward } from 'lucide-react'
 import { Key, motionOn } from './frame'
-import { useScale } from './sizes'
+import { setSize, sizeOf, useScale } from './sizes'
 import { put, setting, useChoice, useSetting } from './store'
 import './desk.css'
 
@@ -37,13 +37,18 @@ export type DeskLine = {
   can: { prev: boolean; toggle: boolean; next: boolean }
 }
 export type DeskCommand = 'prev' | 'toggle' | 'next'
+/** What a phone can ask for besides, in its notification (phone.ts). */
+type Actions = Record<DeskCommand, () => void> & {
+  seek?: (to: number) => void
+  like?: () => void
+}
 
 type MainBridge = {
   open: (on: boolean) => void
   state: () => Promise<boolean>
   line: (line: DeskLine) => void
   onState: (fn: (open: boolean) => void) => () => void
-  onCommand: (fn: (command: DeskCommand) => void) => () => void
+  onCommand: (fn: (command: string, value: number) => void) => () => void
 }
 type PaneBridge = {
   onLine: (fn: (line: DeskLine) => void) => () => void
@@ -72,11 +77,24 @@ export const LEAD = 0.23
 let opened = false
 /** Main window: whether the lyrics window is open, and a way to flip it.
  *  The lyrics window's transport keys arrive here as prev / toggle / next. */
-export function useDesk(actions: Record<DeskCommand, () => void>) {
+export function useDesk(actions: Actions) {
   const [open, setOpen] = useState(false)
-  const act = useRef(actions)
+  const act = useRef<Record<string, ((value: number) => void) | undefined>>({})
   useLayoutEffect(() => {
-    act.current = actions
+    const size = (by: number) => () => setSize('desk', sizeOf('desk') + by)
+    act.current = {
+      ...actions,
+      // a phone has these on the words themselves, and in its notification one that
+      // lets them loose first
+      words: () =>
+        open && setting('desk-lock')
+          ? put('desk-lock', false)
+          : main()?.open(!open),
+      lock: () => put('desk-lock', true),
+      close: () => main()?.open(false),
+      smaller: size(-10),
+      larger: size(10),
+    }
   })
   useEffect(() => {
     const bridge = main()
@@ -89,7 +107,7 @@ export function useDesk(actions: Record<DeskCommand, () => void>) {
     if (!opened && setting('desk-start')) bridge.open(true)
     opened = true
     const off = bridge.onState(setOpen)
-    const offCommand = bridge.onCommand((c) => act.current[c]?.())
+    const offCommand = bridge.onCommand((c, value) => act.current[c]?.(value))
     return () => {
       live = false
       off()
@@ -112,8 +130,6 @@ export function DeskSwitch({
   /** Runs just before the window opens (web players open their lyrics). */
   opening?: () => void
 }) {
-  // a phone has no desktop to float the words on
-  if (window.media.os === 'android') return null
   return (
     <button
       className="arc-switch desk-switch"

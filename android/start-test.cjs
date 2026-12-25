@@ -67,6 +67,54 @@ async function until(page, what, ms = 60000) {
   throw Error('It never came to this: ' + what)
 }
 
+/** The notification and the words over other apps are the app's own, and look different
+    from one Android to the next. No page is needed for them: it only says what to show. */
+async function over(page, shot) {
+  adb('shell', 'appops', 'set', APP, 'SYSTEM_ALERT_WINDOW', 'allow')
+  await page.run(() => {
+    const names = Object.fromEntries(
+      'prev play pause next like unlike words hide unlock smaller larger lock close locked'
+        .split(' ')
+        .map((word) => [word, word]),
+    )
+    const look = { on: true, note: true, size: 1, sub: 1, align: 'center' }
+    const lines = [
+      { at: 0, text: 'We keep the channel open', sub: '我们让频道一直开着' },
+    ]
+    Native.look(JSON.stringify({ ...look, fx: true, names }))
+    Native.words(JSON.stringify({ seed: 'a', lines }))
+    Native.now(
+      JSON.stringify({
+        seed: 'a',
+        title: 'Low Orbit',
+        artist: 'Signal Research',
+        album: 'Night Shift',
+        cover: location.origin + '/2.jpg',
+        playing: true,
+        moving: true,
+        liked: true,
+        position: 40,
+        duration: 200,
+      }),
+    )
+  })
+  await wait(1500)
+  adb('shell', 'input', 'keyevent', 'KEYCODE_HOME')
+  await wait(3000)
+  assert.match(
+    adb('shell', 'dumpsys', 'window', 'windows').toString(),
+    /MARATONE words/,
+  )
+  shot('over')
+  adb('shell', 'cmd', 'statusbar', 'expand-notifications')
+  await wait(3000)
+  shot('notification')
+  adb('shell', 'cmd', 'statusbar', 'collapse')
+  const session = adb('shell', 'dumpsys', 'media_session').toString()
+  assert.match(session, /We keep the channel open/)
+  console.log('The words stand over the home screen')
+}
+
 async function test() {
   fs.mkdirSync(shots, { recursive: true })
   const system = adb('shell', 'getprop', 'ro.build.version.release')
@@ -90,7 +138,8 @@ async function test() {
       )
       console.log(said)
       assert.ok(said.includes(OLDEST) && said.includes(version))
-      return shot('outdated')
+      shot('outdated')
+      return await over(page, shot)
     }
     await until(page, () => !!document.querySelector('h1'))
     assert.equal(
@@ -155,6 +204,9 @@ async function test() {
       await page.run(() => document.querySelector('audio').currentTime),
     )
     await page.run(() => shell.back())
+    await page.run(() => document.querySelector('audio').pause())
+    await wait(1000)
+    await over(page, shot)
     // where there is no network the page says so, and that is no fault of its own
     assert.deepEqual(page.errors, [])
   } catch (error) {

@@ -120,6 +120,7 @@ import { Sizer } from './sizer'
 import { again } from './again'
 import { useBreaks } from './breaks'
 import { useOverlay } from './overlay'
+import { usePhone, type PhoneApi, type Told } from './phone'
 import { fault, unplugged } from './faults'
 import { Boundary, Said } from './report'
 import { followTint } from './tint'
@@ -194,12 +195,9 @@ declare global {
         fn: (state: { id: number; done: number; total: number }) => void,
       ) => () => void
       /** Android: what its notification shows */
-      now?: (song: {
-        title: string
-        artist: string
-        cover: string
-        playing: boolean
-      }) => void
+      now?: (song: Told) => void
+      /** Android: the words in the notification and over other apps */
+      phone?: PhoneApi
       /** Android: whether the network costs by what goes over it */
       metered?: () => boolean
       /** what became of the page before this one, when it stopped or crashed */
@@ -965,18 +963,40 @@ function Player({
     prev: () => !loadingHome && step(-1),
     toggle: () => toggle(),
     next: () => !loadingHome && step(1),
+    seek: (to) => {
+      if (!still) setPosition((audio.current!.currentTime = to))
+    },
+    like: () => void heartHere(),
   })
+  /** the heart of the phone's notification turns at once, and back if it failed */
+  const [turning, turnHeart] = useState<{ id: number; on: boolean }>()
+  const hearted =
+    track?.song &&
+    (turning?.id === track.song.id
+      ? turning.on
+      : likes
+        ? likes.ids.has(track.song.id)
+        : saved)
+  async function heartHere() {
+    const { song } = track
+    if (!song || turning) return
+    if (!likes) return void localHeart(song)
+    turnHeart({ id: song.id, on: !hearted })
+    try {
+      await changeHeart(song)
+    } catch (e) {
+      fault('CHORUS', e)
+    }
+    turnHeart(undefined)
+  }
   const now = track && {
     title: track.title,
     artist: track.artist,
     cover: new URL(coverOf(track), location.href).href,
-    // a phone lets go of a player that says it is paused
+    album: track.song?.album?.name || '',
     playing: going,
   }
-  useEffect(() => {
-    if (now) window.media.now?.(now)
-  }, [now?.title, now?.artist, now?.cover, going])
-  useOverlay(now && { ...now, album: track.song?.album?.name }, {
+  useOverlay(now, {
     prev: () => !loadingHome && step(-1),
     toggle: () => toggle(),
     next: () => !loadingHome && step(1),
@@ -1688,6 +1708,11 @@ function Player({
       audio.current?.readyState ? audio.current.currentTime : position,
     playing,
   }
+  usePhone(audio, now && { ...now, seed: trackKey, liked: hearted }, place, {
+    source,
+    song: track.song,
+    open: desk.open,
+  })
   const ring = useRingView()
   const sung = useLyricLine(
     ring.open && track.song ? source : undefined,
@@ -2326,7 +2351,7 @@ function Player({
       />
       <Beat playing={live} />
       <Queued />
-      {desk.open && (
+      {desk.open && !window.media.phone && (
         <LocalDesk
           source={source}
           song={track.song}

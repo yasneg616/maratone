@@ -1439,7 +1439,8 @@ function More({ show }: { show: () => void }) {
   useEffect(() => {
     const el = ref.current!
     const watch = new IntersectionObserver(
-      ([entry]) => entry.isIntersecting && show(),
+      // a busy computer tells several looks at once, the oldest first
+      (looks) => looks.some((look) => look.isIntersecting) && show(),
       // ahead of what is seen, which the part that is scrolled would cut off
       { root: scroller(el), rootMargin: '900px' },
     )

@@ -46,7 +46,7 @@ MARATONE 是一款獨立音樂播放器。Windows x64 支援網易雲音樂、QQ
 
 下載 `MARATONE.exe`，連按兩下即可啟動。免安裝版未經數位簽署，每次啟動會先解壓到暫時目錄。登入狀態和本機歌單儲存在目前 Windows 使用者的應用程式資料目錄中。Spotify 和 Apple Music 需要 WebView2 Runtime 和 .NET Framework 4.8。
 
-目前版本是 v0.8.6：第一次開啟時可以選怎麼開始；歌手頁能看專輯，專輯可以收藏；音樂庫會停在離開時的地方；音量可以用滾輪和 ↑ ↓ 調；桌面歌詞的譯文字級和對齊可以選；也修復了顯示卡慢的電腦上開啟環盤沒有動畫、Spotify 看不到自己歌單的問題。從 v0.8.5 起，播放佇列裡的歌可以拖動換位置，也可以移除；搜尋時會一起找自己音樂資料夾裡的歌；系統的媒體面板會顯示歌名和封面。從 v0.8.4 起，Android 版可以把手機裡的音樂資料夾加進音樂庫，環盤的歌名可以放回圓環上。從 v0.8.3 起，播到一半斷網，網路恢復後會自動接著播。從 v0.8.2 起，環盤視圖的右邊可以拉出播放序列，設定和其他選單都從右邊抽出來，[快取目錄](#設定)可以改，重開後會保留整個播放佇列。可以[貼上連結開啟歌單](#開始使用)。點紅心、加入歌單加錯了可以復原，出錯時會顯示錯誤代碼，可以在設定裡[回報問題](#設定)，也修復了手機沉浸模式裡歌詞壓住按鈕的問題。可以[自訂配色](#設定)。支援網易雲音樂、QQ 音樂、[酷狗音樂](#酷狗音樂)、Spotify 和 Apple Music。歌曲沒有所選音質時，會自動改用能播放的音質。可以把自己的音樂資料夾放進音樂庫，[逐個調整](#設定)介面上每個部分的大小，隨機播放，也可以打開心動模式一直聽相似的歌；圓環由一片片扇形拼成，跟著鼓點彈出。從 v0.4.0 起可以在程式裡直接[更新](#更新)。環盤視圖可以像刷碟一樣轉動圓環來定位，點歌手進入歌手頁；在清單裡點歌會接著播完整張清單。Spotify 和 Apple Music 的 MV 與律動見「[限制和解決辦法](#spotify-與-apple-music限制和解決辦法)」。
+目前版本是 v0.8.7：Android 版有了桌面歌詞，會浮在其他 App 上面；通知列可以拖進度、點紅心，也可以顯示正在唱的那句歌詞；也修復了搜尋結果偶爾停在「…」、不再往下載入的問題。從 v0.8.6 起，第一次開啟時可以選怎麼開始；歌手頁能看專輯，專輯可以收藏；音樂庫會停在離開時的地方；音量可以用滾輪和 ↑ ↓ 調；桌面歌詞的譯文字級和對齊可以選；也修復了顯示卡慢的電腦上開啟環盤沒有動畫、Spotify 看不到自己歌單的問題。從 v0.8.5 起，播放佇列裡的歌可以拖動換位置，也可以移除；搜尋時會一起找自己音樂資料夾裡的歌；系統的媒體面板會顯示歌名和封面。從 v0.8.4 起，Android 版可以把手機裡的音樂資料夾加進音樂庫，環盤的歌名可以放回圓環上。從 v0.8.3 起，播到一半斷網，網路恢復後會自動接著播。從 v0.8.2 起，環盤視圖的右邊可以拉出播放序列，設定和其他選單都從右邊抽出來，[快取目錄](#設定)可以改，重開後會保留整個播放佇列。可以[貼上連結開啟歌單](#開始使用)。點紅心、加入歌單加錯了可以復原，出錯時會顯示錯誤代碼，可以在設定裡[回報問題](#設定)，也修復了手機沉浸模式裡歌詞壓住按鈕的問題。可以[自訂配色](#設定)。支援網易雲音樂、QQ 音樂、[酷狗音樂](#酷狗音樂)、Spotify 和 Apple Music。歌曲沒有所選音質時，會自動改用能播放的音質。可以把自己的音樂資料夾放進音樂庫，[逐個調整](#設定)介面上每個部分的大小，隨機播放，也可以打開心動模式一直聽相似的歌；圓環由一片片扇形拼成，跟著鼓點彈出。從 v0.4.0 起可以在程式裡直接[更新](#更新)。環盤視圖可以像刷碟一樣轉動圓環來定位，點歌手進入歌手頁；在清單裡點歌會接著播完整張清單。Spotify 和 Apple Music 的 MV 與律動見「[限制和解決辦法](#spotify-與-apple-music限制和解決辦法)」。
 
 本專案與各音樂平台無官方關聯。帳號權限、地區和平台頁面變化會影響播放與同步。紅心和歌單操作可能修改已登入的帳號，操作前請留意目標平台和「本機」（本机）標記。
 
@@ -118,17 +118,17 @@ MARATONE 是一款獨立音樂播放器。Windows x64 支援網易雲音樂、QQ
 
 **這三個平台的版本都還在測試，不是穩定版。** 可能無法啟動、閃退或缺少功能，日常使用請選 Windows 版。
 
-| 系統 | v0.8.6 | 安裝方法 |
+| 系統 | v0.8.7 | 安裝方法 |
 | --- | --- | --- |
-| macOS · Apple Silicon | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.8.6/MARATONE-macos-arm64.dmg) | 開啟 `.dmg`，將 MARATONE 拖入「應用程式」並啟動。 |
-| macOS · Intel | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.8.6/MARATONE-macos-x64.dmg) | 開啟 `.dmg`，將 MARATONE 拖入「應用程式」並啟動。 |
-| Linux · x64 | [AppImage](https://github.com/yasneg616/maratone/releases/download/v0.8.6/MARATONE-x86_64.AppImage) · [tar.gz](https://github.com/yasneg616/maratone/releases/download/v0.8.6/MARATONE-linux-x64.tar.gz) | 在檔案所在目錄執行 `chmod +x MARATONE-x86_64.AppImage`，再按兩下啟動。 |
-| Android 8.0+ | [APK](https://github.com/yasneg616/maratone/releases/download/v0.8.6/MARATONE-android.apk) | 在手機上開啟 `.apk`，依提示安裝。v0.8.4 和更早的版本要先解除安裝一次，會清除本機資料；之後的新版可以直接覆蓋安裝。 |
+| macOS · Apple Silicon | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.8.7/MARATONE-macos-arm64.dmg) | 開啟 `.dmg`，將 MARATONE 拖入「應用程式」並啟動。 |
+| macOS · Intel | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.8.7/MARATONE-macos-x64.dmg) | 開啟 `.dmg`，將 MARATONE 拖入「應用程式」並啟動。 |
+| Linux · x64 | [AppImage](https://github.com/yasneg616/maratone/releases/download/v0.8.7/MARATONE-x86_64.AppImage) · [tar.gz](https://github.com/yasneg616/maratone/releases/download/v0.8.7/MARATONE-linux-x64.tar.gz) | 在檔案所在目錄執行 `chmod +x MARATONE-x86_64.AppImage`，再按兩下啟動。 |
+| Android 8.0+ | [APK](https://github.com/yasneg616/maratone/releases/download/v0.8.7/MARATONE-android.apk) | 在手機上開啟 `.apk`，依提示安裝。v0.8.4 和更早的版本要先解除安裝一次，會清除本機資料；之後的新版可以直接覆蓋安裝。 |
 
 - 只有網易雲音樂、QQ 音樂和酷狗音樂。Spotify 和 Apple Music 依賴 Windows 的 WebView2，「音源通道」依賴 Windows 的媒體工作階段。
 - macOS 版沒有開發者簽章，第一次開啟需要在「系統設定 › 隱私權與安全性」裡允許。
 - Ubuntu 24.04 起系統預設限制 Chromium 沙盒，AppImage 可能無法直接啟動。
-- Android 版（8.0 以上）是同一個介面裝在系統 WebView 裡，背景播放時在通知列和鎖定畫面顯示切歌鍵。沒有桌面歌詞和系統匣。用行動數據進入沉浸模式時，會先問要不要播放 MV。播放網易雲、QQ 音樂和酷狗時，轉動環盤會使用合成的搓碟聲。v0.8.4 之後的安裝檔都用同一個簽章，新版直接覆蓋安裝，資料會保留；從 v0.8.4 或更早的版本更新，要最後解除安裝一次。從 v0.8.5 起，系統 WebView 要 88 或更新的版本，太舊時會說明怎樣更新。
+- Android 版（8.0 以上）是同一個介面裝在系統 WebView 裡，背景播放時，通知列和鎖定畫面上可以切歌、拖進度、點紅心。桌面歌詞在播放台底部開啟，第一次要在系統裡允許 MARATONE 顯示在其他應用程式上層；離開播放器後才會顯示，可以拖動、調大小和鎖定，鎖定後從通知列解鎖。通知列也可以顯示正在唱的那句，在「設定 › 歌詞」裡開啟。沒有系統匣。用行動數據進入沉浸模式時，會先問要不要播放 MV。播放網易雲、QQ 音樂和酷狗時，轉動環盤會使用合成的搓碟聲。v0.8.4 之後的安裝檔都用同一個簽章，新版直接覆蓋安裝，資料會保留；從 v0.8.4 或更早的版本更新，要最後解除安裝一次。從 v0.8.5 起，系統 WebView 要 88 或更新的版本，太舊時會說明怎樣更新。
 
 建置指令：`npm run dist:linux`、`npm run dist:mac`，各自要在對應的系統上執行。Android 版先執行 `npm run build:android`，再用 Gradle 執行 `gradle -p android :app:assembleDebug`，需要 JDK 17 和 Android SDK。
 

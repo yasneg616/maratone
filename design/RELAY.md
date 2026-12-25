@@ -353,6 +353,8 @@ MARATONE 是一台**中继终端**，每个平台是一个**中继节点**：
 - 环盘的滑动等圆环的第一格画好才开始（`ring-hold`，`src/frame.tsx` 的 `ringSlide`；`src/rings.tsx` 用 `readPixels` 等显卡）。以前按时钟结束，显卡慢的电脑上整段动画看不到。结束由 `animationend` 决定。
 - `native/places.json`：Spotify 和 Apple Music 的网页上每样东西在哪里（选择器，按先后试）。`native/controls.js` 用 `find(名字)`、`every(名字)` 读，不要再把选择器写进程序。Spotify 的歌单认编号（`spotify:playlist:…`），不认外观：清单视图里没有链接。`desktop/places.cjs` 每天最多一次从 GitHub 的 `main` 取新的一份，只收认识的名字和真的选择器；`format` 变了旧版就不收。`native/look.cjs` 由 `.github/workflows/websites.yml` 每天跑，少了标记就失败。
 - `src/overlay.ts`：告诉系统正在放什么（Windows 音量旁的面板、锁屏、媒体键）。Android 用自己的通知。
+- `src/phone.ts`：Android 的通知栏和桌面歌词。没人看的页面会被系统放慢，所以页面只把东西一次交齐：歌名、位置和总长（差 0.4 秒以上才再说一次）、整首歌词带时间、样子和按键的名字；几点换到哪一句由 `PlayService.java` 自己算。两首歌之间 `playing` 仍是真、`moving` 是假，否则手机会放开唤醒锁，熄屏后下一首就不来了（#14，`node android/test.cjs awake`）。
+- `Words.java`：手机上的桌面歌词，用原生画，不用第二个网页。样子和进场照 `src/desk.css`：裁切角标、从左分五步伸出来的条、再上墨。窗口和条一样大，旁边都还能点；点一下出按键，5 秒后收起；锁定后点按会穿过去（Android 12 起透明度要在 0.8 以下才穿得过去），只能从通知栏或设置里解锁。播放器自己在前面时不出现，暂停 30 秒后收起。通知栏的歌词键只在有权限时才有：从通知里不能打开系统的权限页。
 - `desktop/latest.cjs`、`android/shell/update.js`：查新版本，两边共用。
 - `android/shell/older.js`、`android/shell/start.js`：旧手机的 WebView。88 到 104 缺的方法和样式（`:has()`、`@container`、`cqw`、`translate`）在启动时补上；更旧的、或启动就出错的，显示一页说明，不再是黑屏。`node android/test.cjs old` 比对两边的版面。
 - `src/arc.tsx` 的墙在内存里画（`pen`），换画面时整张拷，不要一块一块地从一张 canvas 拷到另一张：有手机每拷一次要 5 毫秒，换一次画面停了一分钟（#11）。平台的封面来自别的网站，画上去以后这张 canvas 既不能读（`getImageData`）也不能交给显卡（`texImage2D`），所以弯成拱形只能用 `drawImage`；太慢时柱子自动变宽。

@@ -4,6 +4,7 @@
 import './globals.js'
 import { call, frame, picked, popups } from './electron.js'
 import { onUpdate, update } from './update.js'
+import { tr } from '../../src/language'
 import registerCloud from '../../desktop/netease.cjs'
 import registerQQ from '../../desktop/qq.cjs'
 import registerKuGou from '../../desktop/kugou.cjs'
@@ -58,6 +59,18 @@ if (gone) {
 }
 
 const commands = new Set()
+// The lyrics over other apps (Words.java). They stay as they were left, from start to
+// start, unless the system's permission for it was taken back.
+const FLOATS = 'phone-words'
+const states = new Set()
+const floats = () => localStorage.getItem(FLOATS) === 'on' && Native.mayFloat()
+function float(on) {
+  localStorage.setItem(FLOATS, on ? 'on' : 'off')
+  states.forEach((tell) => tell(floats()))
+  // while the player is in front there is nothing to be seen of them
+  if (on && !document.hidden)
+    Native.say(tr('桌面歌词已打开，离开播放器后会显示在其他应用上面。'))
+}
 const never = () => () => {}
 const none = async () => {
   throw Error('Not on Android')
@@ -94,6 +107,10 @@ window.media = {
   },
   /** for the notification and the keys of a headset */
   now: (song) => Native.now(JSON.stringify(song)),
+  phone: {
+    words: (sheet) => Native.words(sheet),
+    look: (look) => Native.look(look),
+  },
   /** whether the network is one that is paid for by what goes over it */
   metered: () => Native.metered(),
   update,
@@ -101,10 +118,17 @@ window.media = {
   /** a problem that was written down, for GitHub's page in the browser */
   report: async (url) => Native.report(url),
   lyrics: {
-    open() {},
+    open(on) {
+      if (on && !Native.mayFloat())
+        Native.askFloat(tr('请找到 MARATONE，允许它显示在其他应用的上层。'))
+      else float(on)
+    },
     line() {},
-    state: async () => false,
-    onState: never,
+    state: async () => floats(),
+    onState(callback) {
+      states.add(callback)
+      return () => states.delete(callback)
+    },
     onCommand(callback) {
       commands.add(callback)
       return () => commands.delete(callback)
@@ -129,7 +153,12 @@ document.exitFullscreen = async () => {
 
 /** Called by MainActivity. */
 window.shell = {
-  command: (word) => commands.forEach((run) => run(word)),
+  command: (word, value) => commands.forEach((run) => run(word, value)),
+  /** back from the system's page about apps that stand over others */
+  floating(may) {
+    if (may) float(true)
+    else Native.say(tr('没有得到允许，桌面歌词没有打开。'))
+  },
   closed: () => popups.forEach((popup) => popup.gone()),
   folder: picked,
   /** The back key: closes what lies on top. False when there is nothing left. */

@@ -52,7 +52,7 @@ function Well({ zone }: { zone: Zone }) {
 }
 
 /** 配色 in the settings: a ready set, or each part by hand. */
-export function Colours({ phone }: { phone: boolean }) {
+export function Colours() {
   const now = useTint()
   const mine = Object.keys(now.own).length > 0
   return (
@@ -78,11 +78,9 @@ export function Colours({ phone }: { phone: boolean }) {
       <p className="swatch-note">
         {tr('也可以逐项选颜色，文字会自动换成看得清的深浅。')}
       </p>
-      {(Object.keys(zoneNames) as Zone[])
-        .filter((zone) => !(phone && zone === 'desk'))
-        .map((zone) => (
-          <Well key={zone} zone={zone} />
-        ))}
+      {(Object.keys(zoneNames) as Zone[]).map((zone) => (
+        <Well key={zone} zone={zone} />
+      ))}
     </>
   )
 }
