@@ -1,3 +1,13 @@
+import {
+  burstHold,
+  burstIn,
+  burstLet,
+  burstOff,
+  burstOut,
+  burstPull,
+  burstReady,
+  coverLook,
+} from './burst'
 import { tr } from './language'
 import {
   useEffect,
@@ -568,18 +578,25 @@ export function Item({
  *   ring-snap    a short pull springing back
  *   ring-opening / ring-closing   the slide, from --from px
  *   ring-hold    with one of those: it has not begun yet
+ * On the way the cover turns into the ring's middle, and back (burst.ts).
  */
 const RING_KEY = 'ring-view'
 /** The halves lie one over the other (tall.css): the block is only pressed. */
 export const TALL =
   '(max-aspect-ratio: 1/1), (max-width: 899px) and (min-height: 560px)'
 let ringOpen = localStorage.getItem(RING_KEY) === '1'
+/** where it is on its way to; the page changes over when it is there */
+let ringGoal = ringOpen
 const ringSubs = new Set<() => void>()
 const html = () => document.documentElement
 function ringSet(open: boolean) {
   ringOpen = open
-  localStorage.setItem(RING_KEY, open ? '1' : '0')
   ringSubs.forEach((f) => f())
+}
+/** Kept at once: the program may be closed before it is there. */
+function ringAim(open: boolean) {
+  ringGoal = open
+  localStorage.setItem(RING_KEY, open ? '1' : '0')
 }
 let ringTimer = 0
 let ringTurn = 0
@@ -605,12 +622,14 @@ function ringSlide(way: 'ring-opening' | 'ring-closing', done: () => void) {
     ringStop()
     done()
   }
-  plate?.addEventListener('animationend', function over(e) {
-    if (e.target !== plate) return
-    plate.removeEventListener('animationend', over)
-    end()
-  })
   html().classList.add(way, 'ring-hold')
+  // back, it is over when the cover is there again
+  if (way === 'ring-opening' || !burstOut(end))
+    plate?.addEventListener('animationend', function over(e) {
+      if (e.target !== plate) return
+      plate.removeEventListener('animationend', over)
+      end()
+    })
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
       if (turn === ringTurn) html().classList.remove('ring-hold')
@@ -621,16 +640,22 @@ function ringSlide(way: 'ring-opening' | 'ring-closing', done: () => void) {
 }
 function ringMove(open: boolean, from = 0) {
   const el = html()
+  ringAim(open)
   ringStop()
+  const moving = motionOn()
+  // pulled at, it is on its way already
+  const cover = open && moving && !from ? coverLook() : undefined
   el.classList.remove('ring-drag')
   el.style.setProperty('--pull', '0px')
   el.style.setProperty('--from', from + 'px')
-  const moving = motionOn()
+  if (!moving) burstOff()
   if (!open) tailShut()
   if (open) {
     el.classList.add('ring-view')
     if (moving) ringSlide('ring-opening', () => {})
     ringSet(true)
+    if (cover) burstIn(cover)
+    else burstLet(true, () => {})
   } else if (moving) {
     ringSlide('ring-closing', () => {
       el.classList.remove('ring-view')
@@ -643,12 +668,14 @@ function ringMove(open: boolean, from = 0) {
 }
 function ringSnap() {
   const el = html()
+  ringAim(ringOpen)
   el.classList.remove('ring-drag')
   el.style.setProperty('--pull', '0px')
-  if (!motionOn()) return
+  if (!motionOn()) return burstOff()
   el.classList.add('ring-snap')
   clearTimeout(ringTimer)
-  ringTimer = window.setTimeout(() => el.classList.remove('ring-snap'), 180)
+  const end = () => el.classList.remove('ring-snap')
+  if (!burstLet(false, end)) ringTimer = window.setTimeout(end, 180)
 }
 export function useRingView() {
   const open = useSyncExternalStore(
@@ -658,10 +685,13 @@ export function useRingView() {
     },
     () => ringOpen,
   )
-  return { open, toggle: () => ringMove(!ringOpen) }
+  return { open, toggle: () => ringMove(!ringGoal) }
 }
 /** Back to the split, for whoever opens something that stands in it. */
-export const ringShut = () => ringOpen && ringMove(false)
+export const ringShut = () => {
+  // what is opened has to be there first: the cover comes back beside it
+  if (ringGoal) setTimeout(() => ringGoal && ringMove(false))
+}
 
 /**
  * The block on the seam: our logo, or the mark of the platform whose account is
@@ -682,6 +712,28 @@ export function Seam({
     html().classList.toggle('ring-view', ringOpen)
   }, [])
   useEffect(() => {
+    // load does not bubble, so it is caught on the way down
+    let timer = 0
+    const soon = (img: HTMLImageElement) => {
+      clearTimeout(timer)
+      timer = window.setTimeout(() => {
+        // without it, it is only less smooth
+        if (motionOn()) burstReady(img).catch(() => {})
+      }, 900)
+    }
+    const loaded = ({ target }: Event) => {
+      if (target instanceof HTMLImageElement && target.closest('.art'))
+        soon(target)
+    }
+    const there = document.querySelector<HTMLImageElement>('.art img')
+    if (there?.complete) soon(there)
+    window.addEventListener('load', loaded, true)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('load', loaded, true)
+    }
+  }, [])
+  useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null
       if (
@@ -696,7 +748,7 @@ export function Seam({
       )
         return
       e.preventDefault()
-      ringMove(!ringOpen)
+      ringMove(!ringGoal)
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
@@ -731,10 +783,14 @@ export function Seam({
             if (Math.abs(dx) < 6) return
             p.moved = true
             ringStop()
+            const cover = !ringOpen && motionOn() ? coverLook() : undefined
+            if (ringOpen) burstOff()
             html().classList.add('ring-drag')
+            if (cover) burstHold(cover)
           }
           p.d = Math.min(p.seam, Math.max(0, ringOpen ? dx : -dx))
           html().style.setProperty('--pull', p.d + 'px')
+          burstPull(p.d / (p.seam * 0.4))
         }
         // a pull must not turn into a native drag
         const still = (ev: Event) => ev.preventDefault()

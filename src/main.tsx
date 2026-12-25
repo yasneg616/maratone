@@ -118,6 +118,7 @@ import { mix, Order, type Mode } from './order'
 import { addFolder, hasFolders } from './folders'
 import { Sizer } from './sizer'
 import { again } from './again'
+import { AHEAD, Soon } from './soon'
 import { useBreaks } from './breaks'
 import { useOverlay } from './overlay'
 import { usePhone, type PhoneApi, type Told } from './phone'
@@ -1092,6 +1093,7 @@ function Player({
       here = false
       callOff()
       cut.off()
+      soon.clear()
       ++request.current
       window.removeEventListener('pagehide', save)
       detach(player)
@@ -1133,12 +1135,15 @@ function Player({
   useEffect(keepQueue, [tracks, playing, index])
   function play() {
     history.started()
-    ++request.current
+    const mine = ++request.current
     setError('')
     sleep(false)
     fade(audio.current!, volume)
     audio.current!.play().catch((e) => {
       if (e.name === 'AbortError' || cut.token === request.current) return
+      // its address is asked for once more (see onError)
+      if (mine !== request.current) return
+      if (e.name === 'NotSupportedError' && early.current) return
       wait(false)
       come(undefined)
       setError(tr('播放失败，请检查音频格式或链接') + fault('MUTE', e))
@@ -1208,6 +1213,46 @@ function Player({
     const to = uid === undefined ? -1 : all.indexOf(uid)
     return to < 0 ? at + way : to
   }
+  const soon = useRef(new Soon()).current
+  /** This song plays, or is about to, from an address that was asked for early, and
+      nothing of it has been heard yet. The address may be dead by now: that is no
+      reason to say anything, only to ask again. */
+  const early = useRef(false)
+  /** What is asked for: a phone that pays for the network is thrifty by itself. */
+  const wanted = (level: string) =>
+    metered() && choice('data-quality') === 'standard' ? 'standard' : level
+  const ask = (item: Track, level: string) =>
+    api('stream', item.cloudId!, level, {
+      mid: item.song?.mid,
+      mediaMid: item.song?.mediaMid,
+    })
+  /** Near its end the song after this one is got ready, or the one after that if
+      the platform refuses it. */
+  function prepare(player: HTMLAudioElement) {
+    const { duration, buffered } = player
+    const left = duration - player.currentTime
+    if (mode === 'one' || player.paused || !(left < AHEAD)) return
+    const all = tracks.map((t) => t.uid)
+    let at = index
+    let deck = order
+    for (let n = 0; n < 4; n++) {
+      if (mode === 'shuffle' && all.length > 1) {
+        const told = deck.foretell(all, all[at])
+        at = all.indexOf(told.uid)
+        deck = told.then
+      } else at = (at + 1) % all.length
+      const item = tracks[at]
+      if (!item?.cloudId || at === index) return
+      const level = wanted(quality)
+      const known = soon.look(item.uid, level, () => ask(item, level))
+      if (!known) return
+      if (!known.url) continue
+      // what is on comes first: nothing is loaded beside it that it may still need
+      const end = buffered.length && buffered.end(buffered.length - 1)
+      if (end > duration - 1) soon.load(known.url)
+      return
+    }
+  }
   /** Next (1) or previous (−1). Songs that the platform does not let us play
       are passed over, but not for ever: a guest may be refused every one. */
   function step(way: 1 | -1) {
@@ -1236,6 +1281,7 @@ function Player({
       come((c) => ({ plays: !changing, late: c?.late }))
     }
     const token = ++request.current
+    early.current = false
     const next = (i + list.length) % list.length
     if (mode === 'shuffle' && !pass && !changing && next !== index)
       order.leave(track.uid)
@@ -1256,12 +1302,10 @@ function Player({
         player.load()
       }
       try {
-        const thrifty = metered() && choice('data-quality') === 'standard'
-        const wanted = thrifty ? 'standard' : level
-        const result = await api('stream', item.cloudId, wanted, {
-          mid: item.song?.mid,
-          mediaMid: item.song?.mediaMid,
-        })
+        const known = soon.take(item.uid, wanted(level))
+        // a refusal counts for passing over, not for somebody who wants this one
+        const had = known?.url || pass ? known : undefined
+        const result = had || (await ask(item, wanted(level)))
         if (token !== request.current) return
         if (!result.url) {
           if (pass?.left) {
@@ -1284,6 +1328,7 @@ function Player({
         const paused = resume && player.paused
         const at = resume ? player.currentTime : start
         player.src = result.url
+        early.current = !!had
         if (at) player.currentTime = at
         setActual({ level: result.level, br: result.br })
         setError('')
@@ -1439,6 +1484,7 @@ function Player({
   }
   function logout() {
     ++request.current
+    soon.clear()
     endHeart()
     setLinked(false)
     setLikes(undefined)
@@ -1490,6 +1536,7 @@ function Player({
     await refreshLikes(lists, list?.id, songs)
     if (token !== request.current) return
     if (!songs.length) throw Error('Empty playlist')
+    soon.clear()
     const player = audio.current!
     detach(player)
     player.removeAttribute('src')
@@ -1813,6 +1860,8 @@ function Player({
         loop={mode === 'one'}
         onPlaying={(e) => {
           active.current = track
+          early.current = false
+          soon.rest()
           setPlaying(true)
           wait(false)
           come(undefined)
@@ -1832,6 +1881,8 @@ function Player({
         }}
         onError={({ currentTarget: player }) => {
           const { error, paused, currentSrc } = player
+          if (early.current)
+            return void select(index, tracks, quality, false, position)
           const code = fault('MUTE', error)
           if (/^https?:/.test(currentSrc) && unplugged(error)) {
             // the key fetches it anew, when it is wanted again
@@ -1847,6 +1898,7 @@ function Player({
           if (!e.currentTarget.readyState) return
           setPosition(e.currentTarget.currentTime)
           remember(e.currentTarget)
+          prepare(e.currentTarget)
         }}
         onDurationChange={(e) => {
           const duration = e.currentTarget.duration

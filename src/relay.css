@@ -77,6 +77,8 @@
   /* small things change in steps, like a print that jumps; what crosses half the
      window slides, as every step of it would be seen */
   --slide: cubic-bezier(0.22, 0.72, 0.18, 1);
+  /* the way into the ring; burst.ts has the same numbers */
+  --glide: cubic-bezier(0.45, 0, 0.12, 1);
   /* native caption buttons (Window Controls Overlay) own the top-right corner */
   --wco: clamp(
     138px,
@@ -435,12 +437,43 @@ dialog,
     left: var(--lw);
   }
 }
-.ring-opening #root .plate {
-  animation: ring-open 260ms var(--slide);
+/* the plate, the block and the ring in it go together, all the way (burst.ts) */
+.ring-opening #root {
+  & .plate {
+    animation: ring-open 460ms var(--glide);
+  }
+  /* its middle is always the middle of what can be seen of the plate */
+  & :is(.plate-ring, .orbit, .ring-in) {
+    animation: ring-glide 460ms var(--glide);
+  }
+  & .seam {
+    transition-duration: 460ms;
+    transition-timing-function: var(--glide);
+  }
+}
+/* the cover on its way to the ring's middle, or back to its half */
+.ring-paint {
+  position: absolute;
+  z-index: 5;
+  pointer-events: none;
+}
+.ring-in {
+  z-index: 0;
+  left: 50%;
+  translate: -50% -50%;
+}
+.ring-coming .orbit-disc {
+  /* there, but not to be seen: what comes on the screen for the first time takes a
+     moment, and that moment is not to be at the end of the way */
+  opacity: 0.01;
+}
+/* how it will stand is looked at for no longer than that takes */
+.ring-look * {
+  transition: none !important;
 }
 /* where it begins, until the first picture is there (frame.tsx) */
 .ring-hold #root:has(.plate) {
-  & .plate {
+  & :is(.plate, .plate-ring, .orbit, .ring-in) {
     animation-play-state: paused;
   }
   & .seam {
@@ -460,6 +493,11 @@ dialog,
 @keyframes ring-open {
   from {
     clip-path: inset(0 0 0 calc(var(--lw) - var(--from, 0px)));
+  }
+}
+@keyframes ring-glide {
+  from {
+    transform: translateX(calc((var(--lw) - var(--from, 0px)) / 2));
   }
 }
 @keyframes ring-close {

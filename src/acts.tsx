@@ -270,7 +270,7 @@ const loaded = (img?: HTMLImageElement) => !!img?.complete && !!img.naturalWidth
 type Look = { canvas: HTMLCanvasElement; d: number }
 /** What can be seen of the cover's half, in one picture: whole, or in the two halves of
     a paused song, or in strips on their way. */
-function look(plate: HTMLElement): Look | undefined {
+export function look(plate: HTMLElement): Look | undefined {
   const d = Math.min(2, devicePixelRatio || 1)
   const w = Math.round(plate.clientWidth * d)
   const h = Math.round(plate.clientHeight * d)

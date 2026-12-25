@@ -234,6 +234,29 @@ function shuffle() {
         round.push(other.next([...all, 99], round.at(-1)))
       assert.equal(new Set(round).size, n + 1, round.join())
       assert.ok(round.includes(99))
+      // what is foretold comes true, however often and far somebody asks, and
+      // the rounds are the same as without it
+      const third = new own.exports.Order()
+      const way = [1]
+      while (way.length < n * 4) {
+        const now = way.at(-1)
+        const told = third.foretell(all, now)
+        const after = told.then.foretell(all, told.uid).uid
+        assert.equal(third.foretell([...all], now).uid, told.uid)
+        way.push(third.next([...all], now))
+        assert.equal(way.at(-1), told.uid)
+        if (time % 2) way.push(third.next(all, told.uid))
+        if (time % 2) assert.equal(way.at(-1), after)
+      }
+      for (let i = 0; i + n <= way.length; i += n)
+        assert.equal(new Set(way.slice(i, i + n)).size, n, way.join())
+      for (let i = way.length - 1; i > 0; i--)
+        assert.equal(third.back(all, way[i]), way[i - 1])
+      // a queue that has changed since is looked at anew
+      const fourth = new own.exports.Order()
+      const gone = fourth.foretell(all, 1).uid
+      const rest = all.filter((uid) => uid !== gone)
+      assert.ok(rest.includes(fourth.next(rest, 1)))
     }
 }
 

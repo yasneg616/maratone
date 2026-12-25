@@ -1,6 +1,7 @@
-// How the slabs of the ring move (src/fans.ts), without drawing anything: one is
-// always missing, a line being sung is never torn, and everything comes to rest.
-// Then the ring itself on a computer without a graphics card (src/rings.tsx).
+// What is on the ring (src/land.ts), without drawing anything: nothing on it ever moves,
+// each hit puts in the next piece, a full one begins anew, and it comes to rest. Then the
+// ring itself on a computer without a graphics card (src/rings.tsx), and the cover on its
+// way to the ring and back (src/burst.ts).
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -8,93 +9,109 @@ const ts = require('typescript')
 const { _electron } = require('playwright-core')
 const chinese = require('./test-chinese.cjs')
 
-const code = ts.transpileModule(fs.readFileSync('src/fans.ts', 'utf8'), {
+const code = ts.transpileModule(fs.readFileSync('src/land.ts', 'utf8'), {
   compilerOptions: { module: 'CommonJS', target: 'ES2022' },
 }).outputText
 const own = { exports: {} }
 new Function('module', 'exports', code)(own, own.exports)
-const { Fans, TURN } = own.exports
+const { Land, A, R, FAC, ACID } = own.exports
 
-const A = 720
 /** the same numbers every time */
 const dice = (seed) => () => {
   seed = (seed * 1664525 + 1013904223) >>> 0
   return seed / 2 ** 32
 }
-const slabs = Array.from({ length: 10 }, (_, i) => ({
-  a: i * 72,
-  w: 72,
-  from: i === 4 ? 0.4 : 0,
-}))
-/** What the shader reads at a column: rows out and columns round, or nothing. */
-const look = (map, column, late = 0) => {
-  const i = (late * TURN + Math.floor(((column % A) / A) * TURN)) * 4
-  const [a, b, c, d] = map.slice(i, i + 4)
-  return a === 255
-    ? undefined
-    : { turn: (a * 256 + b) / 256 - 128, out: (c * 256 + d) / 256 - 96 }
+const TICK = 1 / 24
+const picture = (land) => {
+  const out = new Uint8Array(A * R)
+  const bare = new Uint8Array(A * R)
+  land.paint(out, bare)
+  return { out, bare }
 }
+const covered = ({ bare }) => bare.filter((t) => t > 0).length / (A * 48)
 
-for (const size of [0.45, 1, 1.6])
-  for (let seed = 1; seed <= 4; seed++) {
-    const fans = new Fans(dice(seed))
-    fans.cut(slabs)
-    fans.settle()
-    const home = fans.write().slice()
-    const gone = (map) =>
-      slabs.filter((s) => !look(map, s.a + s.w / 2)).map((s) => s.a)
-    assert.equal(gone(home).length, 1, 'one slab is missing at rest')
-    assert.ok(look(home, 36), 'the slab with the title is there')
-    for (let c = 0; c < A; c++)
-      assert.ok(!look(home, c) || Math.abs(look(home, c).turn) < 0.01)
-
-    // half a minute of drums, with a line being sung over two slabs
-    const words = { a: 100, w: 90, r0: 10, r1: 24 }
-    const under = [110, 180]
-    const places = new Set()
-    let furthest = 0
-    let torn = 0
-    for (let t = 0; t < 30; t += 1 / 60) {
-      const step = Math.round(t * 60)
-      if (step % 30 === 0) fans.kick(step % 60 ? 0.5 : 1, size, 0, words, 4)
-      if (step % 60 === 20) fans.crack(0.8, size, words)
-      fans.step(1 / 60, true, false, size, 0, words, 4)
-      const map = fans.write()
-      const { out, turn } = fans.lift[0]
-      assert.ok(out <= 4.001, 'the line stays in the window')
-      assert.ok(Math.abs(turn) <= 5.001)
-      for (const c of under) {
-        const at = look(map, c + turn)
-        if (gone(home).some((a) => c >= a && c < a + 72)) continue
-        // the slabs come to rest at places of their own, the hits are shared
-        if (!at || at.out - out > 9 || at.out - out < -1) torn++
-      }
-      for (const s of slabs) {
-        const at = look(map, s.a + s.w / 2)
-        if (at) furthest = Math.max(furthest, at.out)
-      }
-      if (step % 60 === 59) places.add(gone(map).join())
-    }
-    assert.equal(torn, 0, 'the wall under the words stays, and moves with them')
-    assert.ok(places.size > 2, 'the gap wanders')
-    assert.ok(furthest > 12 * size, 'a hit is seen: ' + furthest)
-
-    // paused, all of it comes to rest
-    let rest = 0
-    while (fans.step(1 / 60, false, false, size, 0) && rest < 600) rest++
-    assert.ok(rest < 180, 'at rest after ' + rest)
-    assert.ok(gone(fans.write()).length === 1)
+for (let seed = 1; seed < 40; seed++) {
+  // it comes with its light: one picture of one colour, two with all lines, and then
+  // only a few slabs
+  let land = new Land(dice(seed))
+  const light = []
+  for (let i = 0; i < 3; i++) {
+    light.push(picture(land))
+    assert.ok(land.step(true, false, TICK))
   }
-// where nothing can be heard it keeps a time of its own
-const alone = new Fans(dice(5))
-alone.cut(slabs)
-let moved = 0
-for (let i = 0; i < 1200; i++) {
-  alone.step(1 / 60, true, true, 1, 0)
-  if (alone.lift[0].out > 0.5 || look(alone.write(), 36)?.out > 9) moved++
+  assert.ok(light[0].out.every((t) => t === 0 || t === FAC))
+  assert.ok(light[1].out.some((t) => t > 5) && light[2].out.some((t) => t > 5))
+  const few = covered(picture(land))
+  assert.ok(few > 0.02 && few < 0.75, seed + ': ' + few)
+  // it builds by itself for a while, and then waits for the drums
+  let n = 0
+  while (land.step(true, false, TICK)) assert.ok(++n < 80)
+  const waits = picture(land)
+  assert.ok(covered(waits) > few)
+  for (let i = 0; i < 50; i++) land.step(true, false, TICK)
+  assert.equal(land.changed, false, 'nothing without a hit')
+  // a piece for each hit, until it is full; whatever is there stays in its place
+  let last = waits
+  let hits = 0
+  for (; !land.flash; hits++) {
+    assert.ok(hits < 40)
+    land.kick(0.5)
+    if (land.flash) break
+    if (!land.changed) continue
+    const next = picture(land)
+    const gone = last.bare.filter((t, i) => t && !next.bare[i]).length
+    assert.ok(gone < A * 48 * 0.12, seed + ': ' + gone + ' cells are gone')
+    last = next
+  }
+  assert.ok(hits > 6 && covered(last) > 0.6, hits + ' ' + covered(last))
+  // and after its light it is another one
+  while (land.flash) {
+    picture(land)
+    land.step(true, false, TICK)
+  }
+  assert.ok(covered(picture(land)) < 0.75)
+  // splinters only fall on what is there, and leave the picture under them alone
+  const before = picture(land)
+  land.chip(0.9)
+  const { out, bare } = picture(land)
+  assert.deepEqual(bare, before.bare)
+  out.forEach((t, i) => {
+    if (t !== before.out[i]) assert.ok(before.bare[i] === FAC || before.bare[i] === ACID)
+  })
+  // whoever wants little of it gets less, and no light
+  const pieces = (size) => {
+    const land = new Land(dice(seed), true)
+    const all = land.todo.length
+    for (let i = 0; i < 6; i++) land.kick(0.5, size)
+    return all - land.todo.length
+  }
+  assert.ok(pieces('s') < pieces('m') && pieces('m') < pieces('l'))
+  // paused, it is filled up and stands still
+  land = new Land(dice(seed))
+  n = 0
+  while (land.step(false, false, TICK)) assert.ok(++n < 200)
+  assert.equal(land.todo.length, 0)
+  picture(land)
+  for (let i = 0; i < 50; i++) assert.equal(land.step(false, true, TICK), false)
+  assert.equal(land.changed, false)
+  // one still picture where nothing is to move
+  land = new Land(dice(seed))
+  land.settle()
+  const still = picture(land)
+  land.settle()
+  assert.equal(land.changed, false)
+  assert.ok(covered(still) > 0.6)
 }
-assert.ok(moved > 20)
-console.log('PASS: slabs of the ring')
+// where nothing can be heard it keeps a time of its own
+const alone = new Land(dice(5))
+let changes = 0
+for (let i = 0; i < 24 * 40; i++) {
+  alone.step(true, true, TICK)
+  if (alone.changed) changes++
+  picture(alone)
+}
+assert.ok(changes > 20 && changes < 24 * 20, changes + ' changes')
+console.log('PASS: the land on the ring')
 
 /** The processor draws what a graphics card is for. `known`: the name of the card
     says so; if not, the ring has to notice how slow it is by itself. */
@@ -122,6 +139,15 @@ async function slow(known) {
           // 37446: UNMASKED_RENDERER_WEBGL
           return what === 37446 ? 'Some card' : read.call(this, what)
         }
+        // and it is slow for certain, the more so the larger the picture is: some
+        // processors are nearly as good as a card
+        const draw = prototype.drawArrays
+        prototype.drawArrays = function (...how) {
+          const { className, width, height } = this.canvas
+          const until = performance.now() + (width * height) / 9000
+          if (className === 'plate-ring') while (performance.now() < until);
+          return draw.apply(this, how)
+        }
       })
     await page.reload()
     await page.waitForSelector('.rail')
@@ -131,7 +157,11 @@ async function slow(known) {
         const { width, height } = document.querySelector('.plate-ring')
         return width * height
       })
-    await page.keyboard.press('Space')
+    // the key is not heard as long as the start page is being fetched
+    while (await page.evaluate(() => document.querySelector('audio').paused)) {
+      await page.keyboard.press('Space')
+      await page.waitForTimeout(400)
+    }
     await page.keyboard.press('o')
     await page.waitForSelector('html.ring-view:not(.ring-opening)')
     if (known) assert.ok((await points()) < 91e3, 'a small picture at once')
@@ -243,9 +273,141 @@ async function slides() {
     })
   }
 }
+/** The cover becomes the ring's middle, and comes back out of it: by the key, by hand,
+    let go half way, paused, turned round on the way, and in an upright window. Nothing
+    of it may be left, and the disc is there in the end. */
+async function ways() {
+  const profile = fs.mkdtempSync(path.resolve('test-output/ring-'))
+  const app = await _electron.launch({
+    args: ['.', '--mute-audio', '--user-data-dir=' + profile],
+  })
+  const errors = []
+  try {
+    const page = await app.firstWindow()
+    page.on('pageerror', (e) => errors.push(String(e)))
+    page.setDefaultTimeout(process.env.CI ? 60000 : 30000)
+    await chinese(page)
+    await page.reload()
+    await page.waitForSelector('.rail')
+    await page.waitForSelector('.opening', { state: 'detached' })
+    await page.waitForFunction(() => {
+      const img = document.querySelector('.art img')
+      return img?.complete && img.naturalWidth
+    })
+    const rest = async (open, what) => {
+      await page.waitForFunction(
+        (open) =>
+          !document.querySelector('.ring-paint') &&
+          document.documentElement.className.trim() ===
+            (open ? 'ring-view' : ''),
+        open,
+      )
+      const seen = await page.evaluate(() => {
+        const disc = document.querySelector('.orbit-disc')
+        const css = getComputedStyle(disc)
+        return css.opacity === '1' && disc.getBoundingClientRect().width > 0
+      })
+      assert.equal(seen, open, what)
+    }
+    /** Presses the key, and tells how the cover was painted on the way. */
+    const press = () =>
+      page.evaluate(async () => {
+        document.body.dispatchEvent(
+          new KeyboardEvent('keydown', { code: 'KeyO', bubbles: true }),
+        )
+        const sizes = []
+        const end = performance.now() + 5000
+        while (performance.now() < end) {
+          const c = document.querySelector('.ring-paint')
+          if (!c && sizes.length) break
+          if (c) {
+            // the middle row of it, as far as something is painted
+            const x = c.getContext('2d')
+            const row = x.getImageData(0, c.height >> 1, c.width, 1).data
+            let n = 0
+            for (let i = 3; i < row.length; i += 4) if (row[i]) n++
+            sizes.push(n / c.width)
+          }
+          await new Promise(requestAnimationFrame)
+        }
+        return sizes
+      })
+    const open = await press()
+    await rest(true, 'opened')
+    // a computer without a card shows too few pictures of it to say anything
+    const few = (all) => all.length < 9
+    if (!few(open))
+      assert.ok(open[0] > 0.95 && open.at(-1) < 0.7, 'it gathers: ' + open)
+    const shut = await press()
+    await rest(false, 'shut')
+    if (!few(shut))
+      assert.ok(Math.max(...shut) > 0.95, 'it fills its half: ' + shut)
+    console.log('Pictures on the way:', open.length, 'and', shut.length)
+    // by hand
+    const block = async () => {
+      const b = await page.locator('.seam').boundingBox()
+      return [b.x + b.width / 2, b.y + b.height / 2]
+    }
+    let [x, y] = await block()
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x - 30, y, { steps: 4 })
+    await page.waitForSelector('.ring-paint', { state: 'attached' })
+    await page.mouse.up()
+    await rest(false, 'let go too early')
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x - 300, y, { steps: 12 })
+    await page.mouse.up()
+    await rest(true, 'pulled open')
+    await page.keyboard.press('o')
+    await rest(false, 'and back')
+    // turned round on the way, again and again
+    for (const wait of [40, 120, 260, 20, 300]) {
+      await page.keyboard.press('o')
+      await page.waitForTimeout(wait)
+    }
+    await rest(true, 'turned round')
+    await page.keyboard.press('o')
+    await rest(false, 'back again')
+    // the two halves of a paused cover
+    while (!(await page.locator('.plate.live').count())) {
+      await page.keyboard.press('Space')
+      await page.waitForTimeout(400)
+    }
+    await page.waitForTimeout(400)
+    await page.keyboard.press('Space')
+    await page.waitForSelector('.halves-apart')
+    await page.keyboard.press('o')
+    await rest(true, 'opened while it is paused')
+    await page.keyboard.press('o')
+    await rest(false, 'and shut')
+    assert.ok(await page.locator('.halves-apart').isVisible())
+    // upright
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].setSize(520, 900),
+    )
+    await page.waitForFunction(() => innerHeight > innerWidth)
+    await page.keyboard.press('o')
+    await rest(true, 'upright')
+    await page.keyboard.press('o')
+    await rest(false, 'upright, and back')
+    assert.deepEqual(errors, [])
+    console.log('PASS: between the cover and the ring')
+  } finally {
+    await app.close()
+    fs.rmSync(profile, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 200,
+    })
+  }
+}
 slow(true)
   .then(() => slow(false))
   .then(slides)
+  .then(ways)
   .then(
     () => console.log('PASS: the ring without a graphics card'),
     (error) => {

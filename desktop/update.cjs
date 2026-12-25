@@ -151,7 +151,7 @@ module.exports = function updates(win) {
         throw Error('damaged')
       }
       mine.signal.throwIfAborted()
-      // this program's own folder is gone as soon as it has ended
+      // this program's own folder goes once the new one runs (see tidy)
       fs.copyFileSync(HELPER, helper)
       ready = file
       return tell({ phase: 'ready' })
@@ -206,6 +206,25 @@ module.exports = function updates(win) {
         fs.rmSync(path.join(dir, file), { force: true })
     }
   }
+  /** What earlier versions unpacked, or a start that was cut off (portable.nsi). A
+      folder that somebody still uses cannot be given another name, so it stays. */
+  async function tidy() {
+    const own = path.dirname(process.execPath)
+    const ours = /^\d+\.\d+\.\d+-[0-9a-f]{8}(\.\d+)?(\.old)?$/
+    if (!ours.test(path.basename(own))) return
+    const home = path.dirname(own)
+    for (const name of await fs.promises.readdir(home)) {
+      const folder = path.join(home, name)
+      if (!ours.test(name) || folder === own) continue
+      const old = name.endsWith('.old') ? folder : folder + '.old'
+      try {
+        if (old !== folder) await fs.promises.rename(folder, old)
+        await fs.promises.rm(old, { recursive: true, force: true })
+      } catch {
+        // in use: another time
+      }
+    }
+  }
   if (place)
     setTimeout(() => {
       try {
@@ -213,6 +232,7 @@ module.exports = function updates(win) {
       } catch {
         // the last one is still closing: next time
       }
+      tidy().catch(() => {})
     }, 12000).unref()
 
   const actions = {

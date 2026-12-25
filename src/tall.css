@@ -117,6 +117,9 @@
   .ring-opening #root .plate {
     animation-name: ring-open-tall;
   }
+  .ring-opening #root :is(.plate-ring, .orbit, .ring-in) {
+    animation-name: ring-glide-tall;
+  }
   /* the cover comes down over the console's title: in the corner over the ring it
      is printed anew, smaller, as the ring stands close under it */
   .ring-name {
@@ -222,6 +225,11 @@
   }
   .bay.open .title:has(.quality) .han.end {
     margin-right: -0.24em;
+  }
+}
+@keyframes ring-glide-tall {
+  from {
+    transform: translateY(calc((var(--cover) - 100vh) / 2));
   }
 }
 @keyframes ring-open-tall {

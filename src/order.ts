@@ -19,18 +19,47 @@ export class Order {
   private ahead: number[] = []
   /** what has had its turn in this round, or will have */
   private dealt = new Set<number>()
+  /** what was foretold, and how things stand once it has come true */
+  private told?: { all: number[]; now: number; uid: number; then: Order }
 
   /** Comes next, whatever else would have. */
   first(uid: number) {
+    this.told = undefined
     this.ahead = [uid, ...this.ahead.filter((u) => u !== uid)]
     this.dealt.add(uid)
   }
   /** A song was left for one that somebody picked. */
   leave(uid: number) {
+    this.told = undefined
     this.past = [...this.past.slice(-199), uid]
     this.dealt.add(uid)
   }
-  next(all: number[], now: number) {
+  /** What `next` is going to say, as long as the queue stays as it is. The rest
+      of the way is asked of `then`. */
+  foretell(all: number[], now: number) {
+    const { told } = this
+    if (
+      told?.now === now &&
+      told.all.length === all.length &&
+      told.all.every((uid, i) => uid === all[i])
+    )
+      return told
+    const then = new Order()
+    then.past = this.past
+    then.ahead = this.ahead
+    then.dealt = new Set(this.dealt)
+    const uid = then.next(all, now)
+    return (this.told = { all, now, uid, then })
+  }
+  next(all: number[], now: number): number {
+    if (this.told) {
+      const { uid, then } = this.foretell(all, now)
+      this.past = then.past
+      this.ahead = then.ahead
+      this.dealt = then.dealt
+      this.told = then.told
+      return uid
+    }
     this.leave(now)
     const here = new Set(all)
     this.ahead = this.ahead.filter((u) => here.has(u) && u !== now)
@@ -52,6 +81,7 @@ export class Order {
   }
   /** undefined: nothing was on before this */
   back(all: number[], now: number) {
+    this.told = undefined
     const here = new Set(all)
     for (let uid = this.past.pop(); uid !== undefined; uid = this.past.pop())
       if (here.has(uid) && uid !== now) {

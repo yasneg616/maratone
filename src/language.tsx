@@ -476,7 +476,7 @@ const messages: Record<string, [string, string, string, string]> = {
   "圆环上的唱针": ["Tonearm on the ring","圓環上的唱針","リング上のトーンアーム","링 위의 톤암"],
   "唱针：歌名带透视，贴着圆环内壁从封面伸出来。竖屏太窄，仍在左上角。": ["Tonearm: the title runs out from the cover along the wall of the ring, in perspective. Upright windows are too narrow for it and keep the corner.","唱針：歌名帶透視，貼著圓環內壁從封面伸出來。直式畫面太窄，仍在左上角。","トーンアーム：曲名が遠近感をつけてリングの内壁に沿い、カバーから伸びます。縦長の画面では狭いため左上のままです。","톤암: 제목이 원근감 있게 링 안쪽 벽을 따라 커버에서 뻗어 나옵니다. 세로 화면은 좁아서 왼쪽 위에 그대로 있습니다."],
   "圆环律动幅度": ["Ring movement","圓環律動幅度","リングの動きの大きさ","링 움직임 크기"],
-  "扇形弹出和摆动的大小。": ["How far its slabs jump and swing.","扇形彈出和擺動的大小。","扇形が飛び出し、揺れる大きさ。","조각이 튀어나오고 흔들리는 크기입니다."],
+  "每一下鼓点放上多少色块和碎片。选「小」时圆环不闪。": ["How many slabs and splinters each beat brings. With Small the ring does not flash.","每一下鼓點放上多少色塊和碎片。選「小」時圓環不閃。","ビートごとに増えるブロックと破片の量。「小」ではリングが光りません。","비트마다 나타나는 조각과 파편의 양입니다. ‘작게’에서는 링이 번쩍이지 않습니다."],
   "界面大小": ["Sizes","介面大小","表示サイズ","화면 크기"],
   "整体大小": ["Overall size","整體大小","全体の大きさ","전체 크기"],
   "文字和按钮一起放大或缩小。": ["Text and buttons together, larger or smaller.","文字和按鈕一起放大或縮小。","文字とボタンをまとめて拡大・縮小します。","글자와 버튼을 함께 키우거나 줄입니다."],

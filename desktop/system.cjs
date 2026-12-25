@@ -35,8 +35,8 @@ async function browse(url) {
 }
 
 module.exports = function system(win) {
-  // the portable exe unpacks itself anew every time: what starts with Windows
-  // has to be the file that was double-clicked
+  // the portable exe runs from a folder that the next version takes away: what
+  // starts with Windows has to be the file that was double-clicked
   const exe =
     process.env.PORTABLE_EXECUTABLE_FILE ||
     (app.isPackaged ? process.execPath : '')

@@ -715,7 +715,7 @@ function Sheet({ report }: { report: () => void }) {
           name="beat-size"
           names={hits}
           label={tr('圆环律动幅度')}
-          hint={tr('扇形弹出和摆动的大小。')}
+          hint={tr('每一下鼓点放上多少色块和碎片。选「小」时圆环不闪。')}
         />
         <Pick
           name="ring-name"

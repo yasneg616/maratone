@@ -195,6 +195,13 @@ export const qualities: Record<string, string> = {
   lossless: '无损',
   hires: 'Hi-Res',
 }
+/** Where a song can be heard, or why it cannot. */
+export type Stream = {
+  url?: string
+  level?: string
+  br?: number
+  error?: string
+}
 export type CloudApi = {
   (action: 'account'): Promise<User | null>
   (action: 'recommend'): Promise<{ songs: Song[]; lists: Named[] }>
@@ -212,7 +219,7 @@ export type CloudApi = {
     id: number,
     quality: string,
     info?: { mid?: string; mediaMid?: string },
-  ): Promise<{ url?: string; level?: string; br?: number; error?: string }>
+  ): Promise<Stream>
   (
     action: 'mv',
     id: number | string,

@@ -4,7 +4,20 @@ import { onSize, scaleOf } from './sizes'
 import { choice, onSetting, setting } from './store'
 import { colourOf, contrast, glow, legible, tint } from './tint'
 import { bySoftware, f1, surface } from './gl'
-import { Fans, TURN, type Place } from './fans'
+import {
+  A,
+  ACID,
+  BODY,
+  DOTS,
+  FAC,
+  CLEAR,
+  Land,
+  R,
+  SCAN,
+  WEAVE,
+  wrap,
+  type Place,
+} from './land'
 import { feel, rest } from './pulse'
 import { LANE, place, setLine, type Line, type Room, type Spot } from './words'
 import { fitName, nameBoxes } from './name'
@@ -14,75 +27,43 @@ import { onTail, pushedBy, tailRoom } from './tail'
    a set of thin hoops: it is a damaged picture wrapped round a centre. The
    picture is a grid of 720 half-degree columns by 72 rows; each cell holds a
    tone, and a small shader bends the grid round the cover and fills in the
-   fine textures. The scene is cut from the track's seed:
-     sectors   slabs of blue and yellow, each a fan with black on both sides
-     damage    slots, cracks, slashes and bites in those slabs
-     strays    loose arcs beyond the rim
-     bursts    short faults while playing: rows slip, blocks swap colour
-   The disc drifts smoothly, and the slabs move smoothly on it (fans.ts): the bass
-   drum throws them out and round, and one of them is always missing. Only the
-   faults jump, on a clock of 24 ticks a second: on the bass drum rows slip round,
-   on the snare blocks change colour. Where the music cannot be heard the ring
+   fine textures. What is on it is `Land` (land.ts), cut from the track's seed: slabs
+   of blue and yellow with black between them, splinters in them, and loose arcs
+   beyond the rim. The disc drifts smoothly, and nothing on it moves: on a clock of 24
+   ticks a second things are there, or gone, or of another colour. On the bass drum the
+   next piece comes, on the snare splinters. Where the music cannot be heard the ring
    keeps a time of its own.
    The picture is printed on a very shallow funnel that is seen as if through a
    long lens: the cover lies at its far end, the rim comes only a little nearer,
    and what is off the plane of focus goes soft. Four wider shells behind the wall
    show as outlines through its holes. The marks (DOM) stand in the same space.
-   The ring closes up as the track plays. Its two colours are fixed
-   (sampled from the reference footage), whatever the platform.
+   Its two colours are fixed (sampled from the reference footage), whatever the
+   platform.
    The line being sung is printed on the wall itself, at a new place every time
-   (words.ts). It has no effects of its own: it moves where its piece of the wall
-   moves, and when its time is over, faults of the ring fall on it and it is gone
-   from under them; the next line is there when others leave its place (`Wear`).
+   (words.ts). It has no effects of its own: when its time is over, faults of the
+   ring fall on it and it is gone from under them; the next line is there when others
+   leave its place (`Wear`).
    The track's position is a green line in the gap between the cover and the ring.
    Rules: design/RELAY.md § 5. */
 
-const A = 720
-const R = 72
-const BODY = 48
-const CLEAR = 0
-const FAC = 1
-const ACID = 2
-const DOTS = 3
-const SCAN = 4
-const WEAVE = 5
 const TICK = 1000 / 24
 /** columns a second: one turn in about two and a half minutes */
 const DRIFT = 5
 
-type Lane = { to: number; tone: number }
-type Sector = {
-  a: number
-  w: number
-  lanes: Lane[]
-  /** per lane border: rows of offset for each run of columns */
-  steps: number[][]
-  /** per row: columns that the two radial edges leave free of its share */
-  lead: number[]
-  tail: number[]
-  creep: number
-  /** track position at which it joins, and at which colour claims it */
-  from: number
-  claim: number
-  show: number
-  claimed: number
-  wait: number
-}
-type Bit = { a: number; r: number; w: number; h: number; tone: number }
-type Damage = { bits: Bit[]; over: number }
-type Burst = {
-  kind: 'slip' | 'swap' | 'tear' | 'noise' | 'copy'
+/** A fault of the ring that falls on the words: it waits, lands, and stays a few
+    ticks. */
+type Bite = {
+  kind: 'swap' | 'tear' | 'noise' | 'copy'
   a: number
   w: number
   r0: number
   r1: number
-  /** columns a slip goes round by */
+  /** from how far round a copy is taken */
   shift: number
   tone: number
   life: number
+  wait: number
 }
-/** A fault that falls on the words: it waits, lands, and stays a few ticks. */
-type Bite = Burst & { wait: number }
 
 /** The picture, one byte per cell in each layer. */
 const sheets = () => {
@@ -91,466 +72,32 @@ const sheets = () => {
     tone: layer(),
     /** the tone before any damage: what the words are printed on */
     bare: layer(),
-    /** how many columns round this cell has slipped (128: none) */
-    slip: layer(),
     /** 1: a fault lies over the words here */
     over: layer(),
   }
 }
 type Sheets = ReturnType<typeof sheets>
 
-/** Slabs by how far out each tone reaches; the rim is row 48. */
-const CUTS: Record<string, Lane[]> = {
-  solid: [{ to: 48, tone: FAC }],
-  short: [{ to: 40, tone: FAC }],
-  inlay: [
-    { to: 17, tone: ACID },
-    { to: 24, tone: SCAN },
-    { to: 27, tone: DOTS },
-    { to: 48, tone: FAC },
-  ],
-  outer: [
-    { to: 21, tone: FAC },
-    { to: 23, tone: SCAN },
-    { to: 51, tone: ACID },
-  ],
-  strip: [
-    { to: 11, tone: ACID },
-    { to: 48, tone: FAC },
-  ],
-  bare: [
-    { to: 4, tone: CLEAR },
-    { to: 29, tone: ACID },
-    { to: 40, tone: SCAN },
-  ],
-  thin: [{ to: 12, tone: FAC }],
-}
-const DECK = [
-  'solid',
-  'outer',
-  'solid',
-  'bare',
-  'strip',
-  'solid',
-  'outer',
-  'short',
-  'solid',
-]
-
-const wrap = (a: number) => ((a % A) + A) % A
-
-class Scene {
-  private r: () => number
-  sectors: Sector[] = []
-  private damage: Damage[] = []
-  private strays: ReturnType<Scene['stray']>[] = []
-  private bursts: Burst[] = []
-  private calm = 14
-  private storm = 0
-
-  constructor(seed: number, instant: boolean) {
-    this.r = rng((seed ^ 0x9e37) >>> 0)
-    this.cut(instant)
-  }
-  private int(a: number, b: number) {
-    return a + Math.floor(this.r() * (b - a + 1))
-  }
-  private pick<T>(list: T[]) {
-    return list[Math.floor(this.r() * list.length)]
-  }
-  /** Runs of rows that share one offset: the stairs in a radial edge. */
-  private stairs(max: number) {
-    const out: number[] = []
-    while (out.length < R) {
-      const run = this.int(3, 13)
-      const v = this.r() < 0.35 ? 0 : this.int(0, max)
-      for (let i = 0; i < run; i++) out.push(v)
-    }
-    return out
-  }
-  /** Runs of columns that share one offset: the stairs in a round border. */
-  private ledge(w: number, max: number, flat: number) {
-    const out: number[] = []
-    while (out.length < w + 80) {
-      const run = this.int(8, 46)
-      const v = this.r() < flat ? 0 : this.int(-max, max)
-      for (let i = 0; i < run; i++) out.push(v)
-    }
-    return out
-  }
-  private cut(instant: boolean) {
-    const deck = [...DECK]
-    for (let i = deck.length - 1; i > 0; i--) {
-      const j = this.int(0, i)
-      ;[deck[i], deck[j]] = [deck[j], deck[i]]
-    }
-    // three o'clock always starts out in the richest slab
-    deck.unshift('inlay')
-    const weights = deck.map((k) =>
-      k === 'solid' ? 1 + this.r() * 0.7 : 0.65 + this.r() * 0.5,
-    )
-    const sum = weights.reduce((x, y) => x + y, 0)
-    // one of the smaller slabs comes in the course of the track
-    const late = deck
-      .map((_, i) => i)
-      .filter((i) => i > 0)
-      .sort((x, y) => weights[x] - weights[y])
-      .slice(0, 1)
-    let a = -Math.round((weights[0] / sum) * A * (0.4 + this.r() * 0.25))
-    this.sectors = deck.map((kind, i) => {
-      const w = Math.round((weights[i] / sum) * A)
-      const turn = late.indexOf(i)
-      const lanes = CUTS[kind].map((l) => ({ ...l }))
-      const s: Sector = {
-        a: wrap(a),
-        w,
-        lanes,
-        steps: lanes.map((l, k) =>
-          k === lanes.length - 1
-            ? this.ledge(w, 5, 0.72).map((v) =>
-                l.to >= BODY ? -Math.abs(v) : v,
-              )
-            : this.ledge(w, 3, 0.4),
-        ),
-        lead: this.stairs(4).map((v) => v + 2),
-        tail: this.stairs(8).map((v) => v + 2),
-        creep: 0,
-        from: turn < 0 ? 0 : 0.3 + this.r() * 0.3,
-        claim: kind === 'bare' || kind === 'strip' ? 0.45 + this.r() * 0.5 : 2,
-        show: instant ? 1 : 0,
-        claimed: 0,
-        wait: this.int(0, 16),
+/** The picture; `bites` are the faults that lie on the words. */
+function print(land: Land, { tone: out, bare, over }: Sheets, bites: Bite[]) {
+  land.paint(out, bare)
+  over.fill(0)
+  for (const b of bites)
+    for (let r = Math.max(0, b.r0); r < Math.min(BODY + 4, b.r1); r++)
+      for (let k = 0; k < b.w; k++) {
+        const i = r * A + wrap(b.a + k)
+        const was = out[i] || bare[i]
+        if (!was) continue
+        if (b.kind === 'swap') out[i] = was === FAC ? b.tone : FAC
+        else if (b.kind === 'noise') out[i] = was === FAC ? WEAVE : DOTS
+        else if (b.kind === 'copy')
+          // the wall from somewhere else
+          out[i] = out[r * A + wrap(b.a + k + b.shift + b.life * 9)]
+        else out[i] = CLEAR
+        over[i] = 1
       }
-      a += w
-      return s
-    })
-    this.damage = Array.from({ length: 30 }, () => this.wound())
-    // the window only has room beyond the rim toward its corners
-    const spots = [24, 156, 204, 336].sort(() => this.r() - 0.5)
-    this.strays = [ACID, FAC, ACID].map((tone, i) =>
-      this.stray(spots[i], tone, i * 3),
-    )
-  }
-  private stray(deg: number, tone: number, wait: number) {
-    const w = this.int(44, 84)
-    const r0 = this.int(53, 58)
-    return {
-      deg,
-      a: deg * 2 - (w >> 1) + this.int(-10, 10),
-      w,
-      r0,
-      r1: r0 + this.int(6, 11),
-      ends: this.stairs(9),
-      tone,
-      wait,
-    }
-  }
-  /** One piece of damage: a slot, a slash, a crack along a radius, a bite. */
-  private wound(): Damage {
-    const a = this.int(0, A - 1)
-    const kind = this.r()
-    const bits: Bit[] = []
-    if (kind < 0.3) {
-      // slash: a hairline that steps sideways as it goes out
-      const tone = this.r() < 0.65 ? ACID : CLEAR
-      let x = a
-      let r = this.int(4, 36)
-      for (let i = this.int(1, 4); i > 0; i--) {
-        const h = this.int(2, 5)
-        bits.push({ a: x, r, w: 1, h, tone })
-        r += h
-        x += 1
-      }
-      return { bits, over: FAC }
-    }
-    if (kind < 0.55) {
-      // slot: a flat or an upright cut, with a smaller one hanging off it
-      const flat = this.r() < 0.6
-      const r = this.int(6, 40)
-      const w = flat ? this.int(9, 26) : this.int(2, 5)
-      const h = flat ? this.int(1, 3) : this.int(6, 14)
-      bits.push({ a, r, w, h, tone: CLEAR })
-      if (this.r() < 0.6)
-        bits.push({
-          a: a + w - 2,
-          r: r + h,
-          w: this.int(3, 7),
-          h: this.int(1, 3),
-          tone: CLEAR,
-        })
-      return { bits, over: FAC }
-    }
-    if (kind < 0.7) {
-      // crack: bites wandering out along a radius
-      let x = a
-      for (let r = this.int(2, 20); r < BODY + 2;) {
-        const h = this.int(1, 3)
-        if (this.r() < 0.78)
-          bits.push({ a: x, r, w: this.int(3, 11), h, tone: CLEAR })
-        r += h
-        x += this.int(-4, 5)
-      }
-      return { bits, over: FAC }
-    }
-    if (kind < 0.85) {
-      // drip: acid blocks stacked unevenly out of the hole
-      let r = this.int(0, 10)
-      for (let i = this.int(2, 4); i > 0; i--) {
-        const h = this.int(2, 7)
-        bits.push({
-          a: a + this.int(-5, 5),
-          r,
-          w: this.int(4, 13),
-          h,
-          tone: ACID,
-        })
-        r += h
-      }
-      if (this.r() < 0.5)
-        bits.push({ a: a - 4, r, w: 16, h: this.int(3, 6), tone: DOTS })
-      return { bits, over: FAC }
-    }
-    // checker: a few loose cells knocked out, or a speck of acid
-    const tone = this.r() < 0.7 ? CLEAR : ACID
-    const r = this.int(5, 42)
-    for (let i = 0; i < 6; i++)
-      if (this.r() < 0.6)
-        bits.push({
-          a: a + (i % 3) * 6 + (i > 2 ? 3 : 0),
-          r: r + (i > 2 ? 2 : 0),
-          w: 6,
-          h: 2,
-          tone,
-        })
-    return { bits, over: FAC }
-  }
-
-  /** True while slabs are still arriving or leaving. */
-  settling = true
-
-  /** `kept`: the music gives the time, so no storms of its own. */
-  step(ratio: number, playing: boolean, kept = false) {
-    this.settling = false
-    for (const s of this.sectors) {
-      if (s.wait > 0) {
-        s.wait--
-        this.settling = true
-        continue
-      }
-      const show = ratio >= s.from ? 1 : 0
-      const claimed = ratio >= s.claim ? 1 : 0
-      if (s.show !== show || s.claimed !== claimed) this.settling = true
-      const near = (v: number, to: number, by: number) =>
-        Math.abs(to - v) <= by ? to : v + Math.sign(to - v) * by
-      s.show = near(s.show, show, 0.1 + this.r() * 0.14)
-      s.claimed = near(s.claimed, claimed, 0.03 + this.r() * 0.06)
-    }
-    for (const s of this.strays)
-      if (s.wait > 0) {
-        s.wait--
-        this.settling = true
-      }
-    for (const b of this.bursts) b.life--
-    this.bursts = this.bursts.filter((b) => b.life > 0)
-    if (!playing) {
-      if (this.bursts.length) this.settling = true
-      return
-    }
-
-    // borders shift: a slab takes or loses a few columns, a stair moves
-    if (this.r() < 0.3) {
-      const s = this.pick(this.sectors)
-      s.creep = Math.max(
-        0,
-        Math.min(12, s.creep + this.pick([-6, -4, -2, 2, 3, 5])),
-      )
-    }
-    if (this.r() < 0.4) {
-      const edge = this.pick([
-        this.pick(this.sectors).lead,
-        this.pick(this.sectors).tail,
-      ])
-      const from = this.int(0, BODY)
-      const v = 2 + this.int(0, 8)
-      for (let k = from; k < Math.min(R, from + this.int(3, 11)); k++)
-        edge[k] = v
-    }
-    if (this.r() < 0.3) {
-      const s = this.pick(this.sectors)
-      const line = this.pick(s.steps)
-      const from = this.int(0, s.w)
-      const v =
-        line === s.steps[s.steps.length - 1] ? -this.int(0, 4) : this.int(-4, 4)
-      for (let k = from; k < from + this.int(8, 40); k++) line[k] = v
-    }
-    if (this.r() < 0.3)
-      this.damage[this.int(0, this.damage.length - 1)] = this.wound()
-    if (this.r() < 0.02) {
-      const i = this.int(0, this.strays.length - 1)
-      this.strays[i] = this.stray(this.strays[i].deg, this.strays[i].tone, 0)
-    }
-    // long calm, then a short run of faults
-    if (kept) this.storm = 0
-    else if (this.storm > 0) {
-      this.storm--
-      for (let i = this.int(1, 3); i > 0; i--) this.fault()
-    } else if (--this.calm <= 0) {
-      this.storm = this.int(5, 12)
-      this.calm = this.int(12, 42)
-    }
-  }
-  /** The words being sung, in cells of the wall. */
-  words?: Place
-
-  /** Faults that come down while a line is being sung leave it readable. */
-  private add(b: Burst) {
-    const on = this.words
-    if (
-      on &&
-      (wrap(b.a - on.a) < on.w || wrap(on.a - b.a) < b.w) &&
-      b.r0 < on.r1 &&
-      b.r1 > on.r0
-    ) {
-      if (b.kind === 'slip') return
-      b.life = Math.min(b.life, 2)
-      b.w = Math.min(b.w, 14)
-    }
-    this.bursts.push(b)
-  }
-  /** The bass drum: some rows slip round. */
-  kick(power: number) {
-    for (let i = power > 0.5 ? 2 : 1; i > 0; i--) {
-      const r0 = this.int(0, BODY - 6)
-      this.add({
-        kind: 'slip',
-        a: this.int(0, A - 1),
-        w: this.int(70, 240),
-        r0,
-        r1: r0 + this.int(2, 9),
-        shift: this.pick([-1, 1]) * this.int(5, 10 + Math.round(power * 20)),
-        tone: 0,
-        life: this.int(3, 4),
-      })
-    }
-    if (power > 0.6) this.fault('swap', 3)
-  }
-  /** The snare: a few blocks change colour or fall out. */
-  crack(power: number) {
-    for (let i = 1 + Math.round(power * 3); i > 0; i--)
-      this.fault(this.pick<Burst['kind']>(['swap', 'swap', 'noise', 'tear']))
-  }
-  private fault(
-    kind = this.pick<Burst['kind']>([
-      'slip',
-      'slip',
-      'swap',
-      'swap',
-      'tear',
-      'noise',
-    ]),
-    life = this.int(1, 6),
-  ) {
-    const r0 = this.int(0, BODY - 6)
-    this.add({
-      kind,
-      a: this.int(0, A - 1),
-      w: kind === 'slip' ? this.int(80, 260) : this.int(18, 76),
-      r0,
-      r1: r0 + (kind === 'slip' ? this.int(2, 12) : this.int(4, 22)),
-      shift: this.pick([-1, 1]) * this.int(6, 34),
-      tone: this.pick([ACID, ACID, SCAN, DOTS]),
-      life,
-    })
-  }
-
-  /** Draws the picture; `bites` are the faults that lie on the words. */
-  paint(to: Sheets, bites: Bite[]) {
-    const { tone: out, bare, slip, over } = to
-    out.fill(CLEAR)
-    slip.fill(128)
-    over.fill(0)
-    const put = (a: number, r: number, tone: number) => {
-      if (r >= 0 && r < R) out[r * A + wrap(a)] = tone
-    }
-    for (const s of this.sectors) {
-      const w = Math.round(s.w * s.show)
-      if (s.from > 0 && s.show < 1 && s.wait <= 0)
-        // before a late slab arrives, only a strip of it hugs the hole
-        for (let r = 0; r < 13; r++)
-          for (let k = s.lead[r]; k < s.w * 0.62 - s.tail[r + 20]; k++)
-            if (r < 11 + Math.min(1, s.steps[0][k] || 0)) put(s.a + k, r, FAC)
-      if (w < 1) continue
-      const reach = Math.round(s.w * s.claimed)
-      for (let r = 0; r < BODY + 4; r++) {
-        for (let col = s.lead[r]; col < w - s.tail[r] - s.creep; col++) {
-          let tone = -1
-          for (let l = 0; l < s.lanes.length; l++)
-            if (r < s.lanes[l].to + (s.steps[l][col] || 0)) {
-              tone = s.lanes[l].tone
-              break
-            }
-          if (
-            s.claimed > 0 &&
-            col < reach &&
-            r < BODY + (s.steps[s.steps.length - 1][col] || 0)
-          )
-            tone = FAC
-          if (tone > 0) put(s.a + col, r, tone)
-        }
-      }
-    }
-    bare.set(out)
-    for (const d of this.damage)
-      for (const b of d.bits)
-        for (let r = b.r; r < b.r + b.h; r++)
-          for (let k = 0; k < b.w; k++) {
-            const i = r * A + wrap(b.a + k)
-            if (
-              r < R &&
-              (out[i] === d.over ||
-                (b.tone === CLEAR && out[i] === ACID && b.w > 2))
-            )
-              out[i] = b.tone
-          }
-    for (const s of this.strays) {
-      if (s.wait > 0) continue
-      for (let r = s.r0; r < s.r1; r++)
-        for (let k = s.ends[r]; k < s.w - s.ends[r - s.r0]; k++)
-          put(s.a + k, r, s.tone)
-    }
-    const layers = [out, bare, slip, over]
-    for (const b of [...this.bursts, ...bites]) {
-      if (b.kind === 'slip') {
-        for (let r = b.r0; r < Math.min(R, b.r1); r++)
-          for (const layer of layers) {
-            const row = layer.slice(r * A, r * A + A)
-            const add = layer === slip ? b.shift : 0
-            for (let k = 0; k < b.w; k++)
-              layer[r * A + wrap(b.a + k)] = Math.max(
-                0,
-                Math.min(255, row[wrap(b.a + k - b.shift)] + add),
-              )
-          }
-        continue
-      }
-      for (let r = Math.max(0, b.r0); r < Math.min(BODY + 4, b.r1); r++)
-        for (let k = 0; k < b.w; k++) {
-          const i = r * A + wrap(b.a + k)
-          const was = out[i] || bare[i]
-          if (!was) continue
-          if (b.kind === 'swap') out[i] = was === FAC ? b.tone : FAC
-          else if (b.kind === 'noise') out[i] = was === FAC ? WEAVE : DOTS
-          else if (b.kind === 'copy')
-            // the wall from somewhere else
-            out[i] = out[r * A + wrap(b.a + k + b.shift + b.life * 9)]
-          else out[i] = CLEAR
-          over[i] = 1
-        }
-    }
-  }
 }
 
-/** The cells under a line, of which the words fill `part`. */
 function under(spot: Spot, part: number): Place {
   const turn = A / (2 * Math.PI)
   const w = Math.ceil(spot.arc * part * turn)
@@ -723,14 +270,12 @@ uniform vec2 up;
 uniform float focus;
 uniform float grow;
 uniform float gap;
-uniform sampler2D fans;
-uniform vec4 lift;
 uniform vec4 plain[3];
 uniform float calm;
 const float TAU = 6.28318531;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-// the cell's tone, its tone before any damage was done to it, whether a fault lies
-// over it, and how many columns round it has slipped, from 128
+// the cell's tone, its tone before any damage was done to it, and whether a fault
+// lies over it
 vec2 grid(float u, float v) { return (vec2(floor(fract(u) * ${A}.), floor(v)) + .5) / vec2(${A}., ${R}.); }
 vec4 cell(float u, float v) { return floor(texture2D(cells, grid(u, v)) * 255. + .5); }
 float tone(float u, float v) { return cell(u, v).x; }
@@ -739,6 +284,9 @@ vec4 ink(float t, float u, float v) {
   if (t < .5) return vec4(0.);
   if (t < 1.5) return vec4(fac, 1.);
   if (t < 2.5) return vec4(acid, 1.);
+  // the lines of the picture in which all of it is lit
+  if (t > 6.5) return vec4(vec3(.2, .22, .24) * (fract(v * 1.5) > .5 ? 1. : .3), 1.);
+  if (t > 5.5) return vec4(vec3(.74, .92, .92) * (fract(u * 360.) > .3 ? 1. : .5), 1.);
   if (t < 3.5) {
     // a printed screen of small bricks, thinned out block by block
     float row = floor(v * 2.1);
@@ -768,7 +316,7 @@ bool behind(float u, float v) {
 }
 float quiet(float t) {
   if (calm < 1.5) return t > 1.5 && t < 4.5 ? (t < 2.5 ? 1. : 5.) : t;
-  return t > .5 && t < 1.5 ? 2. : t > 4.5 ? 4. : t;
+  return t > .5 && t < 1.5 ? 2. : t > 4.5 && t < 5.5 ? 4. : t;
 }
 // Where (u, v) lies on a lane: across 0 to 1, down 0 to 1. The spot holds the
 // middle column, the part of a turn the lane covers, and its first and last row.
@@ -784,12 +332,6 @@ float word(vec2 p, float l) {
   if (p.x < 0. || p.x > 1. || p.y < 0. || p.y > 1.) return 0.;
   return smoothstep(.3, .7, texture2D(words, vec2(p.x, (clamp(p.y, .004, .996) + l) * .5)).r);
 }
-// how far the slab over this column of the wall has moved: columns round, rows out;
-// and whether there is one at all (fans.ts). The shells come a little later
-vec3 slab(float x, float late) {
-  vec4 m = floor(texture2D(fans, vec2(fract(x), .25 + late * .5)) * 255. + .5);
-  return m.x > 254.5 ? vec3(0.) : vec3((m.x * 256. + m.y) / 256. - 128., (m.z * 256. + m.w) / 256. - 96., 1.);
-}
 // the wall at (u, v) with the lyric on it: light on blue, dark on yellow. The
 // wall is lit from the rim; the words are thrown on it and keep their own light
 vec4 print(float u, float v, float spin, float lit, bool by) {
@@ -800,32 +342,22 @@ vec4 print(float u, float v, float spin, float lit, bool by) {
     float t = tone(u, v);
     if (t > .5) return ink(by ? quiet(t) : t, u, v) * dim;
   }
-  vec3 f = slab(u - spin, 0.);
-  vec2 at = vec2(u - spin - f.x / ${A}., v - f.y);
-  vec4 q = f.z > .5 && at.y >= 0. && at.y < 52. ? cell(at.x, at.y) : vec4(0., 0., 0., 128.);
+  vec4 q = v < 52. ? cell(u - spin, v) : vec4(0.);
   if (q.z < .5) {
-    // the words go where a hit has thrown them, and with what slips from under them
-    vec2 one = vec2(u - (q.w - 128. + lift.x) / ${A}., v - lift.y);
-    vec2 two = vec2(u - (q.w - 128. + lift.z) / ${A}., v - lift.w);
-    vec2 p = lie(one.x, one.y, spot, up.x);
-    vec2 o = lie(two.x, two.y, twin, up.y);
+    vec2 p = lie(u, v, spot, up.x);
+    vec2 o = lie(u, v, twin, up.y);
     vec2 on = vec2(onlane(p, span.x), onlane(o, span.y));
-    if (on.x > 0.) on.x = texture2D(wear, grid(one.x, one.y)).r;
-    if (on.y > 0.) on.y = texture2D(wear, grid(two.x, two.y)).a;
+    if (on.x > 0.) on.x = texture2D(wear, grid(u, v)).r;
+    if (on.y > 0.) on.y = texture2D(wear, grid(u, v)).a;
     if (on.x + on.y > .5) {
       // under the words the slabs are whole, and their fine textures lie flat
       float t = q.y;
-      vec4 c = (t < 2.5 ? ink(t, at.x, at.y) : vec4((t < 4.5 ? acid : fac) * .2, 1.)) * dim;
+      vec4 c = (t < 2.5 ? ink(t, u - spin, v) : vec4((t < 4.5 ? acid : fac) * .2, 1.)) * dim;
       vec3 light = t > 1.5 && t < 2.5 ? vec3(.02, .02, .05) : vec3(.95, .96, .97);
       return mix(c, vec4(light, 1.), max(on.x * word(p, 0.), on.y * word(o, 1.)));
     }
   }
-  // far out, a slab's two round edges come apart in red and cyan
-  if (f.y > 11. && q.x > .5) {
-    if (at.y < 1.) return vec4(.15, .77, .87, 1.);
-    if (at.y > 30. && tone(at.x, at.y + 1.) < .5) return vec4(1., .18, .45, 1.);
-  }
-  return ink(by ? quiet(q.x) : q.x, at.x, at.y) * dim;
+  return ink(by ? quiet(q.x) : q.x, u - spin, v) * dim;
 }
 // where the eye's ray meets a shell that is rho wide at the far end: z = 1 there
 // and 0 at the eye; the wall row v, the column u, and how both change per unit
@@ -875,14 +407,12 @@ void main() {
     float turn = soft > px * 1.2 ? fract(52.9829189 * fract(dot(f, vec2(.06711056, .00583715)))) * TAU : .4;
     // the wall is made of panels running towards the eye; light falls off
     // towards the cover in hard steps that differ from panel to panel
-    vec3 f = slab(u - spin, 0.);
-    float at = fract(u - spin - f.x / ${A}.) * 30.;
+    float at = fract(u - spin) * 30.;
     float panel = hash(vec2(floor(at), 7.));
     float near = clamp((1. - z) * ${f1(ROWS / BODY)}, 0., 1.);
     float lit = .7 + .3 * floor(near * 3. + panel) / 3.;
     float seam = fract(at) < .045 && panel > .45 ? .6 : 1.;
-    // what has come out is nearer to the eye
-    lit = min(lit, 1.) * (v < 52. ? seam : 1.) * (.94 + .012 * clamp(f.y, 0., 16.));
+    lit = min(lit, 1.) * (v < 52. ? seam : 1.);
     if (z < 1.1 && v < ${R}. + wide * vr) {
       for (int i = 0; i < ${taps}; i++) {
         float a = turn + float(i) * 2.39996;
@@ -908,10 +438,8 @@ void main() {
           float w = v + dot(e, o) * vr;
           float col = u + dot(across, o);
           if (w < 0. || slot(o)) continue;
-          vec3 f = slab(col - spin, 1.);
-          vec2 at = vec2(col - spin - f.x / ${A}., w - f.y);
-          if (f.z < .5 || at.y < 0. || at.y >= 52.) continue;
-          float t = tone(at.x, at.y);
+          if (w >= 52.) continue;
+          float t = tone(col - spin, w);
           if (t > .5) n += .25;
           if (t > 1.5 && t < 4.5) y += .25;
         }
@@ -960,7 +488,6 @@ function painter(canvas: HTMLCanvasElement, { taps, shells }: Effort) {
     new Uint8Array(LANE.w * LANE.h * 2),
   )
   sheet.texture(2, gl.NEAREST)
-  sheet.texture(3, gl.NEAREST)
   sheet.texture(0, gl.NEAREST)
   const u = {
     size: at('size'),
@@ -980,13 +507,11 @@ function painter(canvas: HTMLCanvasElement, { taps, shells }: Effort) {
     focus: at('focus'),
     grow: at('grow'),
     gap: at('gap'),
-    lift: at('lift'),
     plain: at('plain'),
     calm: at('calm'),
   }
   gl.uniform1i(at('words'), 1)
   gl.uniform1i(at('wear'), 2)
-  gl.uniform1i(at('fans'), 3)
   const four = new Uint8Array(A * R * 4)
   /** the two of the ring, and the one of the track's position */
   const dye = () => {
@@ -1034,28 +559,12 @@ function painter(canvas: HTMLCanvasElement, { taps, shells }: Effort) {
       )
       gl.activeTexture(gl.TEXTURE0)
     },
-    /** Puts in where the slabs are. */
-    fans(map: Uint8Array) {
-      gl.activeTexture(gl.TEXTURE3)
-      gl.texImage2D(
-        gl.TEXTURE_2D,
-        0,
-        gl.RGBA,
-        TURN,
-        2,
-        0,
-        gl.RGBA,
-        gl.UNSIGNED_BYTE,
-        map,
-      )
-      gl.activeTexture(gl.TEXTURE0)
-    },
-    load({ tone, bare, slip, over }: Sheets) {
+    load({ tone, bare, over }: Sheets) {
       for (let i = 0, k = 0; i < tone.length; i++) {
         four[k++] = tone[i]
         four[k++] = bare[i]
         four[k++] = over[i]
-        four[k++] = slip[i]
+        k++
       }
       gl.texImage2D(
         gl.TEXTURE_2D,
@@ -1069,7 +578,7 @@ function painter(canvas: HTMLCanvasElement, { taps, shells }: Effort) {
         four,
       )
     },
-    draw(rot: number, top: number, view: View, over: Over, lift: Fans['lift']) {
+    draw(rot: number, top: number, view: View, over: Over) {
       const scale = canvas.width / canvas.clientWidth
       gl.uniform2f(u.size, canvas.width, canvas.height)
       gl.uniform1f(u.top, top * scale)
@@ -1086,7 +595,6 @@ function painter(canvas: HTMLCanvasElement, { taps, shells }: Effort) {
         gl.uniform4f(at, turn, arc / (2 * Math.PI), row(from), row(to))
       }
       gl.uniform1f(u.focus, over.focus)
-      gl.uniform4f(u.lift, lift[0].turn, lift[0].out, lift[1].turn, lift[1].out)
       gl.uniform1f(u.grow, scaleOf('ring'))
       gl.uniform1f(u.gap, over.gap)
       gl.uniform4fv(u.plain, over.plain)
@@ -1097,31 +605,6 @@ function painter(canvas: HTMLCanvasElement, { taps, shells }: Effort) {
 
 /** the wall's row at a distance from the middle, seen from straight ahead */
 const row = (r: number) => (ROWS * (r - RHO)) / (FLARE + r)
-/** and the other way round */
-const radius = (v: number) => (RHO + (FLARE * v) / ROWS) / (1 - v / ROWS)
-
-/** How many rows out a line can be thrown before it leaves the window. */
-function slack(spot: Spot, part: number, room: Room) {
-  const half = (spot.arc * part) / 2
-  const fits = (rows: number) => {
-    const r = radius(row(spot.to) + rows)
-    for (let i = -8; i <= 8; i++) {
-      const a = spot.angle + (half * i) / 8
-      if (
-        Math.abs(Math.cos(a)) * r > room.x - 0.012 ||
-        Math.abs(Math.sin(a)) * r > room.y - 0.012
-      )
-        return false
-    }
-    return true
-  }
-  let rows = 0
-  while (rows < 14 && fits(rows + 1)) rows++
-  return rows
-}
-/** how much of a hit is to be seen (settings) */
-const strength: Record<string, number> = { s: 0.45, m: 1, l: 1.6 }
-
 /** What is printed over the wall: the position (below 0: none is known), and the
     lyric: which of the two lanes holds the line being sung, how wide each line is
     and where it stands. The lens is focused on the line. */
@@ -1141,23 +624,18 @@ type View = { x: number; y: number; slide: number }
 /**
  * The eye. It keeps looking at the cover, so the far end never moves; stepping
  * aside swings the rim round it. While the track plays it
- * sways on long sines and the wall breathes in and out; a new track sends the
- * wall out from behind the cover. The pointer moves the eye a little, also
- * while paused.
+ * sways on long sines and the wall breathes in and out. The pointer moves the eye a
+ * little, also while paused.
  */
 class Camera {
   private t = 0
   private x = 0
   private y = 0
-  private slide = -46
+  private slide = -2
   private lean = { x: 0, y: 0 }
   aim = (e: PointerEvent) => {
     this.lean.x = (e.clientX / innerWidth) * 2 - 1
     this.lean.y = (e.clientY / innerHeight) * 2 - 1
-  }
-  /** Back behind the cover, to come out again. */
-  pull() {
-    this.slide = -46
   }
   /** Moves on by `dt` seconds. True while something is still on its way. */
   step(dt: number, playing: boolean, ratio: number) {
@@ -1219,9 +697,6 @@ export function Rings(props: {
     const canvas = ref.current!
     const cells = sheets()
     const wear = new Wear(rng(now.current.seed))
-    const fans = new Fans(rng(now.current.seed ^ 0x51ab))
-    /** rows that the line being sung can be thrown out by */
-    let free = 0
     const top = parseFloat(getComputedStyle(canvas).getPropertyValue('--top'))
     const plate = canvas.parentElement!
     const orbit = plate.querySelector<HTMLElement>('.orbit')!
@@ -1273,10 +748,10 @@ export function Rings(props: {
     let steady = false
     /** something has changed that no picture shows yet */
     let owed = false
-    let scene: Scene | null = null
+    let land: Land | null = null
     let cut = -1
-    let still = ''
-    let ran = false
+    /** something on it goes on by itself */
+    let busy = false
     let moving = true
     let rot = 0
     let due = 0
@@ -1401,7 +876,6 @@ export function Rings(props: {
           scaleOf('ring-lyrics'),
           last,
         )
-      free = span[lane] ? slack(over.spots[lane], span[lane], room()) : 0
     }
     /** A new line goes on the free lane and to a place of its own; the ring's
         faults take the old one away and leave the new one. */
@@ -1465,8 +939,7 @@ export function Rings(props: {
       plain.forEach((n, i) => {
         over.plain[i] = i % 2 ? n : n + pushedBy() / unit
       })
-      gl?.fans(fans.write())
-      gl?.draw(rot, top, view, over, fans.lift)
+      gl?.draw(rot, top, view, over)
       const at = (n: number) => `calc(50% + ${(n * unit).toFixed(2)}px)`
       orbit.style.perspectiveOrigin = at(view.x) + ' ' + at(view.y)
     }
@@ -1476,32 +949,25 @@ export function Rings(props: {
       // The ring's movement is its own: 界面动效 only takes the faults of a new line
       // from it. It stands still where 圆环跟着鼓点跳 is off as well.
       moving = motionOn() || (setting('beat') && !lessMotion())
-      if (!scene || cut !== seed) {
-        scene = new Scene(seed, !moving)
-        fans.cut(scene.sectors)
+      if (!land || cut !== seed) {
+        // a card that is slow would show the light for far too long
+        land = new Land(rng((seed ^ 0x9e37) >>> 0), level > 0)
         cut = seed
-        camera.pull()
         name()
-        still = ''
       }
+      busy = false
+      const faults = wear.busy
       if (!moving) {
-        // one finished picture per track, redrawn only when its slabs change
-        const key = seed + ':' + Math.floor(ratio * 50)
-        if (key === still) return false
-        still = key
-        for (let i = 0; i < 60; i++) scene.step(ratio, false)
-        fans.settle()
+        // one finished picture per track
+        land.settle()
         camera.rest(ratio)
       } else {
-        still = ''
-        // paused and at rest: keep the picture, but follow a seek
-        const calm = !playing && !ran && !scene.settling && !wear.busy
-        scene.step(ratio, playing, kept)
+        const size = choice('beat-size')
+        busy = land.step(playing, !kept, TICK / 1000, size)
         wear.step(rot)
-        ran = playing
-        if (calm && !scene.settling) return false
       }
-      scene.paint(cells, wear.bites)
+      if (!land.changed && !faults && !wear.busy) return false
+      print(land, cells, wear.bites)
       gl?.load(cells)
       return true
     }
@@ -1520,22 +986,12 @@ export function Rings(props: {
       const heard = on ? feel(t) : undefined
       const beat = setting('beat') ? heard : undefined
       kept = !!beat
-      const part = over.span[over.lane]
-      if (scene) {
-        scene.words = part ? under(over.spots[over.lane], part) : undefined
-        if (scene.words) scene.words.a -= Math.round(rot)
-      }
-      const size = strength[choice('beat-size')]
-      const words = scene?.words
+      const size = choice('beat-size')
       if (beat?.low) {
-        scene?.kick(beat.low)
-        fans.kick(beat.low, size, over.lane, words, free)
+        land?.kick(beat.low, size)
         wear.shake()
       }
-      if (beat?.high) {
-        scene?.crack(beat.high)
-        fans.crack(beat.high, size, words)
-      }
+      if (beat?.high) land?.chip(beat.high, size)
       if (beat?.low || beat?.high) due = t
       if (t >= due) {
         due = t - due > 200 ? t + TICK : due + TICK
@@ -1550,10 +1006,8 @@ export function Rings(props: {
         turned = hand.turn
         fresh = true
       }
-      const thrown =
-        moving && fans.step(dt, on, !kept, size, over.lane, words, free)
       const going =
-        moving && (camera.step(dt, drift, now.current.ratio) || drift || thrown)
+        moving && (camera.step(dt, drift, now.current.ratio) || drift)
       last = t
       if (sing()) fresh = true
       // the last picture of a change is drawn before the ring goes to rest
@@ -1578,7 +1032,7 @@ export function Rings(props: {
         owed = false
         steady = true
       }
-      return idle && !going && !owed && !wear.busy && !hand.held
+      return idle && !going && !owed && !busy && !wear.busy && !hand.held
     }
     const run = () => {
       if (turn(performance.now())) nap = window.setTimeout(run, 100)
@@ -1609,7 +1063,7 @@ export function Rings(props: {
       if (!canvas.width) return
       // a ring that has just come on screen builds itself up again
       if (!shown) {
-        scene = null
+        land = null
         tick()
       }
       reset()
@@ -1625,6 +1079,22 @@ export function Rings(props: {
     }
     canvas.width = 0
     size.observe(canvas)
+    // The card makes its program for the ring when it first draws one, which takes as
+    // long as half of the way in. So it has drawn one before anybody asks for it.
+    const warm = window.setInterval(() => {
+      if (document.querySelector('.opening')) return
+      clearInterval(warm)
+      if (canvas.width || !gl) return
+      canvas.width = canvas.height = 1
+      land = new Land(rng(1), true)
+      print(land, cells, [])
+      gl.load(cells)
+      gl.wear(wear.left)
+      gl.draw(0, top, camera.view(), over)
+      gl.wait()
+      land = null
+      canvas.width = 0
+    }, 1200)
     // the quality comes later than the song, and takes its room from the title
     const longer = new ResizeObserver(() => canvas.width && name())
     const title = plate.querySelector('.ring-title')
@@ -1661,6 +1131,7 @@ export function Rings(props: {
     return () => {
       cancelAnimationFrame(frame)
       clearTimeout(nap)
+      clearInterval(warm)
       rest('ring')
       size.disconnect()
       longer.disconnect()
@@ -1797,6 +1268,11 @@ export function Disc({
       ink.drawImage(small, 0, 0)
       pen.imageSmoothingEnabled = false
       pen.drawImage(proof, 0, 0, canvas.width, canvas.height)
+      // printed now, and not when the ring opens and it is first seen
+      createImageBitmap(canvas).then(
+        (map) => map.close(),
+        () => {},
+      )
       onPrint()
     }
     print()
