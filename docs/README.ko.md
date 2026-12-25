@@ -74,6 +74,7 @@ MARATONE은 독립 음악 플레이어입니다. Windows x64에서는 NetEase Cl
 - 아티스트 옆 하트를 누르면 현재 계정의 좋아요에 우선 반영하고 다시 누르면 취소합니다. NetEase와 QQ Music은 목록을 다시 읽고, Spotify와 Apple Music은 공식 사이트의 현재 재생 상태를 확인합니다. KuGou의 하트는 이 PC에만 저장합니다. 本机 표시가 있는 하트는 이 PC에만 저장합니다. 계정 반영 여부가 불분명하면 서비스에서 확인하고 필요에 따라 收藏到本机로 별도 저장하세요.
 - **＋** 버튼은 편집 가능한 계정 플레이리스트를 먼저 보여 줍니다. 로컬 목록을 선택하거나 마지막 줄(新建歌单)에서 새 목록을 만들 수 있습니다. 서비스가 확인하면 목록에 몇 곡이 있는지 알림이 뜨고, 실행 취소(撤销)로 되돌릴 수 있습니다. Spotify와 Apple Music에서는 공식 사이트 메뉴로 확인합니다. 메뉴가 없으면 로컬에 저장할 수 있습니다. 로컬 목록은 서비스별로 구분되며 로그아웃해도 유지됩니다. 두 웹 서비스에서는 제목과 아티스트만 기록하고 클릭하면 검색 결과에서 버전을 선택합니다.
 - NetEase, QQ Music, KuGou의 보관함 및 검색 결과에서 다음에 재생(下一首播放)과 대기열 끝에 추가(加入队尾)를 사용할 수 있습니다. 전자는 한 곡 반복을 해제합니다. 대기열 섞기(打乱队列)는 현재 곡과 위치를 유지하고 나머지만 섞습니다. 원본 목록은 바뀌지 않습니다.
+- 재생 대기열은 직접 정리할 수 있습니다. 곡을 위아래로 끌어 옮기고, 마우스를 올려 오른쪽의 ×를 누르면 삭제됩니다. 휴대폰에서는 길게 눌러 옮기고 왼쪽으로 밀어 삭제합니다. 삭제 후 몇 초 안에 되돌릴 수 있습니다. 키보드에서는 `Delete`로 삭제, `Alt+↑` `Alt+↓`로 이동합니다. 재생 중인 곡은 삭제할 수 없습니다. 원본 목록은 바뀌지 않습니다.
 - 반복 버튼은 전체 반복, 한 곡 반복, **무작위 재생**을 차례로 전환합니다. 무작위 재생은 대기열을 한 바퀴 다 들려준 뒤 다시 시작하고, 이전 곡은 실제로 들은 곡으로 돌아갑니다. 대기열 순서는 바뀌지 않습니다.
 - 곡 번호 옆의 설렘(心动)을 누르면 **설렘 모드**가 시작됩니다. 재생 중인 곡과 비슷한 곡을 대기열에 계속 더하며, 다시 누르면 꺼집니다. 로그인하면 NetEase는 계정의 心动模式, QQ Music은 계정의 맞춤 추천, KuGou는 공개 목록에서 같은 아티스트와 함께 나오는 곡을 쓰고, 로그인하지 않았거나 응답이 없으면 공개된 비슷한 곡 추천을 씁니다. Spotify와 Apple Music에는 이 버튼이 없습니다.
 - 하단 시계로 15분, 30분, 45분, 60분 또는 90분 뒤 일시 정지를 예약할 수 있습니다. 서비스를 바꾸거나 앱을 종료하면 취소됩니다. 웹 플레이어에는 일시 정지 버튼이 필요합니다.
@@ -104,7 +105,7 @@ MARATONE은 독립 음악 플레이어입니다. Windows x64에서는 NetEase Cl
 
 v0.4.0부터 Windows 포터블 버전은 ‘설정 › 정보와 업데이트’에서 바로 업데이트할 수 있습니다. ‘업데이트’를 누르면 새 `MARATONE.exe`를 내려받아 릴리스 페이지의 SHA-256 값과 대조한 뒤 다시 시작하면서 교체합니다. 바로 다시 시작하지 않으면 종료할 때 교체됩니다. 중단된 다운로드는 이어서 받을 수 있습니다. 프로그램이 있는 폴더에 쓸 수 있어야 합니다.
 
-기본적으로 하루에 한 번 GitHub에 새 버전이 있는지 확인하고, 있으면 설정 아이콘에 작은 사각형을 표시합니다. 스스로 내려받지는 않습니다. 계정이나 재생 내용은 보내지 않으며 설정에서 끌 수 있습니다. Linux와 macOS 버전은 알리기만 하고 Android 버전은 확인하지 않습니다. 이 패키지들은 아래 방법으로 받으세요.
+기본적으로 하루에 한 번 GitHub에 새 버전이 있는지 확인하고, 있으면 설정 아이콘에 작은 사각형을 표시합니다. 스스로 내려받지는 않습니다. 계정이나 재생 내용은 보내지 않으며 설정에서 끌 수 있습니다. Linux와 macOS 버전은 알리기만 하므로 패키지는 아래 방법으로 받으세요. Android 버전에서는 다운로드를 누르면 브라우저가 패키지를 받고, 열면 업데이트됩니다.
 
 <a id="platforms"></a>
 
@@ -117,12 +118,12 @@ v0.4.0부터 Windows 포터블 버전은 ‘설정 › 정보와 업데이트’
 | macOS · Apple Silicon | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.8.4/MARATONE-macos-arm64.dmg) | `.dmg`를 열고 MARATONE을 응용 프로그램 폴더로 끌어다 놓은 뒤 실행하세요. |
 | macOS · Intel | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.8.4/MARATONE-macos-x64.dmg) | `.dmg`를 열고 MARATONE을 응용 프로그램 폴더로 끌어다 놓은 뒤 실행하세요. |
 | Linux · x64 | [AppImage](https://github.com/yasneg616/maratone/releases/download/v0.8.4/MARATONE-x86_64.AppImage) · [tar.gz](https://github.com/yasneg616/maratone/releases/download/v0.8.4/MARATONE-linux-x64.tar.gz) | 파일이 있는 폴더에서 `chmod +x MARATONE-x86_64.AppImage` 명령을 실행한 뒤 AppImage를 두 번 클릭하세요. |
-| Android 8.0+ | [APK](https://github.com/yasneg616/maratone/releases/download/v0.8.4/MARATONE-android.apk) | 휴대폰에서 `.apk`를 열고 안내에 따라 설치하세요. 서명이 바뀌면 먼저 이전 버전을 삭제해야 합니다. 이때 기기에 저장된 앱 데이터도 삭제됩니다. |
+| Android 8.0+ | [APK](https://github.com/yasneg616/maratone/releases/download/v0.8.4/MARATONE-android.apk) | 휴대폰에서 `.apk`를 열고 안내에 따라 설치하세요. v0.8.4 이하 버전은 먼저 한 번 삭제해야 하며, 이때 기기에 저장된 앱 데이터도 삭제됩니다. 이후 버전은 바로 덮어써 설치할 수 있습니다. |
 
 - NetEase Cloud Music, QQ Music, KuGou만 지원합니다. Spotify와 Apple Music은 Windows의 WebView2가, 音源通道는 Windows 미디어 세션이 필요합니다.
 - macOS 버전에는 개발자 서명이 없습니다. 처음 열 때 시스템 설정 › 개인정보 보호 및 보안에서 허용하세요.
 - Ubuntu 24.04부터는 Chromium 샌드박스가 기본으로 제한되어 AppImage가 바로 실행되지 않을 수 있습니다.
-- Android 버전(8.0 이상)은 같은 화면을 시스템 WebView로 보여 줍니다. 백그라운드 재생 중에는 알림과 잠금 화면에 조작 버튼이 나옵니다. 데스크톱 가사와 트레이는 없습니다. 모바일 데이터에서는 몰입 모드가 MV를 재생하기 전에 묻습니다. NetEase, QQ Music, KuGou 재생 중 링을 돌리면 합성된 스크래치 소리가 납니다. 디버그 서명이 빌드마다 달라지므로 업데이트 전에 이전 버전을 삭제하세요.
+- Android 버전(8.0 이상)은 같은 화면을 시스템 WebView로 보여 줍니다. 백그라운드 재생 중에는 알림과 잠금 화면에 조작 버튼이 나옵니다. 데스크톱 가사와 트레이는 없습니다. 모바일 데이터에서는 몰입 모드가 MV를 재생하기 전에 묻습니다. NetEase, QQ Music, KuGou 재생 중 링을 돌리면 합성된 스크래치 소리가 납니다. v0.8.4 이후의 패키지는 모두 같은 서명을 쓰므로 새 버전을 바로 덮어써 설치할 수 있고 데이터도 유지됩니다. v0.8.4 이하에서 업데이트할 때만 마지막으로 한 번 삭제하세요.
 
 빌드는 해당 운영체제에서 `npm run dist:linux` 또는 `npm run dist:mac`을 실행합니다. Android는 `npm run build:android`를 실행한 뒤 JDK 17과 Android SDK로 `gradle -p android :app:assembleDebug`를 실행합니다.
 

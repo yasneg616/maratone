@@ -40,7 +40,7 @@ import {
   type Setting,
 } from './store'
 import { allow, useAllowed } from './twin'
-import { useWaiting, Version } from './update'
+import { canUpdate, useWaiting, Version } from './update'
 
 export type TrayCommand = 'prev' | 'toggle' | 'next'
 export type TrayBridge = (state: {
@@ -779,7 +779,7 @@ function Sheet({ report }: { report: () => void }) {
       tr('关于与更新'),
       <>
         <Version />
-        {system && (
+        {canUpdate() && (
           <Switch
             name="updates"
             label={tr('自动检查更新')}

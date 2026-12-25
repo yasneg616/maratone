@@ -45,7 +45,7 @@ async function test() {
     await page.keyboard.press('Enter')
     await page.locator('.global input').waitFor({ state: 'hidden' })
     await click('播放队列')
-    await page.waitForSelector('.list:not(.act-layer *) button')
+    await page.waitForSelector('.list:not(.act-layer *) > button')
     await click('播放')
     await page.waitForFunction(
       () => document.querySelector('audio').currentTime > 0.15,
@@ -85,6 +85,15 @@ async function test() {
     await click('暂停')
     await click('下一首')
     assert.equal(await page.textContent('h1'), 'Afterburn')
+    // the system is told which song it is, and shows its picture
+    await page.waitForFunction(() => {
+      const { title, artist, artwork } = navigator.mediaSession.metadata
+      return (
+        title === 'Afterburn' &&
+        artist === 'Signal Research' &&
+        artwork[0]?.src.startsWith('data:image/jpeg')
+      )
+    })
     // Space plays and pauses, whatever the mouse pressed last; only what Tab has
     // led to is pressed by it
     const plays = (on) =>
@@ -135,13 +144,13 @@ async function test() {
     await page.fill('input[name=url]', 'file:///wrong')
     await click('加入并播放')
     assert.equal(
-      await page.locator('.list:not(.act-layer *) button').count(),
+      await page.locator('.list:not(.act-layer *) > button').count(),
       4,
     )
     // a long queue scrolls in its own place and stays off the rail
     const fit = await page.evaluate(() => {
       const list = document.querySelector('.list')
-      const row = list.lastElementChild
+      const row = list.querySelector(':scope > button')
       const extra = Array.from({ length: 60 }, () => row.cloneNode(true))
       list.append(...extra)
       const over =

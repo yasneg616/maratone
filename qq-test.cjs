@@ -33,8 +33,8 @@ async function test() {
     await click('暂停')
     await p.selectOption('select[aria-label=音乐平台]', 'qq')
     await click('播放队列')
-    await p.waitForSelector('.list:not(.act-layer *) button')
-    console.log('Chart songs', await p.locator('.list:not(.act-layer *) button').count())
+    await p.waitForSelector('.list:not(.act-layer *) > button')
+    console.log('Chart songs', await p.locator('.list:not(.act-layer *) > button').count())
     const sample = await p.evaluate(async () => {
       const api = window.media.qq
       const tracks = await api('songs', 26)
@@ -57,7 +57,7 @@ async function test() {
     })
     console.log(sample)
     assert.ok(sample.album && sample.artist && sample.lyric)
-    await p.locator('.list:not(.act-layer *) button').nth(sample.index).click()
+    await p.locator('.list:not(.act-layer *) > button').nth(sample.index).click()
     await p.waitForFunction(
       () =>
         document.querySelector('audio').currentTime > 1 ||

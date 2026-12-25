@@ -75,6 +75,7 @@ MARATONE 是一款獨立音樂播放器。Windows x64 支援網易雲音樂、QQ
 - 串流歌曲的歌手旁有紅心和「＋」。紅心優先操作目前帳號的喜歡清單，再點可取消。網易雲和 QQ 會回讀帳號清單，Spotify 和 Apple Music 根據官網目前播放控制項判斷狀態，酷狗的紅心只儲存在本機。沒有可用的帳號操作時，標有「本機」的紅心只儲存到本機。帳號操作未確認時可以另選「收藏到本機」，請在平台上核對原操作。
 - 「＋」優先顯示可編輯的帳號歌單，也可選擇本機歌單，或點最後一行「新建歌單」。平台確認後會彈出通知，寫出歌單裡現在有多少首，點「復原」可以還原。Spotify 和 Apple Music 用官網選單確認，選單不可用時可另存到本機。音樂庫裡的本機歌單按平台分開，登出後仍保留。兩個網頁平台的本機歌單僅記歌名和歌手，點擊後在該平台搜尋，由你選擇具體版本。
 - 網易雲、QQ 和酷狗的音樂庫、搜尋結果中的歌曲列提供「下一首播放」和「加入隊尾」。前者會退出單曲循環。播放佇列裡的「打亂佇列」保留目前歌曲和進度，打亂其餘歌曲的順序，不修改原歌單。
+- 播放佇列可以自己整理：按住一首歌上下拖動換位置，滑鼠停在歌上點右邊的 × 移除，手機上往左滑移除。移除後幾秒內可以復原。鍵盤用 `Delete` 移除，`Alt+↑` `Alt+↓` 移動。正在播放的那首不能移除。這些不會改動原歌單。
 - 循環按鈕依序切換清單循環、單曲循環和**隨機播放**。隨機播放會把整個佇列放完一遍才重來，「上一首」回到真正聽過的那首；佇列的順序不變。
 - 曲目編號旁的「心動」開啟**心動模式**：從正在播放的歌開始，一直往佇列裡加相似的歌，再點一次關閉。登入後，網易雲用帳號的心動模式，QQ 音樂用帳號的私人推薦；酷狗用公開歌單裡和這位歌手一起出現的歌；沒有登入或帳號沒有回傳時，改用公開的相似歌曲推薦。Spotify 和 Apple Music 沒有這個按鈕。
 - 底欄時鐘可以設定 15、30、45、60 或 90 分鐘後暫停，切換平台或關閉程式時取消。網頁平台需要可用的暫停控制項。
@@ -105,7 +106,7 @@ MARATONE 是一款獨立音樂播放器。Windows x64 支援網易雲音樂、QQ
 
 從 v0.4.0 起，Windows 免安裝版可以在「設定 › 關於與更新」裡直接更新。點「更新」後下載新版 `MARATONE.exe`，與發布頁的 SHA-256 校驗值核對，再重新啟動換上；不想馬上重新啟動，結束時也會換好。下載中斷後可以接著下載。程式所在的資料夾需要能寫入。
 
-預設每天向 GitHub 查詢一次有沒有新版本，有就在設定圖示上顯示一個小方塊，不會自己下載。查詢不附帶帳號或播放內容，可以在設定裡關閉。Linux 和 macOS 版只提示有新版本，Android 版不查詢，安裝檔仍按下面的方法取得。
+預設每天向 GitHub 查詢一次有沒有新版本，有就在設定圖示上顯示一個小方塊，不會自己下載。查詢不附帶帳號或播放內容，可以在設定裡關閉。Linux 和 macOS 版只提示有新版本，安裝檔仍按下面的方法取得。Android 版點「下載」會用瀏覽器下載安裝檔，開啟它就能更新。
 
 <a id="platforms"></a>
 
@@ -118,12 +119,12 @@ MARATONE 是一款獨立音樂播放器。Windows x64 支援網易雲音樂、QQ
 | macOS · Apple Silicon | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.8.4/MARATONE-macos-arm64.dmg) | 開啟 `.dmg`，將 MARATONE 拖入「應用程式」並啟動。 |
 | macOS · Intel | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.8.4/MARATONE-macos-x64.dmg) | 開啟 `.dmg`，將 MARATONE 拖入「應用程式」並啟動。 |
 | Linux · x64 | [AppImage](https://github.com/yasneg616/maratone/releases/download/v0.8.4/MARATONE-x86_64.AppImage) · [tar.gz](https://github.com/yasneg616/maratone/releases/download/v0.8.4/MARATONE-linux-x64.tar.gz) | 在檔案所在目錄執行 `chmod +x MARATONE-x86_64.AppImage`，再按兩下啟動。 |
-| Android 8.0+ | [APK](https://github.com/yasneg616/maratone/releases/download/v0.8.4/MARATONE-android.apk) | 在手機上開啟 `.apk`，依提示安裝。簽章變更時須先解除安裝舊版，這會清除本機資料。 |
+| Android 8.0+ | [APK](https://github.com/yasneg616/maratone/releases/download/v0.8.4/MARATONE-android.apk) | 在手機上開啟 `.apk`，依提示安裝。v0.8.4 和更早的版本要先解除安裝一次，會清除本機資料；之後的新版可以直接覆蓋安裝。 |
 
 - 只有網易雲音樂、QQ 音樂和酷狗音樂。Spotify 和 Apple Music 依賴 Windows 的 WebView2，「音源通道」依賴 Windows 的媒體工作階段。
 - macOS 版沒有開發者簽章，第一次開啟需要在「系統設定 › 隱私權與安全性」裡允許。
 - Ubuntu 24.04 起系統預設限制 Chromium 沙盒，AppImage 可能無法直接啟動。
-- Android 版（8.0 以上）是同一個介面裝在系統 WebView 裡，背景播放時在通知列和鎖定畫面顯示切歌鍵。沒有桌面歌詞和系統匣。用行動數據進入沉浸模式時，會先問要不要播放 MV。播放網易雲、QQ 音樂和酷狗時，轉動環盤會使用合成的搓碟聲。安裝檔使用除錯簽章，每次建置的簽章不同，更新前要先解除安裝。
+- Android 版（8.0 以上）是同一個介面裝在系統 WebView 裡，背景播放時在通知列和鎖定畫面顯示切歌鍵。沒有桌面歌詞和系統匣。用行動數據進入沉浸模式時，會先問要不要播放 MV。播放網易雲、QQ 音樂和酷狗時，轉動環盤會使用合成的搓碟聲。v0.8.4 之後的安裝檔都用同一個簽章，新版直接覆蓋安裝，資料會保留；從 v0.8.4 或更早的版本更新，要最後解除安裝一次。
 
 建置指令：`npm run dist:linux`、`npm run dist:mac`，各自要在對應的系統上執行。Android 版先執行 `npm run build:android`，再用 Gradle 執行 `gradle -p android :app:assembleDebug`，需要 JDK 17 和 Android SDK。
 

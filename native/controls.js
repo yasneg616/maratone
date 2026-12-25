@@ -221,7 +221,12 @@ function readPlayer(
   }
   state.wasConnected = !signIn
   if (signIn) state.lists.clear()
-  if (command === 'dismiss' || command === 'search' || command === 'lyrics')
+  // lyrics 2: the words are wanted when there is nothing else to do here
+  if (
+    command === 'dismiss' ||
+    command === 'search' ||
+    (command === 'lyrics' && amount !== 2)
+  )
     state.pending = null
   if (command === 'sync') {
     state.scan = amount ? 'lists' : 'songs'

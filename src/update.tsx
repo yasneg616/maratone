@@ -8,8 +8,9 @@ import { useSetting } from './store'
 
 type State = {
   version: string
-  /** whether the player can put the new one in its own place */
-  can: 'replace' | 'page'
+  /** whether the player can put the new one in its own place, or only show the way to
+      it: to the file (Android, which does the rest) or to the page with all of them */
+  can: 'replace' | 'file' | 'page'
   phase:
     'idle' | 'checking' | 'latest' | 'found' | 'loading' | 'ready' | 'failed'
   next?: string
@@ -70,6 +71,7 @@ export function useUpdates() {
     }
   }, [on])
 }
+export const canUpdate = () => !!bridge().update
 /** The version that waits, for the sign on the settings key. */
 export function useWaiting() {
   const { phase, next } = useUpdate()
@@ -99,7 +101,11 @@ export function Version() {
     idle: tr('点右边查看有没有新版本。'),
     checking: tr('正在查询…'),
     latest: tr('已经是最新版本。'),
-    found: tr('新版本') + ' v' + next,
+    found:
+      tr('新版本') +
+      ' v' +
+      next +
+      (can === 'file' ? ' · ' + tr('下载后点开安装，数据会保留') : ''),
     loading: size ? mb(got) + ' / ' + mb(size) + ' MB' : tr('正在查询…'),
     ready: tr('已下载并核对。现在重启，或在退出时自动换成新版。'),
     failed: tr(errors[error || 'offline']),
@@ -131,17 +137,21 @@ export function Version() {
             {phase === 'failed' && (
               <>
                 {button(tr('下载页'), 'page')}
-                {button(tr('重试'), next ? 'load' : 'check', true)}
+                {button(
+                  tr('重试'),
+                  next && can === 'replace' ? 'load' : 'check',
+                  true,
+                )}
               </>
             )}
             {phase === 'found' &&
-              (can === 'replace' ? (
+              (can === 'page' ? (
+                button(tr('下载页'), 'page', true)
+              ) : (
                 <>
                   {button(tr('版本说明'), 'page')}
-                  {button(tr('更新'), 'load', true)}
+                  {button(tr(can === 'file' ? '下载' : '更新'), 'load', true)}
                 </>
-              ) : (
-                button(tr('下载页'), 'page', true)
               ))}
             {phase === 'loading' && button(tr('取消'), 'stop')}
             {phase === 'ready' && button(tr('重启并更新'), 'restart', true)}

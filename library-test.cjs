@@ -356,7 +356,7 @@ async function test() {
   const nav = p.locator('.cloud nav')
   const title = (page = p) => page.locator('.title').getAttribute('aria-label')
   const row = () =>
-    p.locator('.list:not(.act-layer *) button.active b').textContent()
+    p.locator('.list:not(.act-layer *) > button.active b').textContent()
   const names = (selector) => p.locator(selector).allTextContents()
   try {
     await click('网易云音乐')
@@ -397,7 +397,7 @@ async function test() {
       () => document.querySelector('audio').currentTime > 0.6,
     )
     await click('播放队列')
-    assert.equal(await p.locator('.list:not(.act-layer *) button').count(), 3)
+    assert.equal(await p.locator('.list:not(.act-layer *) > button').count(), 3)
     assert.equal(await row(), '夜航')
     await click('歌词')
     await p.locator('.lyrics').getByText('第一句').waitFor()
@@ -415,7 +415,7 @@ async function test() {
       await click('下一首')
       await p.waitForFunction(
         (last) =>
-          document.querySelector('.list:not(.act-layer *) button.active b')
+          document.querySelector('.list:not(.act-layer *) > button.active b')
             .textContent !== last,
         seen.at(-1),
       )
@@ -427,13 +427,13 @@ async function test() {
       await click('上一首')
       await p.waitForFunction(
         (want) =>
-          document.querySelector('.list:not(.act-layer *) button.active b')
+          document.querySelector('.list:not(.act-layer *) > button.active b')
             .textContent === want,
         seen[i],
       )
     }
     // the queue on the page has not moved
-    assert.deepEqual(await names('.list:not(.act-layer *) button b'), [
+    assert.deepEqual(await names('.list:not(.act-layer *) > button b'), [
       '夜航',
       '晨光',
       '深海 #1',
@@ -443,7 +443,7 @@ async function test() {
 
     // started again: the folder, the queue and the way of playing are still there
     ;({ app, p } = await launch())
-    await p.locator('.list:not(.act-layer *) button').nth(2).waitFor()
+    await p.locator('.list:not(.act-layer *) > button').nth(2).waitFor()
     await p.getByRole('button', { name: '随机播放', exact: true }).waitFor()
     await p.locator('.play').click()
     await p.waitForFunction(
@@ -492,7 +492,8 @@ async function heart(app, p) {
   const count = (n) =>
     p.waitForFunction(
       (n) =>
-        document.querySelectorAll('.list:not(.act-layer *) button').length >= n,
+        document.querySelectorAll('.list:not(.act-layer *) > button').length >=
+        n,
       n,
     )
   await app.evaluate(({ session }) => {
@@ -504,19 +505,19 @@ async function heart(app, p) {
   if (!(await p.locator('.list:not(.act-layer *)').count()))
     await click('播放队列')
   const before = await p
-    .locator('.list:not(.act-layer *) button b')
+    .locator('.list:not(.act-layer *) > button b')
     .allTextContents()
   const now = await p
-    .locator('.list:not(.act-layer *) button.active b')
+    .locator('.list:not(.act-layer *) > button.active b')
     .textContent()
   await click('心动模式')
   await p.locator('.tally-pulse[aria-pressed=true]').waitFor()
   await count(5)
   // the song that was on goes on, and what follows is new
-  const row = p.locator('.list:not(.act-layer *) button b')
+  const row = p.locator('.list:not(.act-layer *) > button b')
   assert.equal(await row.first().textContent(), now)
   assert.equal(
-    await p.locator('.list:not(.act-layer *) button.active b').textContent(),
+    await p.locator('.list:not(.act-layer *) > button.active b').textContent(),
     now,
   )
   await p.getByText('心动模式 · 私人推荐').waitFor()
@@ -524,7 +525,7 @@ async function heart(app, p) {
   assert.ok(!(await row.allTextContents()).includes('曲目105'))
   const had = await row.count()
   await p
-    .locator('.list:not(.act-layer *) button')
+    .locator('.list:not(.act-layer *) > button')
     .nth(had - 2)
     .click()
   await count(had + 3)
@@ -533,7 +534,8 @@ async function heart(app, p) {
   await p.locator('.tally-pulse').click()
   await p.waitForFunction(
     (n) =>
-      document.querySelectorAll('.list:not(.act-layer *) button').length === n,
+      document.querySelectorAll('.list:not(.act-layer *) > button').length ===
+      n,
     before.length + 1,
   )
   assert.deepEqual(
@@ -573,7 +575,8 @@ async function heart(app, p) {
   await p.locator('.tally-pulse[aria-pressed=false]').waitFor()
   await p.waitForFunction(
     () =>
-      document.querySelectorAll('.list:not(.act-layer *) button').length === 2,
+      document.querySelectorAll('.list:not(.act-layer *) > button').length ===
+      2,
   )
 }
 

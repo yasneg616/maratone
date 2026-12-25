@@ -42,16 +42,41 @@ function panels({
           label(b),
         )),
   )
+  const pressed = ['aria-pressed', 'aria-expanded']
+    .map((name) => lyricButton?.getAttribute(name))
+    .filter(Boolean)
+  // a button that does not say so itself: Spotify shows a few lines beside the song
+  // as well, without the view that follows it
+  const shown = pressed.length
+    ? pressed.includes('true')
+    : !!document.querySelector(
+        '[data-testid=lyrics-container],.lyrics__content,[data-testid=lyrics-line]',
+      )
+  const turn = usable(lyricButton) && lyricButton
   if (command === 'lyrics') {
     state.lyrics = !!amount
-    if (usable(lyricButton)) {
-      const open =
-        lyricButton.getAttribute('aria-pressed') === 'true' ||
-        lyricButton.getAttribute('aria-expanded') === 'true' ||
-        !!document.querySelector(
-          '[data-testid=lyrics-container],.lyrics__content,[data-testid=lyrics-line]',
-        )
-      if (open !== state.lyrics) lyricButton.click()
+    state.asked = { title, times: 0, at: 0 }
+    if (amount !== 2 && turn && shown !== state.lyrics) {
+      state.asked = { title, times: 1, at: Date.now() }
+      turn.click()
+    }
+  } else if (
+    state.lyrics &&
+    title &&
+    turn &&
+    !shown &&
+    !words &&
+    !state.pending &&
+    !state.scan &&
+    !state.menu
+  ) {
+    // The button was not ready yet, or the view was shut by what was done since. It
+    // is tried again, but not for ever.
+    if (state.asked?.title !== title) state.asked = { title, times: 0, at: 0 }
+    if (state.asked.times < 3 && Date.now() - state.asked.at > 3000) {
+      state.asked.times++
+      state.asked.at = Date.now()
+      turn.click()
     }
   }
   const out = {
@@ -70,7 +95,7 @@ function panels({
     )
     out.translation = !!usable(translate)
     if (command === 'translate' && out.translation) translate.click()
-    const rows = all(
+    let rows = all(
       '[data-testid=lyrics-line],[data-testid=lyrics-line-container],.lyrics__line,.lyrics-line,[data-lyrics-line],[data-testid=lyrics-container] [data-testid=lyrics-line-text]',
     ).filter(
       (b) =>
@@ -78,14 +103,50 @@ function panels({
           '[data-testid=lyrics-line],[data-testid=lyrics-line-container],.lyrics__line,.lyrics-line,[data-lyrics-line]',
         ),
     )
-    const sung = (b) =>
+    const marked = (b) =>
       b.getAttribute('aria-current') === 'true' ||
       b.dataset.active === 'true' ||
       b.dataset.isActive === 'true' ||
       /(?:^|[ _-])(active|current|highlighted)(?:$| )/.test(b.className)
-    out.lines = rows.map((b) => ({
+    /** The line that is sung, or −1. Spotify's names mean nothing and are others with
+        every version, but what they stand for shows in their order: all lines before
+        it look alike, and all after it. */
+    const singing = (rows) => {
+      const said = rows.findIndex(marked)
+      if (said >= 0) return said
+      const names = rows.map((b) => [...b.classList])
+      // what only the lines without words are called is no matter of the time
+      const empty = names.filter((_, i) => !rows[i].textContent.trim())
+      const full = names.filter((_, i) => rows[i].textContent.trim())
+      const idle = (name) =>
+        empty.every((n) => n.includes(name)) &&
+        !full.some((n) => n.includes(name))
+      const runs = []
+      names.forEach((n, i) => {
+        const kind = n
+          .filter((name) => !empty.length || !idle(name))
+          .sort()
+          .join(' ')
+        if (runs.at(-1)?.kind === kind) runs.at(-1).many++
+        else runs.push({ kind, at: i, many: 1 })
+      })
+      const [first, next, last] = runs
+      if (runs.length === 3) return next.many === 1 ? next.at : -1
+      if (runs.length !== 2 || rows.length < 3) return -1
+      return next.many === 1 ? next.at : first.many === 1 ? first.at : -1
+    }
+    // the words can be there twice: beside the song, where nothing moves, too
+    const groups = [...new Set(rows.map((b) => b.parentElement))]
+      .map((home) => rows.filter((b) => b.parentElement === home))
+      .filter((group) => group.length > 1)
+    if (groups.length > 1)
+      rows =
+        groups.find((group) => singing(group) >= 0) ||
+        groups.sort((a, b) => b.length - a.length)[0]
+    const now = singing(rows)
+    out.lines = rows.map((b, i) => ({
       text: b.innerText.trim().slice(0, 700),
-      active: sung(b),
+      active: i === now,
       seek:
         usable(b) &&
         (b.matches('button,[role=button]') ||
@@ -94,7 +155,7 @@ function panels({
     if (command === 'line' && out.lines[amount]?.seek) rows[amount].click()
     // asked for ten times a second by MusicView.cs, which reads all of it again
     // when another line is the one
-    if (rows.length) state.sung = () => rows.findIndex(sung)
+    if (rows.length) state.sung = () => singing(rows)
     // Apple's lines are parts within parts, closed to a search from outside
     const parts = words?.querySelector(
       'amp-lyrics-display-time-synced,amp-lyrics-display-static',

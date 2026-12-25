@@ -364,7 +364,17 @@ public class MainActivity extends Activity {
         /** Opens GitHub's form for a problem in the browser; false when there is none. */
         @JavascriptInterface
         public boolean report(String url) {
-            if (!url.startsWith("https://github.com/yasneg616/maratone/issues/new?")) return false;
+            return browse(url, "https://github.com/yasneg616/maratone/issues/new?");
+        }
+
+        /** A new version, or what is written about it, in the browser. */
+        @JavascriptInterface
+        public boolean release(String url) {
+            return browse(url, "https://github.com/yasneg616/maratone/releases/");
+        }
+
+        private boolean browse(String url, String only) {
+            if (!url.startsWith(only)) return false;
             try {
                 startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
                 return true;

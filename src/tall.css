@@ -197,6 +197,12 @@
     padding-block: 8px 4px;
   }
 }
+/* on a tablet or a turned monitor there is enough for both: half of the cover stays */
+@media (min-width: 700px) and (min-height: 901px) and (max-aspect-ratio: 1/1) {
+  #root:has(> .bay.open, > .web-slot > .bay.open) {
+    --cover: max(var(--top), min(100vw, 22vh * var(--z-cover, 1)));
+  }
+}
 /* and on a phone the quality is chosen where the title has a line for it */
 @media (max-width: 699px) and (max-aspect-ratio: 1/1) {
   .bay.open .title.title {
@@ -224,7 +230,7 @@
 }
 
 /* a phone has no keys to press */
-[data-os="android"] :is(.key, .arc-keys, .arc-ghost) {
+[data-os="android"] :is(.key, .cmd-keys, .arc-keys, .arc-ghost) {
   display: none;
 }
 

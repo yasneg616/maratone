@@ -75,7 +75,7 @@ const ask = (url, options = {}) =>
       'x-follow': options.redirect === 'error' ? '0' : '1',
     },
   })
-async function reach(url, options) {
+export async function reach(url, options) {
   const res = await ask(url, options)
   if (res.headers.has('x-failed')) throw TypeError('Failed to fetch')
   return res

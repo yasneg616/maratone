@@ -1,8 +1,10 @@
-import { memo, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { AudioLines } from 'lucide-react'
-import { clock, MvMark, pad } from './frame'
+import { AudioLines, X } from 'lucide-react'
+import { clock, motionOn, MvMark, pad } from './frame'
 import { Cover, type Song } from './Cloud'
+import { placeOf, rowsOf, useCarry } from './carry'
+import { tr } from './language'
 
 /* The rows of the queue. It can have thousands of songs, and every row costs time to
    set and to print: all of them at once held the page up for seconds, on a phone for
@@ -52,11 +54,13 @@ const zoom = (el: Element) =>
   (el as Element & { currentCSSZoom?: number }).currentCSSZoom ?? 1
 /** Rows are as high as each other, but not always whole px. */
 function measure(list: HTMLElement) {
-  const rows = list.querySelectorAll(':scope > button')
+  const rows = rowsOf(list)
   if (!rows.length) return HIGH
-  const { top } = rows[0].getBoundingClientRect()
-  const { bottom } = rows[rows.length - 1].getBoundingClientRect()
-  return (bottom - top) / rows.length / zoom(list) || HIGH
+  // not where they are seen: they may be making room for one that is carried
+  const last = rows[rows.length - 1]
+  const { height } = last.getBoundingClientRect()
+  if (rows.length < 2) return height / zoom(list) || HIGH
+  return (last.offsetTop - rows[0].offsetTop) / (rows.length - 1) || HIGH
 }
 
 /** Where the song that is on stands in the list, though its row may not be there. */
@@ -78,10 +82,16 @@ export const Queue = memo(function Queue({
   tracks,
   index,
   pick,
+  move,
+  drop,
 }: {
   tracks: Row[]
   index: number
   pick: (i: number) => void
+  /** One of its songs goes to another place. */
+  move: (from: number, to: number) => void
+  /** One is taken out. Returns the way to put it back. */
+  drop: (i: number) => (() => void) | undefined
 }) {
   const box = useRef<HTMLDivElement>(null)
   const count = tracks.length
@@ -162,6 +172,77 @@ export const Queue = memo(function Queue({
     return () => watch.disconnect()
   }, [])
 
+  /** the line at the foot: what was taken out, or what can be done here */
+  const [said, say] = useState<{ text: string; undo?: () => void }>()
+  const { lift, start, press, out } = useCarry(box, {
+    count,
+    index,
+    high: view.high,
+    move: (a, b) => {
+      hand()
+      move(a, b)
+    },
+    drop: (i) => {
+      hand()
+      const undo = drop(i)
+      say({ text: tr('已移除：') + tracks[i].title, undo })
+    },
+  })
+  useEffect(() => {
+    if (!said) return
+    const line = foot.current!
+    let wait = setTimeout(
+      function end() {
+        // not from under somebody's hand
+        if (line.matches(':hover, :focus-within')) wait = setTimeout(end, 600)
+        else say(undefined)
+      },
+      said.undo ? 4200 : 5600,
+    )
+    return () => clearTimeout(wait)
+  }, [said])
+  // it is said once how, as nothing on the page shows it
+  useEffect(() => {
+    if (count < 2 || localStorage.getItem('queue-hint')) return
+    const wait = setTimeout(() => {
+      localStorage.setItem('queue-hint', '1')
+      say({
+        text: matchMedia('(pointer: coarse)').matches
+          ? tr('按住一首歌可以拖动，往左滑可以移除')
+          : tr('按住一首歌可以拖到别的位置'),
+      })
+    }, 900)
+    return () => clearTimeout(wait)
+  }, [])
+  const foot = useRef<HTMLDivElement>(null)
+  /** the key at the end of the row that the mouse is on */
+  const keys = useRef<HTMLDivElement>(null)
+  function point(target: EventTarget | null) {
+    const el = keys.current!
+    if ((target as Element | null)?.closest?.('.row-keys')) return
+    const row = (target as Element | null)?.closest?.('.list > button')
+    const i = row && !row.matches('.row-ghost') ? placeOf(row) : -1
+    el.hidden = i < 0 || i === index
+    if (el.hidden) return
+    el.dataset.on = String(i)
+    el.style.top = i * view.high + 'px'
+    el.style.height = view.high + 'px'
+  }
+  // another row can have come under it
+  useLayoutEffect(() => {
+    const el = keys.current!
+    if (+el.dataset.on! >= count || +el.dataset.on! === index) el.hidden = true
+  }, [count, index])
+  function away(i: number): React.CSSProperties | undefined {
+    if (!lift) return
+    if (i === lift.from) return { visibility: 'hidden' }
+    const up = i > lift.from && i <= lift.to
+    const down = i < lift.from && i >= lift.to
+    return up || down
+      ? { transform: `translateY(${up ? -view.high : view.high}px)` }
+      : undefined
+  }
+
   const rest = (rows: number) =>
     rows > 0 && <i className="rest" style={{ height: rows * view.high }} />
   return (
@@ -171,10 +252,20 @@ export const Queue = memo(function Queue({
       style={{ '--digits': String(count).length } as React.CSSProperties}
       data-at={index}
       data-high={view.high}
-      data-still={view.still ? '' : undefined}
-      onPointerDown={hand}
+      data-still={view.still || lift || loose.current ? '' : undefined}
+      data-carry={lift ? '' : undefined}
+      data-out={tr('移除')}
+      onPointerDown={(e) => {
+        hand()
+        start(e)
+      }}
+      onPointerOver={(e) => e.pointerType === 'mouse' && point(e.target)}
+      onPointerLeave={() => (keys.current!.hidden = true)}
       onWheel={hand}
-      onKeyDown={hand}
+      onKeyDown={(e) => {
+        hand()
+        press(e)
+      }}
       // before the next picture, or there would be nothing where it is scrolled to
       onScroll={() => flushSync(follow)}
     >
@@ -185,7 +276,8 @@ export const Queue = memo(function Queue({
           <button
             key={t.uid}
             className={index === i ? 'active' : ''}
-            style={{ '--n': i } as React.CSSProperties}
+            style={{ '--n': i, ...away(i) } as React.CSSProperties}
+            aria-keyshortcuts="Delete Alt+ArrowUp Alt+ArrowDown"
             onClick={() => pick(i)}
           >
             {pad(i + 1)}
@@ -209,6 +301,38 @@ export const Queue = memo(function Queue({
         )
       })}
       {rest(count - to)}
+      <div className="row-keys" ref={keys} hidden>
+        <button
+          tabIndex={-1}
+          aria-label={tr('从队列移除')}
+          title={tr('从队列移除')}
+          onClick={(e) => out(+e.currentTarget.parentElement!.dataset.on!)}
+        >
+          <X />
+        </button>
+      </div>
+      <div
+        className="row-said"
+        role="status"
+        ref={foot}
+        data-fx={motionOn() ? '' : undefined}
+      >
+        {said && (
+          <p key={said.text}>
+            <span>{said.text}</span>
+            {said.undo && (
+              <button
+                onClick={() => {
+                  said.undo!()
+                  say(undefined)
+                }}
+              >
+                {tr('撤销')}
+              </button>
+            )}
+          </p>
+        )}
+      </div>
     </div>
   )
 })

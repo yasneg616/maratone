@@ -1866,7 +1866,8 @@ html:not(.ring-view) .plate-head .codes {
   letter-spacing: 0.06em;
   color: var(--dim);
 }
-.list > button:last-child,
+/* what lies on the list comes after them (queue.tsx) */
+.list > button:not(:has(~ button)),
 .web-row:last-child {
   border-bottom: 1px solid var(--rule);
 }
@@ -1925,6 +1926,131 @@ html:not(.ring-view) .plate-head .codes {
 .list > button.active :is(b, small),
 .web-row > button.active :is(b, small) {
   color: var(--ink);
+}
+/* ───────── a hand on the queue (carry.ts) ───────── */
+.list:has(> .row-keys) {
+  position: relative;
+}
+.list:has(> .row-keys) > button {
+  /* a finger scrolls it up and down; to the left it pushes a row out */
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.list[data-carry] > button {
+  pointer-events: none;
+}
+.list[data-carry] > button:not(.row-ghost) {
+  transition: transform 130ms var(--slide);
+}
+/* what is carried is inked, and lies on the others with a hard edge */
+.list > button.row-ghost {
+  position: absolute;
+  z-index: 6;
+  border-color: transparent;
+  background: var(--chalk);
+  color: var(--chalk-dim);
+  outline: 2px solid var(--acid);
+  outline-offset: 0;
+  animation: none;
+  pointer-events: none;
+}
+.list > button.row-ghost::before {
+  content: none;
+}
+.list > button.row-ghost :is(b, small) {
+  color: var(--ink);
+}
+.list > button.row-ghost .now {
+  display: grid;
+}
+/* the key at the end of the row under the mouse, where the playing one has its mark */
+.row-keys {
+  position: absolute;
+  right: var(--mr);
+  z-index: 4;
+  width: 50px;
+  padding-top: 1px;
+}
+.row-keys[hidden] {
+  display: none;
+}
+.row-keys > button {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  background: var(--chalk);
+  color: var(--ink);
+}
+.row-keys > button:hover {
+  background: var(--pink);
+  color: #151517;
+}
+.row-keys svg.lucide {
+  width: 17px;
+  height: 17px;
+  /* only the mark: a press goes through what is cut off */
+  animation: act-run 110ms steps(4);
+}
+/* what shows under a row that is pushed to the left */
+.row-out {
+  position: absolute;
+  z-index: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-right: 18px;
+  overflow: hidden;
+  background: var(--slab-hi);
+  color: var(--text);
+  font: 600 13px/1 var(--ui);
+  white-space: nowrap;
+}
+.row-out[data-far] {
+  background: var(--pink);
+  color: #151517;
+}
+/* what was done, and the way back, at the foot of the list */
+.row-said {
+  /* at the foot of what can be seen, and of a list that does not fill its place */
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  flex: none;
+  height: 0;
+  margin-top: auto;
+  pointer-events: none;
+}
+.row-said > p {
+  position: absolute;
+  inset: auto 0 -16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 44px;
+  margin: 0;
+  padding: 0 6px 0 14px;
+  background: var(--chalk);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.row-said[data-fx] > p {
+  animation: act-run 170ms steps(7);
+}
+.row-said span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.row-said button {
+  flex: none;
+  padding: 9px 13px;
+  background: var(--ink);
+  color: var(--chalk);
+  pointer-events: auto;
 }
 /* the playing mark on the inked row */
 .now {

@@ -435,6 +435,7 @@ export function WebPlayer({
     setLibrary(false)
     setMessage('')
     leavePanel()
+    setChosen(false)
     setWanted(true)
     setRequested(term)
     window.media.webControl(source, 'search', term)
@@ -451,8 +452,11 @@ export function WebPlayer({
       history.started()
     window.media.webControl(source, action, value)
   }
-  // The platform only reports lyric lines while its lyrics view is open,
-  // so turning on 桌面歌词 opens the 歌词 panel too.
+  // The platform only reports lyric lines while its lyrics view is open, so turning on
+  // 桌面歌词 opens the 歌词 panel too. Later the words are asked for without it (below).
+  const worded = useRef(false)
+  /** a song was put on from the list that is open: nothing more is wanted of it */
+  const [chosen, setChosen] = useState(false)
   function showLyrics() {
     if (lyrics || standby || !media?.title || login) return
     leavePanel()
@@ -463,10 +467,9 @@ export function WebPlayer({
   function leavePanel() {
     setResume(undefined)
     setRecommending(false)
-    if (lyrics) {
-      send('lyrics', 0)
-      setLyrics(false)
-    }
+    if (lyrics || worded.current) send('lyrics', 0)
+    worded.current = false
+    setLyrics(false)
     if (editing) {
       send('dismiss')
       setEditing('')
@@ -474,6 +477,7 @@ export function WebPlayer({
     }
   }
   function sync(lists: boolean) {
+    setChosen(false)
     setMessage('')
     setRequested('')
     send('sync', lists ? 1 : 0)
@@ -801,6 +805,10 @@ export function WebPlayer({
       setWanted(true)
     }
     setRequested('')
+    // the page has to show its list for that
+    if (worded.current) send('lyrics', 0)
+    worded.current = false
+    setChosen(row.kind === 'song')
     if (
       standby &&
       row.kind === 'song' &&
@@ -837,6 +845,7 @@ export function WebPlayer({
     </>
   )
   function showQueue(open: boolean) {
+    setChosen(false)
     setWanted(open)
     setSheet(open ? 'queue' : '')
   }
@@ -916,6 +925,25 @@ export function WebPlayer({
       if (lyrics && !desk.open) leavePanel()
     }
   }, [ring.open, on, login])
+  // 桌面歌词 wants the words for as long as it is open, whenever the page is free to
+  // show them: after the library, a search or a start with nothing on as well.
+  useEffect(() => {
+    const free =
+      on &&
+      !login &&
+      !editing &&
+      !lyrics &&
+      !library &&
+      !recommending &&
+      (chosen || !queueOpen)
+    if (desk.open && free && !worded.current) {
+      worded.current = true
+      send('lyrics', 2)
+    } else if (!desk.open && worded.current) {
+      worded.current = false
+      if (!lyrics) send('lyrics', 0)
+    }
+  })
   const sung = (media?.lines || []).findIndex((line) => line.active)
   // Same Space shortcut as the local player, shown on the play key.
   useEffect(() => {

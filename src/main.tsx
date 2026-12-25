@@ -110,6 +110,7 @@ import { addFolder, hasFolders } from './folders'
 import { Sizer } from './sizer'
 import { again } from './again'
 import { useBreaks } from './breaks'
+import { useOverlay } from './overlay'
 import { fault, unplugged } from './faults'
 import { Boundary, Said } from './report'
 import { followTint } from './tint'
@@ -206,6 +207,13 @@ const demos: Track[] = ['Drift', 'Afterburn', 'Low Orbit'].map((title, i) => ({
   duration: [38.4, 32, 42.67][i],
   source: '内置试听',
 }))
+function coverOf({ song, cover }: Track) {
+  if (!song) return './' + cover + '.jpg'
+  if (!song.cover) return './1.jpg'
+  return song.cover.includes('.music.126.net/')
+    ? song.cover.split('?')[0] + '?param=480y480'
+    : song.cover
+}
 const codes: Record<string, string> = {
   standard: 'STD',
   higher: 'HQ',
@@ -837,13 +845,18 @@ function Player({
   const now = track && {
     title: track.title,
     artist: track.artist,
-    cover: typeof track.cover === 'string' ? track.cover : '',
+    cover: new URL(coverOf(track), location.href).href,
     // a phone lets go of a player that says it is paused
     playing: going,
   }
   useEffect(() => {
     if (now) window.media.now?.(now)
   }, [now?.title, now?.artist, now?.cover, going])
+  useOverlay(now && { ...now, album: track.song?.album?.name }, {
+    prev: () => !loadingHome && step(-1),
+    toggle: () => toggle(),
+    next: () => !loadingHome && step(1),
+  })
   function remember(player: HTMLAudioElement, force = false) {
     const item = active.current
     if (!item || !Number.isFinite(player.duration)) return
@@ -1098,11 +1111,16 @@ function Player({
         })
         if (token !== request.current) return
         if (!result.url) {
-          if (pass?.left)
-            return select(beside(next, pass.way, list), list, level, false, 0, {
+          if (pass?.left) {
+            // the queue may have been put in another order meanwhile
+            const { tracks } = latest.current
+            const here = tracks.findIndex((t) => t.uid === item.uid)
+            const [all, at] = here < 0 ? [list, next] : [tracks, here]
+            return select(beside(at, pass.way, all), all, level, false, 0, {
               ...pass,
               left: pass.left - 1,
             })
+          }
           fault('TEMPO', Error('Refused: ' + result.error))
           wait(false)
           setError(tr(result.error || '歌曲不可用'))
@@ -1406,6 +1424,41 @@ function Player({
     void select(i)
   }
   const pick = useCallback((i: number) => picked.current(i), [])
+  /** Another order of the queue. The song that is on goes on. */
+  const reorder = (list: Track[]) => {
+    setTracks(list)
+    setIndex(list.findIndex((t) => t.uid === track.uid))
+  }
+  const carried = useRef({
+    move: (_: number, __: number) => {},
+    drop: (_: number): (() => void) | undefined => undefined,
+    back: (_: Track, __?: number) => {},
+  })
+  carried.current = {
+    move(from, to) {
+      const list = tracks.slice()
+      list.splice(to, 0, ...list.splice(from, 1))
+      reorder(list)
+    },
+    drop(i) {
+      const item = tracks[i]
+      if (!item || i === index) return
+      const before = tracks[i - 1]?.uid
+      reorder(tracks.filter((t) => t !== item))
+      return () => carried.current.back(item, before)
+    },
+    // behind the song it stood behind, wherever that is by now
+    back(item, before) {
+      if (tracks.some((t) => t.uid === item.uid)) return
+      const at = tracks.findIndex((t) => t.uid === before) + 1
+      reorder([...tracks.slice(0, at), item, ...tracks.slice(at)])
+    },
+  }
+  const carry = useCallback(
+    (from: number, to: number) => carried.current.move(from, to),
+    [],
+  )
+  const takeAway = useCallback((i: number) => carried.current.drop(i), [])
   function open(name: string) {
     // it is measured before it is pulled out
     flushSync(() => {
@@ -1479,13 +1532,7 @@ function Player({
     0.25,
   )
   const station = channels[source]
-  const cover = track.song
-    ? track.song.cover
-      ? track.song.cover.includes('.music.126.net/')
-        ? track.song.cover.split('?')[0] + '?param=480y480'
-        : track.song.cover
-      : './1.jpg'
-    : './' + track.cover + '.jpg'
+  const cover = coverOf(track)
   const grade = track.cloudId
     ? codes[actual?.level || quality] || 'STD'
     : kinds[track.source] || 'LOCAL'
@@ -1827,7 +1874,11 @@ function Player({
                       <Shuffle size={13} /> {tr('打乱队列')}
                     </button>
                   </div>
-                  <Queue tracks={tracks} index={index} pick={pick} />
+                  <Queue
+                    {...{ tracks, index, pick }}
+                    move={carry}
+                    drop={takeAway}
+                  />
                 </>
               )}
             </section>
@@ -1894,7 +1945,7 @@ function Player({
               </div>
             }
           >
-            <Queue tracks={tracks} index={index} pick={pick} />
+            <Queue {...{ tracks, index, pick }} move={carry} drop={takeAway} />
           </Tail>
         }
         mark={

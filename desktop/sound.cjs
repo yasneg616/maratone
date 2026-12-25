@@ -6,7 +6,7 @@ const LIMIT = 48 * 1024 * 1024
 const PART = 0.36
 
 function open(get, [url, spare], signal) {
-  const chunks = []
+  let chunks = []
   let size = 0
   const ask = async (url) => {
     const res = await get(url, { credentials: 'omit', signal })
@@ -27,7 +27,15 @@ function open(get, [url, spare], signal) {
       size += value.length
       if (size > LIMIT) throw Error('Sound too long')
     }
-    return new Uint8Array(Buffer.concat(chunks))
+    // in one piece, and not kept twice: a phone has little room for these
+    const all = new Uint8Array(size)
+    let at = 0
+    for (const chunk of chunks) {
+      all.set(chunk, at)
+      at += chunk.length
+    }
+    if (whole) chunks = []
+    return all
   }
 }
 

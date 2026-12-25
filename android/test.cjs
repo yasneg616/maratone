@@ -61,7 +61,12 @@ let refusing = false
 async function answer(route) {
   const asked = route.request().headers()
   const ask = (name) => decodeURIComponent(asked[name] || '')
-  const { pathname, searchParams } = new URL(ask('x-url'))
+  const { hostname, pathname, searchParams } = new URL(ask('x-url'))
+  if (hostname === 'api.github.com')
+    return route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({ tag_name: 'v99.0.1', body: '### 新增\n- 一样' }),
+    })
   const netease = {
     '/api/nuser/account/get': (signed) => ({
       code: 200,
@@ -214,6 +219,7 @@ async function browser() {
       now: (song) => (told.now = JSON.parse(song)),
       metered: () => !!told.metered,
       report: (url) => !!(told.report = url),
+      release: (url) => !!(told.release = url),
       pick: () => setTimeout(() => shell.folder(told.folder || ''), 300),
       keep: (folders) => (told.kept = JSON.parse(folders)),
       write: (...all) => disk('write', ...all),
@@ -346,6 +352,81 @@ async function test(part) {
         paused: a.paused,
       }
     })
+  /** The rows of the queue under a finger: it scrolls them, takes one after a moment,
+      and pushes one out. */
+  async function rows() {
+    await tap(page.locator('.tally button').first())
+    const list = '.manifest > .list'
+    await page
+      .locator(list + ' > button')
+      .nth(2)
+      .waitFor()
+    await page.waitForTimeout(1200)
+    const names = () => page.locator(list + ' > button b').allTextContents()
+    const place = (i) =>
+      page
+        .locator(list + ' > button')
+        .nth(i)
+        .boundingBox()
+    const all = await names()
+    assert.equal(all.length, 3)
+    const on = await page.evaluate(
+      (list) =>
+        [...document.querySelectorAll(list + ' > button')].findIndex((b) =>
+          b.matches('.active'),
+        ),
+      list,
+    )
+    const i = on ? 0 : 1
+    const go = async (i, dx, dy, wait) => {
+      const { x, y, width, height } = await place(i)
+      const [a, b] = [x + width * 0.6, y + height / 2]
+      await put('touchStart', a, b)
+      await page.waitForTimeout(wait)
+      for (let k = 1; k <= 8; k++) {
+        await put('touchMove', a + (dx * k) / 8, b + (dy * height * k) / 8)
+        await page.waitForTimeout(30)
+      }
+      await page.waitForTimeout(120)
+    }
+    const calm = async () => {
+      await put('touchEnd')
+      await page.waitForFunction(
+        (list) =>
+          !document.querySelector(
+            `${list}[data-carry], ${list} > :is(.row-ghost, .row-out)`,
+          ),
+        list,
+      )
+    }
+    // a little way to the left is taken back
+    await go(i, -40, 0, 0)
+    await calm()
+    assert.deepEqual(await names(), all)
+    await go(i, -190, 0, 0)
+    await shot('row-out')
+    await calm()
+    assert.deepEqual(
+      await names(),
+      all.filter((_, k) => k !== i),
+    )
+    await tap(page.locator(list).getByRole('button', { name: '撤销' }))
+    assert.deepEqual(await names(), all)
+    // rested upon, it goes along
+    const to = i ? 2 : 1
+    await go(i, 0, to - i, 480)
+    await shot('row-carried')
+    await calm()
+    const other = all.slice()
+    other.splice(to, 0, ...other.splice(i, 1))
+    assert.deepEqual(await names(), other)
+    await go(to, 0, i - to, 480)
+    await calm()
+    assert.deepEqual(await names(), all)
+    await tap(page.locator('.tally button').first())
+    await page.locator(list).waitFor({ state: 'detached' })
+    console.log('Pushed a song out, put it back, and carried it')
+  }
   async function ring() {
     // Paused, the song is where the page says it is, however slow the machine:
     // a part of a turn is that part of the song.
@@ -446,8 +527,12 @@ async function test(part) {
     await moving()
     if (!device)
       assert.deepEqual(
-        await page.evaluate(() => [told.now.title, told.now.playing]),
-        [first, true],
+        await page.evaluate(() => [
+          told.now.title,
+          told.now.playing,
+          told.now.cover,
+        ]),
+        [first, true, ORIGIN + '/0.jpg'],
       )
     await page.evaluate(() => shell.command('next'))
     await page.waitForFunction(
@@ -472,6 +557,7 @@ async function test(part) {
     } else await page.evaluate(() => shell.command('toggle'))
     await page.waitForFunction(() => document.querySelector('audio').paused)
     console.log('Played', first, 'then', await title(), await sound())
+    await rows()
 
     // the back key closes what lies on top, and then leaves the app
     async function back() {
@@ -488,10 +574,30 @@ async function test(part) {
       )
     await press('设置')
     await page.waitForSelector('dialog[open]')
-    assert.equal(await page.getByRole('switch').count(), 8)
+    assert.equal(await page.getByRole('switch').count(), 9)
     // its rows come in one after the other
     await page.waitForTimeout(800)
     await shot('settings')
+    // a new version is told of, and the phone's browser fetches it
+    const row = page.locator('.version')
+    if (device) await row.getByText('MARATONE v').waitFor()
+    else {
+      const check = row.getByRole('button', { name: '检查更新' })
+      if (await check.count()) await check.click()
+      await row.getByText('新版本 v99.0.1').waitFor()
+      await page.locator('.notes').getByText('· 一样').waitFor()
+      await shot('update')
+      const got = async (name) => {
+        await row.getByRole('button', { name, exact: true }).click()
+        return page.evaluate(() => told.release)
+      }
+      const at = 'https://github.com/yasneg616/maratone/releases/'
+      assert.equal(await got('版本说明'), at + 'tag/v99.0.1')
+      assert.equal(
+        await got('下载'),
+        at + 'download/v99.0.1/MARATONE-android.apk',
+      )
+    }
     // a problem is written down here as well, and the back key leaves it alone
     await press('写反馈')
     const fault = page.locator('dialog.fault')
@@ -995,12 +1101,7 @@ async function test(part) {
     await pick.scrollIntoViewIfNeeded()
     await shot('settings')
     // what only a computer has is not offered
-    for (const label of [
-      '均衡器',
-      '全局快捷键',
-      '自动检查更新',
-      '桌面歌词字号',
-    ])
+    for (const label of ['均衡器', '全局快捷键', '桌面歌词字号'])
       assert.equal(await page.getByText(label, { exact: true }).count(), 0)
     await pick.selectOption('never')
     await page.evaluate(() => shell.back())

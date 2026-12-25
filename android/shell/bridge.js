@@ -3,6 +3,7 @@
 // top of ./electron.js. MainActivity.java stands behind `Native`.
 import './globals.js'
 import { call, frame, picked, popups } from './electron.js'
+import { onUpdate, update } from './update.js'
 import registerCloud from '../../desktop/netease.cjs'
 import registerQQ from '../../desktop/qq.cjs'
 import registerKuGou from '../../desktop/kugou.cjs'
@@ -95,6 +96,8 @@ window.media = {
   now: (song) => Native.now(JSON.stringify(song)),
   /** whether the network is one that is paid for by what goes over it */
   metered: () => Native.metered(),
+  update,
+  onUpdate,
   /** a problem that was written down, for GitHub's page in the browser */
   report: async (url) => Native.report(url),
   lyrics: {

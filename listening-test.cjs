@@ -249,7 +249,7 @@ async function test() {
     await p.screenshot({ path: 'test-output/heart-library.png', scale: 'css' })
     await click('关闭')
     const titles = () =>
-      p.locator('.list:not(.act-layer *) button b').allTextContents()
+      p.locator('.list:not(.act-layer *) > button b').allTextContents()
     assert.deepEqual(await titles(), [
       '曲目4',
       '曲目2',

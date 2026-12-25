@@ -10,6 +10,7 @@ import {
 import { tr } from './language'
 import { motionOn, Sprite } from './frame'
 import { Logo } from './marks'
+import { rowHeld } from './carry'
 import { curve } from './moves'
 import './tail.css'
 
@@ -139,6 +140,8 @@ function grab(e: Press) {
   const move = (ev: PointerEvent) => {
     const d = from - ev.clientX
     if (!moved) {
+      // a row of the queue has been taken, and not the strip
+      if (rowHeld()) return end(ev)
       // over the list a hand that wants to press a row may slip a little
       if (Math.abs(d) < (was ? 12 : 6)) return
       if (was && Math.abs(d) < Math.abs(ev.clientY - top)) return

@@ -512,8 +512,8 @@ async function test() {
     await p.reload()
     await p.waitForSelector('h1')
     await click('播放队列')
-    await p.waitForSelector('.list:not(.act-layer *) button')
-    assert.equal(await p.locator('.list:not(.act-layer *) button').count(), 2)
+    await p.waitForSelector('.list:not(.act-layer *) > button')
+    assert.equal(await p.locator('.list:not(.act-layer *) > button').count(), 2)
     await p.waitForSelector('.seam svg[data-platform=cloud]')
     assert.equal(await p.locator('audio').evaluate((a) => a.paused), true)
     const beforeRecommendations = await p.locator('h1').textContent()
@@ -528,7 +528,9 @@ async function test() {
     )
     assert.equal(await p.locator('h1').textContent(), '推荐二')
     assert.equal(
-      await p.locator('.list:not(.act-layer *) button.active b').textContent(),
+      await p
+        .locator('.list:not(.act-layer *) > button.active b')
+        .textContent(),
       '推荐二',
     )
     await click('暂停')
@@ -709,7 +711,7 @@ async function test() {
     await click('退出登录')
     await p.getByText('网易云官网登录').waitFor()
     await click('关闭')
-    assert.equal(await p.locator('.list:not(.act-layer *) button').count(), 3)
+    assert.equal(await p.locator('.list:not(.act-layer *) > button').count(), 3)
     assert.equal(await p.locator('.seam svg[data-platform]').count(), 0)
     await links(app, p, click)
     console.log(

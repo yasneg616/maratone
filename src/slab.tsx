@@ -116,6 +116,8 @@ export function Slab() {
         ? e.target.closest<HTMLElement>(ROWS)
         : null
     const over = (e: PointerEvent) => {
+      // the key at the end of a row belongs to it
+      if ((e.target as Element).closest?.('.row-keys') && row) return
       const next = at(e)
       if (next && next === row && host?.isConnected) return
       if (next && !next.matches(':disabled')) enter(next, e.clientY)

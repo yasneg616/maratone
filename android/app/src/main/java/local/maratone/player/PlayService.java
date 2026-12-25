@@ -190,9 +190,11 @@ public class PlayService extends Service {
             Bitmap picture = null;
             Uri at = Uri.parse(url);
             String path = String.valueOf(at.getPath());
-            try (InputStream in = MainActivity.HOST.equals(at.getHost())
-                    ? new Files(this).open(path.replaceFirst("^/file", ""))
-                    : new URL(url).openStream()) {
+            try (InputStream in = !MainActivity.HOST.equals(at.getHost())
+                    ? new URL(url).openStream()
+                    : path.startsWith("/file/")
+                            ? new Files(this).open(path.substring(5))
+                            : getAssets().open(path.substring(1))) {
                 picture = BitmapFactory.decodeStream(in);
             } catch (IOException | RuntimeException e) {
                 // the song goes without one

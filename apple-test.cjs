@@ -1,6 +1,7 @@
 // What native/controls.js and native/panels.js read on Apple's website and do
 // there, on a page made for it at Apple's address: no request leaves the computer,
 // and no account is needed. The page behaves as the real one was seen to behave.
+// The words of Spotify are at the end, on a page built as its own program builds it.
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const { chromium } = require('playwright-core')
@@ -208,6 +209,115 @@ const parts = {
     assert.equal(await page.evaluate(() => window.full), undefined)
   },
 
+  /** Spotify names what it draws anew with every version, and says nowhere which line
+      is sung: only that one looks like no other. */
+  async spotify({ open, read }) {
+    const page = await open('/', { at: 'https://open.spotify.com' })
+    await page.evaluate(() => {
+      window.song = (title) =>
+        (navigator.mediaSession.metadata = new MediaMetadata({ title }))
+      song('Song')
+      document.body.innerHTML =
+        '<button data-testid="lyrics-button" aria-pressed="false" aria-label="Lyrics" disabled></button>' +
+        '<aside id="card"></aside><main></main>'
+      const button = document.querySelector('button')
+      const line = (text, kind) =>
+        `<div dir="auto" class="MFEBmMwU ${kind}${text ? '' : ' JraMqx9Z'}" data-testid="lyrics-line"><div class="tUO1">${text}</div></div>`
+      const words = ['', '', 'One', 'Two', '♪', 'Two', '', 'End']
+      /** beside the song: a few lines that do not move */
+      document.querySelector('#card').innerHTML = words
+        .slice(2, 5)
+        .map((text) => line(text, 'D1vLEbYv wPtOEa61'))
+        .join('')
+      window.sing = (now) =>
+        (document.querySelector('main').innerHTML =
+          '<div>' +
+          words
+            .map((text, i) =>
+              line(
+                text,
+                now === undefined
+                  ? 'D1vLEbYv'
+                  : i < now
+                    ? 'NToFVceZ'
+                    : i === now
+                      ? 'xp5WpqjB'
+                      : 'tixQoLB1',
+              ),
+            )
+            .join('') +
+          '<div class="OO5v">Lyrics provided by nobody</div></div>')
+      window.presses = 0
+      button.onclick = () => {
+        presses++
+        const on = button.ariaPressed !== 'true'
+        button.ariaPressed = String(on)
+        if (on) sing(3)
+        else document.querySelector('main').innerHTML = ''
+      }
+    })
+    const active = async () => {
+      const { lines } = await read(page)
+      const at = lines.findIndex((l) => l.active)
+      const { sung } = await page.evaluate(() => ({
+        sung: window.__signalMusic.sung?.(),
+      }))
+      if (sung !== undefined) assert.equal(sung, at)
+      return at
+    }
+    // the button cannot be pressed yet; as soon as it can, the words come
+    await read(page, 'lyrics', 1)
+    assert.equal(await active(), -1)
+    await page.evaluate(
+      () => void (document.querySelector('button').disabled = false),
+    )
+    await read(page)
+    assert.equal(await page.evaluate(() => presses), 1)
+    assert.equal(await active(), 3)
+    assert.equal((await read(page)).lines.length, 8)
+    // wherever it is, on a line without words and at both ends as well
+    for (const at of [0, 1, 2, 4, 5, 6, 7]) {
+      await page.evaluate((at) => sing(at), at)
+      assert.equal(await active(), at, 'line ' + at)
+    }
+    // before the first one, and where nobody knows the time
+    for (const at of [-1, undefined]) {
+      await page.evaluate((at) => sing(at), at)
+      assert.equal(await active(), -1)
+    }
+    // Shut by something else, it is opened again: a moment later, and three times
+    // for a song at most.
+    const shut = () =>
+      page.evaluate(() => {
+        document.querySelector('button').ariaPressed = 'false'
+        document.querySelector('main').innerHTML = ''
+      })
+    const later = () =>
+      page.evaluate(() => void (window.__signalMusic.asked.at = 0))
+    await shut()
+    await read(page)
+    assert.equal(await page.evaluate(() => presses), 1)
+    for (let i = 0; i < 4; i++) {
+      await later()
+      await read(page)
+      await shut()
+    }
+    assert.equal(await page.evaluate(() => presses), 3)
+    await page.evaluate(() => song('Another'))
+    await read(page)
+    assert.equal(await page.evaluate(() => presses), 4)
+    // not wanted any more: shut once, and it stays so
+    await read(page, 'lyrics', 0)
+    await later()
+    await read(page)
+    assert.equal(await page.evaluate(() => presses), 5)
+    assert.deepEqual((await read(page)).lines, [])
+    // for the desktop's line: not while something else is looked for on the page
+    await page.evaluate(() => (window.__signalMusic.scan = 'songs'))
+    await read(page, 'lyrics', 2)
+    assert.equal(await page.evaluate(() => presses), 5)
+  },
+
   async page({ open, read }) {
     const page = await open('/cn/home')
     await page.evaluate(() => {
@@ -354,7 +464,7 @@ async function test() {
     const tools = {
       went: () => went.splice(0),
       /** `own`: the country of the account; `back`: Apple keeps to its own page */
-      async open(path, { own = 'cn', back, ...kit } = {}) {
+      async open(path, { own = 'cn', back, at = ORIGIN, ...kit } = {}) {
         const context = await app.newContext()
         made.push(context)
         went = []
@@ -382,7 +492,7 @@ async function test() {
               })
         })
         const page = await context.newPage()
-        await page.goto(ORIGIN + path)
+        await page.goto(at + path)
         return page
       },
       read: (page, command = 'read', amount = 0) =>
@@ -392,7 +502,7 @@ async function test() {
     }
     await part(tools)
     for (const context of made) await context.close()
-    console.log('PASS: Apple Music,', name)
+    console.log('PASS: the websites,', name)
   }
   try {
     const all = await Promise.allSettled(Object.entries(parts).map(run))

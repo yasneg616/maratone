@@ -5,8 +5,8 @@ plugins {
     id 'com.android.application' version '8.7.3'
 }
 
-def release = new JsonSlurper().parse(file('../../package.json')).version
-def parts = release.tokenize('.')*.toInteger()
+def version = new JsonSlurper().parse(file('../../package.json')).version
+def parts = version.tokenize('.')*.toInteger()
 
 android {
     namespace 'local.maratone.player'
@@ -17,7 +17,27 @@ android {
         // 35 would put the page under the status and navigation bars
         targetSdk 34
         versionCode parts[0] * 10000 + parts[1] * 100 + parts[2]
-        versionName release
+        versionName version
+    }
+    // The same key for every version, or a phone takes none for a new one of the other.
+    // It is not in here: without it (somebody else's copy) the build signs with its own.
+    def key = System.getenv('ANDROID_KEY_FILE')
+    signingConfigs {
+        if (key) fixed {
+            storeFile file(key)
+            storePassword System.getenv('ANDROID_KEY_PASSWORD')
+            keyAlias 'maratone'
+            keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+        }
+    }
+    buildTypes {
+        // the one the tests can look into
+        debug {
+            if (key) signingConfig signingConfigs.fixed
+        }
+        release {
+            signingConfig key ? signingConfigs.fixed : signingConfigs.debug
+        }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

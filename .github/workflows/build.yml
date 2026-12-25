@@ -65,6 +65,8 @@ jobs:
       - if: ${{ !cancelled() }}
         run: node library-test.cjs
       - if: ${{ !cancelled() }}
+        run: node sound-test.cjs
+      - if: ${{ !cancelled() }}
         run: node sizes-test.cjs
       - if: ${{ !cancelled() }}
         run: node ring-test.cjs
@@ -127,8 +129,26 @@ jobs:
           gradle-version: '8.11.1'
       - run: npm ci
       - run: npm run build:android
-      - run: gradle -p android :app:assembleDebug --no-daemon
-      - run: mv android/app/build/outputs/apk/debug/app-debug.apk MARATONE-android.apk
+      # A phone only takes a new version that bears the same signature as the old one.
+      # Somebody else's copy of the repository has no key, and signs with its own.
+      - name: The packages, signed
+        env:
+          KEY: ${{ secrets.ANDROID_KEY }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEY" ]; then
+            export ANDROID_KEY_FILE="$RUNNER_TEMP/key.p12"
+            printf %s "$KEY" | base64 -d > "$ANDROID_KEY_FILE"
+          fi
+          gradle -p android :app:assembleRelease :app:assembleDebug --no-daemon
+          rm -f "$RUNNER_TEMP/key.p12"
+          mv android/app/build/outputs/apk/release/app-release.apk MARATONE-android.apk
+          mv android/app/build/outputs/apk/debug/app-debug.apk test.apk
+          if [ -n "$KEY" ]; then
+            for apk in MARATONE-android.apk test.apk; do
+              $(ls -d $ANDROID_HOME/build-tools/* | tail -1)/apksigner verify --print-certs $apk | grep -q "SHA-256 digest: $(cat android/key.sha256)"
+            done
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: MARATONE-android-unstable
@@ -157,9 +177,17 @@ jobs:
         timeout-minutes: 14
         run: |
           adb=$ANDROID_HOME/platform-tools/adb
-          $adb install MARATONE-android.apk
           # the system explains its full screen once, over the app's own buttons
           $adb shell settings put secure immersive_mode_confirmations confirmed
+          # the one that is given out: nobody can look into it, but it starts and stays
+          $adb install MARATONE-android.apk
+          $adb shell am start -W -n local.maratone.player/.MainActivity
+          sleep 15
+          $adb shell dumpsys activity activities | grep -m1 'ResumedActivity.*local.maratone.player'
+          $adb exec-out screencap -p > test-output/android-release.png
+          ! $adb logcat -d | grep -A9 'FATAL EXCEPTION'
+          # the same with a door for the tests takes its place, as a new version would
+          $adb install -r test.apk
           $adb shell am start -W -n local.maratone.player/.MainActivity
           sleep 10
           node android/test.cjs device player

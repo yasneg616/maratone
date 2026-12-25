@@ -1,3 +1,5 @@
+import { decode } from './decode'
+
 /* Where a song sits in its music video. Videos open with a title or a scene,
    and some stop the song half-way for a bit of story, so the picture cannot
    simply run along. Both soundtracks are reduced to how hard they hit, a
@@ -314,21 +316,12 @@ export function judge() {
 
 const pause = () => new Promise<void>((done) => setTimeout(done))
 
-/** The same, from the two files. */
+/** The same, from the two files. One after the other: neither is small. */
 export async function align(song: Uint8Array, film: Uint8Array) {
   const rate = 8000
-  const [a, b] = await Promise.all(
-    [song, film].map(async (file) => {
-      const data = file.slice().buffer as ArrayBuffer
-      const sound = await new OfflineAudioContext(1, 1, rate).decodeAudioData(
-        data,
-      )
-      return sound.getChannelData(0)
-    }),
-  )
-  const one = hits(a, rate)
+  const one = hits(await decode(song, rate), rate)
   await pause()
-  const two = hits(b, rate)
+  const two = hits(await decode(film, rate), rate)
   await pause()
   return match(one, two, pause)
 }
