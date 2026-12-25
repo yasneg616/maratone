@@ -118,7 +118,7 @@ v0.4.0 以降の Windows ポータブル版は「設定 › 情報と更新」�
 | macOS · Apple Silicon | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.8.5/MARATONE-macos-arm64.dmg) | `.dmg` を開き、MARATONE を「アプリケーション」にドラッグして起動します。 |
 | macOS · Intel | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.8.5/MARATONE-macos-x64.dmg) | `.dmg` を開き、MARATONE を「アプリケーション」にドラッグして起動します。 |
 | Linux · x64 | [AppImage](https://github.com/yasneg616/maratone/releases/download/v0.8.5/MARATONE-x86_64.AppImage) · [tar.gz](https://github.com/yasneg616/maratone/releases/download/v0.8.5/MARATONE-linux-x64.tar.gz) | ファイルのある場所で `chmod +x MARATONE-x86_64.AppImage` を実行し、AppImage をダブルクリックします。 |
-| Android 8.0+ | [APK v0.8.4](https://github.com/yasneg616/maratone/releases/download/v0.8.4/MARATONE-android.apk) | スマートフォンで `.apk` を開いてインストールします。v0.8.4 以前からは一度アンインストールが必要で、端末内のアプリデータは削除されます。以降の版はそのまま上書きできます。v0.8.5 の Android 版は後日追加します。 |
+| Android 8.0+ | [APK](https://github.com/yasneg616/maratone/releases/download/v0.8.5/MARATONE-android.apk) | スマートフォンで `.apk` を開いてインストールします。v0.8.4 以前からは一度アンインストールが必要で、端末内のアプリデータは削除されます。以降の版はそのまま上書きできます。 |
 
 - 使えるのは NetEase Cloud Music、QQ Music、KuGou だけです。Spotify と Apple Music は Windows の WebView2、「音源通道」は Windows のメディアセッションが必要です。
 - macOS 版には開発者署名がありません。初回は「システム設定 › プライバシーとセキュリティ」で許可してください。

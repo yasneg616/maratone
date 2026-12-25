@@ -118,7 +118,7 @@ By default the player asks GitHub once a day whether there is a new version, and
 | macOS · Apple Silicon | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.8.5/MARATONE-macos-arm64.dmg) | Open the `.dmg`, drag MARATONE to Applications and launch it. |
 | macOS · Intel | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.8.5/MARATONE-macos-x64.dmg) | Open the `.dmg`, drag MARATONE to Applications and launch it. |
 | Linux · x64 | [AppImage](https://github.com/yasneg616/maratone/releases/download/v0.8.5/MARATONE-x86_64.AppImage) · [tar.gz](https://github.com/yasneg616/maratone/releases/download/v0.8.5/MARATONE-linux-x64.tar.gz) | In the download folder, run `chmod +x MARATONE-x86_64.AppImage`, then double-click the AppImage. |
-| Android 8.0+ | [APK v0.8.4](https://github.com/yasneg616/maratone/releases/download/v0.8.4/MARATONE-android.apk) | Open the `.apk` on your phone and follow the prompts. v0.8.4 and older have to be uninstalled once, which clears local app data. Later versions install over each other. The Android version of v0.8.5 follows later. |
+| Android 8.0+ | [APK](https://github.com/yasneg616/maratone/releases/download/v0.8.5/MARATONE-android.apk) | Open the `.apk` on your phone and follow the prompts. v0.8.4 and older have to be uninstalled once, which clears local app data. Later versions install over each other. |
 
 - NetEase Cloud Music, QQ Music and KuGou only. Spotify and Apple Music need WebView2, and Audio source needs the Windows media session.
 - The macOS app has no developer signature. Allow it under System Settings › Privacy & Security the first time you open it.

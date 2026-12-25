@@ -117,7 +117,7 @@ MARATONE 是一款独立音乐播放器。Windows x64 支持网易云音乐、QQ
 | macOS · Apple Silicon | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.8.5/MARATONE-macos-arm64.dmg) | 打开 `.dmg`，将 MARATONE 拖入「应用程序」并启动。 |
 | macOS · Intel | [DMG](https://github.com/yasneg616/maratone/releases/download/v0.8.5/MARATONE-macos-x64.dmg) | 打开 `.dmg`，将 MARATONE 拖入「应用程序」并启动。 |
 | Linux · x64 | [AppImage](https://github.com/yasneg616/maratone/releases/download/v0.8.5/MARATONE-x86_64.AppImage) · [tar.gz](https://github.com/yasneg616/maratone/releases/download/v0.8.5/MARATONE-linux-x64.tar.gz) | 在文件所在目录执行 `chmod +x MARATONE-x86_64.AppImage`，再双击运行。 |
-| Android 8.0+ | [APK v0.8.4](https://github.com/yasneg616/maratone/releases/download/v0.8.4/MARATONE-android.apk) | 在手机上打开 `.apk`，按提示安装。v0.8.4 和更早的版本要先卸载一次，会清除本机数据；之后的新版可以直接覆盖安装。 v0.8.5 的 Android 版稍后补上。 |
+| Android 8.0+ | [APK](https://github.com/yasneg616/maratone/releases/download/v0.8.5/MARATONE-android.apk) | 在手机上打开 `.apk`，按提示安装。v0.8.4 和更早的版本要先卸载一次，会清除本机数据；之后的新版可以直接覆盖安装。 |
 
 - 只有网易云音乐、QQ 音乐和酷狗音乐。Spotify 和 Apple Music 依赖 Windows 的 WebView2，「音源通道」依赖 Windows 的媒体会话。
 - macOS 版没有开发者签名，第一次打开需要在「系统设置 › 隐私与安全性」里允许。
