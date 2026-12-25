@@ -348,7 +348,7 @@ MARATONE 是一台**中继终端**，每个平台是一个**中继节点**：
 - `src/overlay.ts`：告诉系统正在放什么（Windows 音量旁的面板、锁屏、媒体键）。Android 用自己的通知。
 - `desktop/latest.cjs`、`android/shell/update.js`：查新版本，两边共用。
 - `android/shell/older.js`、`android/shell/start.js`：旧手机的 WebView。88 到 104 缺的方法和样式（`:has()`、`@container`、`cqw`、`translate`）在启动时补上；更旧的、或启动就出错的，显示一页说明，不再是黑屏。`node android/test.cjs old` 比对两边的版面。
-- `src/arc.tsx` 的平面墙在内存里画，每张画面只整张拷几次，再由显卡一次弯成拱形（没有显卡时自己算）。不要一块一块地从一张 canvas 拷到另一张：有手机每拷一次要 5 毫秒，换一次画面停了一分钟（#11）。
+- `src/arc.tsx` 的墙在内存里画（`pen`），换画面时整张拷，不要一块一块地从一张 canvas 拷到另一张：有手机每拷一次要 5 毫秒，换一次画面停了一分钟（#11）。平台的封面来自别的网站，画上去以后这张 canvas 既不能读（`getImageData`）也不能交给显卡（`texImage2D`），所以弯成拱形只能用 `drawImage`；太慢时柱子自动变宽。
 - 手机上的 `:hover` 只在按住时算数（`android/vite.config.mjs`），不然点过的按钮会一直是黑的（#12）。
 - `src/breaks.ts`：播一段停一下。两分钟里停了三次就提示，并给一颗换低一档音质的键（不会自己换）；慢速服务器试过，只有传得比播放慢才会这样，断线重连听不出来。
 - `src/folders.tsx`、`desktop/library.cjs`、`desktop/tags.cjs`：本机音乐文件夹。标签是自己读的（ID3、FLAC、Ogg、MP4、WAV），没有运行时依赖；只有主进程读文件夹，页面拿到的是每首歌的 `file://` 地址；歌曲编号是负数，不会和平台的混在一起。Android 上是同一份代码：`android/shell/files.js` 顶替 `node:fs`，背后是 `Files.java`（系统的选文件夹窗口，只读得到被选中的文件夹）。

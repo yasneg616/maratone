@@ -10,6 +10,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { chromium, _android } = require('playwright-core')
 const chinese = require('../test-chinese.cjs')
+const { lit } = require('./points.cjs')
 const { songs } = require('../test-music.cjs')
 
 const APP = 'local.maratone.player'
@@ -797,63 +798,89 @@ async function test(part) {
     assert.ok(await key.evaluate((e) => e.matches(':hover')))
     assert.equal(await colour(), before)
   }
-  /** The immersive wall while its picture changes: whole pictures go from one canvas into
-      another, and few of them. Once there were thousands for each frame, and a phone that
-      took 5 ms for one stood still for a minute (#11). */
+  /** The immersive wall while its picture changes. Once it took thousands of copies from
+      one canvas into another for each frame, and a phone that needs 5 ms for one stood
+      still for a minute (#11). The cover comes from another site here, as those of the
+      platforms do: such a picture may be drawn, but neither read nor given to a shader. */
   async function wall() {
-    await page.route(ORIGIN + '/net/**', (route) =>
-      route.fulfill({ status: 502, headers: { 'x-failed': '1' } }),
+    await keys()
+    const cover = 'https://p1.music.126.net/7.jpg'
+    await page.route('https://p1.music.126.net/**', (route) =>
+      route.fulfill({
+        contentType: 'image/jpeg',
+        body: fs.readFileSync(
+          path.join(__dirname, 'app/src/main/assets/1.jpg'),
+        ),
+      }),
+    )
+    // before every start: what was on until then is written down when the page goes
+    await page.addInitScript(
+      (song) => {
+        const { title, artist, duration } = song
+        localStorage.setItem(
+          'cloud-recent',
+          JSON.stringify([{ title, artist, duration, position: 0, song }]),
+        )
+      },
+      { ...SONG, cover },
     )
     await page.addInitScript(() => {
       const draw = CanvasRenderingContext2D.prototype.drawImage
-      window.copies = []
-      let now = 0
+      window.pictures = []
+      let copies = 0
+      let took = 0
       CanvasRenderingContext2D.prototype.drawImage = function (from, ...rest) {
-        if (from instanceof HTMLCanvasElement && document.querySelector('.arc'))
-          now++
-        return draw.call(this, from, ...rest)
+        const wall =
+          from instanceof HTMLCanvasElement && document.querySelector('.arc')
+        const began = performance.now()
+        if (wall) copies++
+        // as on the phone of the report
+        while (wall && window.slow && performance.now() - began < 5);
+        draw.call(this, from, ...rest)
+        if (wall) took += performance.now() - began
       }
       const count = () => {
-        if (now) copies.push(now)
-        now = 0
+        if (copies) pictures.push({ copies, took, at: performance.now() })
+        copies = took = 0
         requestAnimationFrame(count)
       }
       requestAnimationFrame(count)
     })
-    await keys()
-    // on the graphics chip, and where that lets go of it
-    for (const lost of [false, true]) {
+    for (const slow of [false, true]) {
       await page.reload()
       await page.waitForSelector('h1', { state: 'attached' })
       await page.waitForTimeout(1500)
+      await page.evaluate((slow) => (window.slow = slow), slow)
       await press('播放')
       await moving()
       await press('沉浸模式')
       await page.waitForSelector('.arc[data-phase="on"]')
-      if (lost)
-        await page.evaluate(() =>
-          document
-            .querySelector('.arc-wall')
-            .getContext('webgl')
-            .getExtension('WEBGL_lose_context')
-            .loseContext(),
-        )
       // two changes, and what follows them
       await page.waitForTimeout(18000)
-      const all = await page.evaluate(() => copies)
-      console.log(
-        all.length,
-        'pictures, at most',
-        Math.max(...all),
-        'copies each',
+      const all = await page.evaluate(() => pictures)
+      const most = Math.max(...all.map((p) => p.copies))
+      const long = Math.max(...all.map((p) => p.took))
+      const later = Math.max(
+        ...all.filter((p) => p.at > all[0].at + 4000).map((p) => p.took),
       )
-      assert.ok(all.length > 100, 'the wall stands still')
-      assert.ok(Math.max(...all) < 12)
-      const walls = await page
-        .locator('.arc-wall:not([hidden])')
-        .evaluateAll((all) => all.map((e) => e.getBoundingClientRect().height))
-      assert.deepEqual(walls, [await page.evaluate(() => innerHeight)])
-      await shot(lost ? 'wall-lost' : 'wall')
+      console.log(
+        `${all.length} pictures${slow ? ' where a copy takes 5 ms' : ''}, at most ${most} copies and ${Math.round(long)} ms each, later ${Math.round(later)} ms`,
+      )
+      // the bend takes one for every two pixels of the wall, and a change three more
+      const columns = await page.evaluate(
+        () => Math.ceil((innerWidth * devicePixelRatio) / 3 / 2) + 1,
+      )
+      assert.ok(most <= columns + 8, 'too many copies')
+      if (slow) assert.ok(long < 1600 && later < 300, 'it stands still')
+      else assert.ok(all.length > 100, 'the wall stands still')
+      assert.equal(
+        await page.evaluate(() => document.querySelector('.arc-sub').innerText),
+        SONG.artist + ' · 网易云音乐',
+      )
+      await shot(slow ? 'wall-slow' : 'wall')
+      const seen = lit(await page.screenshot())
+      console.log('The wall is lit at', seen, 'of 4000 points')
+      assert.ok(seen >= 200, 'there is nothing on the wall')
     }
   }
   /** Phones that nobody brought up to date: the page looks there as it does in a new
