@@ -1652,10 +1652,21 @@ async function test(part) {
     const session = await shell('dumpsys media_session')
     assert.match(session, new RegExp(LINES[2][0].slice(0, 30)))
     assert.match(session, /桌面歌词/)
-    // locked, every touch goes through to what is under them
-    await page.evaluate(() => shell.command('lock'))
-    await page.waitForTimeout(1000)
+    // locked, every touch goes through to what is under them, and it is said for a
+    // moment how to undo it
+    const dp = +/\d+/.exec(await shell('wm density'))[0] / 160
+    // the keys have gone by themselves
+    await page.waitForTimeout(5000)
+    await shell(`input tap ${x} ${y + 300}`)
+    await page.waitForTimeout(700)
+    const { x: left, bottom } = await frame()
+    await shell(
+      `input tap ${Math.round(left + 265 * dp)} ${Math.round(bottom - 22 * dp)}`,
+    )
+    await page.waitForTimeout(1200)
     assert.equal((await frame()).loose, false)
+    await shot('over-hint')
+    await page.waitForTimeout(5000)
     await shot('over-locked')
     await page.evaluate(() => shell.command('words'))
     await page.waitForTimeout(1000)

@@ -114,7 +114,8 @@ class Words {
         keys.setOrientation(LinearLayout.VERTICAL);
         keys.setVisibility(View.GONE);
         DisplayMetrics screen = context.getResources().getDisplayMetrics();
-        int wide = Math.min(px(322), Math.min(screen.widthPixels, screen.heightPixels));
+        int wide = Math.min(px(322),
+                Math.min(screen.widthPixels, screen.heightPixels) - 2 * bar.edge);
         name.setMinHeight(px(28));
         keys.addView(name, new LinearLayout.LayoutParams(
                 wide, LinearLayout.LayoutParams.WRAP_CONTENT));
@@ -125,8 +126,12 @@ class Words {
         box.setOrientation(LinearLayout.VERTICAL);
         box.addView(bar, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        box.addView(keys, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams foot = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        // as far from the edge as the bar itself
+        foot.leftMargin = bar.edge;
+        foot.rightMargin = bar.edge;
+        box.addView(keys, foot);
     }
 
     private void toggle() {
@@ -415,7 +420,7 @@ class Words {
             room -= most;
             above = set("//" + text.toUpperCase(Locale.ROOT), top, most, room);
             // more than on a computer, where it is about half: this screen is small
-            float small = Math.max(10 * dp, top.getTextSize() * 0.62f)
+            float small = Math.max(12 * dp, top.getTextSize() * 0.62f)
                     * (float) look.optDouble("sub", 1);
             below = sub.isEmpty() ? null : set(sub, low, small, room);
             float size = top.getTextSize();
@@ -429,26 +434,30 @@ class Words {
 
         /** In one line, a little smaller if that is all it takes; or else in two. */
         private StaticLayout set(String words, TextPaint paint, float most, float room) {
-            float size = most;
+            for (float size = most; size > most * 0.8f; size -= dp / 2) {
+                paint.setTextSize(size);
+                float wide = Layout.getDesiredWidth(words, paint) + 1;
+                if (wide <= room) return lay(words, paint, wide, 1);
+            }
+            float size = most * 0.9f;
             paint.setTextSize(size);
-            while (size > most * 0.75f && Layout.getDesiredWidth(words, paint) > room)
+            while (size > most * 0.65f && lay(words, paint, room, 9).getLineCount() > 2)
                 paint.setTextSize(size -= dp / 2);
-            StaticLayout in = lay(words, paint, (int) Math.ceil(
-                    Math.min(room, Layout.getDesiredWidth(words, paint) + 1)));
-            if (in.getLineCount() < 2) return in;
+            StaticLayout in = lay(words, paint, room, 2);
             float widest = 0;
             for (int i = 0; i < in.getLineCount(); i++)
                 widest = Math.max(widest, in.getLineWidth(i));
-            return lay(words, paint, (int) Math.ceil(Math.min(room, widest + 1)));
+            return lay(words, paint, Math.min(room, widest + 1), 2);
         }
 
-        private StaticLayout lay(String words, TextPaint paint, int width) {
-            return StaticLayout.Builder.obtain(words, 0, words.length(), paint, width)
+        private StaticLayout lay(String words, TextPaint paint, float width, int lines) {
+            return StaticLayout.Builder
+                    .obtain(words, 0, words.length(), paint, (int) Math.ceil(width))
                     .setAlignment(centred()
                             ? Layout.Alignment.ALIGN_CENTER : Layout.Alignment.ALIGN_NORMAL)
                     .setIncludePad(false)
                     .setBreakStrategy(Layout.BREAK_STRATEGY_BALANCED)
-                    .setMaxLines(2)
+                    .setMaxLines(lines)
                     .setEllipsize(TextUtils.TruncateAt.END)
                     .build();
         }
@@ -471,11 +480,8 @@ class Words {
         }
 
         private int colour(String name, int otherwise) {
-            try {
-                return Color.parseColor(look.optString(name));
-            } catch (IllegalArgumentException e) {
-                return otherwise;
-            }
+            String said = look.optString(name);
+            return said.matches("#[0-9a-fA-F]{6}") ? Color.parseColor(said) : otherwise;
         }
 
         @Override
