@@ -189,6 +189,12 @@ async function test(fx) {
     const strip = p.locator('.queued-strip')
     await strip.getByText('曲目9').waitFor()
     assert.equal(await strip.getAttribute('role'), 'status')
+    // it is written from left to right, and what is not there yet cannot be pressed
+    await p.waitForFunction(() => {
+      const key = document.querySelector('.queued-strip button')
+      const r = key.getBoundingClientRect()
+      return document.elementFromPoint(r.right - 2, r.y + r.height / 2) === key
+    })
     await strip.getByRole('button', { name: '撤销' }).click()
     await p.waitForFunction(
       () => !document.querySelector('.queued-strip').textContent,
