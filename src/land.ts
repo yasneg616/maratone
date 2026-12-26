@@ -5,7 +5,11 @@
    slabs, and then one after the other until the ring is full.
    Here the bass drum says when: each hit puts in the next piece. When nothing is left to
    do the ring lights up once, and the next one begins with other borders. The snare
-   chips splinters off. */
+   chips splinters off.
+   A heavy hit now and then damages the picture for four pictures or so: blocks have the
+   other colour, strips show the ring from somewhere else, or a slab loses its picture.
+   Then all is as before. The damage is only on what is seen (`out`): where a line is sung
+   the ring shows what is under it (`bare`), so the words stay whole. */
 
 /** columns round, and rows from the cover outwards; the slabs end at BODY */
 export const A = 720
@@ -82,6 +86,12 @@ const FLASH = 3
 /** hits for which a full ring stays as it is */
 const STAY = 2
 
+/** Of the heavy hits every fourth does damage, or the first after so many pictures: about
+    every two seconds. */
+const HEAVY = 0.55
+const FOURTH = 4
+const LONG = 24 * 2.2
+
 type Slab = {
   a: number
   w: number
@@ -104,6 +114,14 @@ type Stray = {
   ends: number[]
   tone: number
 }
+/** Damage: after `wait` pictures it is there for `life` of them. `n`: which one it is. */
+type Fault = {
+  wait: number
+  life: number
+  n: number
+  draw(out: Uint8Array, was: Uint8Array, n: number): void
+}
+type Kind = 'swap' | 'tear' | 'cut'
 /** How much is seen of a hit (settings): pieces for each hit, and splinters. */
 const FORCE: Record<string, [pieces: number, splinters: number]> = {
   s: [0.5, 0.5],
@@ -130,6 +148,14 @@ export class Land {
   private saved = 0
   private next = 0
   private rounds = 0
+  /** heavy hits do damage (界面动效) */
+  faulty = false
+  private faults: Fault[] = []
+  /** heavy hits, and pictures, since the last damage */
+  private hits = 0
+  private since = 0
+  private kind?: Kind
+  private kinds: Kind[] = []
 
   /** `calm`: without the flash */
   constructor(
@@ -216,8 +242,9 @@ export class Land {
   }
   /** Everything there is: the one picture of a ring that stands still. */
   settle() {
-    if (this.flash) this.changed = true
+    if (this.flash || this.faults.length) this.changed = true
     this.flash = 0
+    this.faults = []
     this.opening = false
     this.put(this.todo.length)
   }
@@ -235,7 +262,96 @@ export class Land {
       this.opening = false
       // whoever wants to see little of it is spared the light
       this.flash = size === 's' ? 0 : FLASH
+      this.faults = []
     }
+    if (this.flash || !this.faulty || size === 's' || power < HEAVY) return
+    if (++this.hits < FOURTH && this.since < LONG) return
+    this.damage(power)
+  }
+  /** The three kinds in turn, in another order each round, and none twice in a row. */
+  private damage(power: number) {
+    this.hits = this.since = 0
+    const there = this.mix(this.slabs.filter((s) => s.at >= 0))
+    const some = there.slice(0, power > 0.85 ? 2 : 1)
+    if (!this.kinds.length) {
+      this.kinds = this.mix<Kind>(['swap', 'tear', 'cut'])
+      if (this.kinds[0] === this.kind) this.kinds.reverse()
+    }
+    this.kind = this.kinds.shift()
+    if (this.kind === 'swap') some.forEach((s) => this.swap(s))
+    else if (this.kind === 'tear') this.tear(there[0], power)
+    else some.forEach((s) => this.cut(s))
+    this.changed = true
+  }
+  private fault(life: number, draw: Fault['draw'], wait = 0) {
+    this.faults.push({ wait, life, n: -1, draw })
+  }
+  /** Blocks side by side, further and further out, have the other colour. */
+  private swap(s: Slab) {
+    let a = s.a + this.int(0, s.w)
+    let r = this.int(0, 10)
+    for (let i = 0; r < BODY - 2; i++) {
+      const w = this.int(14, 58)
+      const h = this.int(3, 10)
+      const [x, y] = [a - (w >> 1), r]
+      const other = [ACID, ACID, ACID, SCAN, DOTS][this.int(0, 4)]
+      this.fault(
+        this.int(2, 4),
+        (out, was) => {
+          for (let q = y; q < Math.min(BODY, y + h); q++)
+            for (let k = 0; k < w; k++) {
+              const c = q * A + wrap(x + k)
+              if (was[c]) out[c] = was[c] === FAC ? other : FAC
+            }
+        },
+        i >> 2,
+      )
+      a += this.int(-(w >> 1), w >> 1) + this.int(-12, 12)
+      if (this.r() < 0.72) r += h
+    }
+  }
+  /** Strips show the ring from somewhere else, from another place in every picture. */
+  private tear(s: Slab, power: number) {
+    const mid = s.a + (s.w >> 1) + this.int(-30, 30)
+    for (let r = this.int(1, 7); r < BODY;) {
+      const h = this.int(2, 6)
+      const w = this.int(110, power > 0.85 ? 330 : 230)
+      const [x, y] = [mid - (w >> 1) + this.int(-50, 50), r]
+      const life = this.int(2, 4)
+      const from = Array.from(
+        { length: life },
+        () => this.int(18, 90) * (this.r() < 0.5 ? 1 : -1),
+      )
+      this.fault(life, (out, was, n) => {
+        for (let q = y; q < Math.min(BODY, y + h); q++)
+          for (let k = 0; k < w; k++)
+            out[q * A + wrap(x + k)] =
+              // the edge that it was cut out along
+              q === y ? CLEAR : was[q * A + wrap(x + k + from[n])]
+      })
+      r += h + this.int(1, 8)
+    }
+  }
+  /** A slab is of one colour, then only its lines are left: the light of a new ring, on
+      one piece of it. */
+  private cut(s: Slab) {
+    const inner = this.int(4, 20)
+    const outer = this.int(26, 38)
+    this.fault(4, (out, was, n) => {
+      for (let r = 0; r < BODY + 3; r++)
+        for (let k = s.lead[r]; k < s.w - s.tail[r]; k++) {
+          const c = r * A + wrap(s.a + k)
+          if (!n) out[c] = was[c] === ACID ? FAC : ACID
+          else if (r >= inner && r < inner + 6) out[c] = WEAVE
+          else if (r >= outer && r < outer + (n > 1 ? 2 : 5))
+            out[c] = n > 1 ? PALE : SCAN
+          else
+            out[c] =
+              ((r + n * 2) * 7) % 5 < 2 && ((k >> 4) * 13 + r + n) % 7 < 5
+                ? DIM
+                : CLEAR
+        }
+    })
   }
   /** The snare: splinters in the other colour, and notches. */
   chip(power: number, size = 'm') {
@@ -264,6 +380,16 @@ export class Land {
   /** One picture on. True while something goes on by itself. `alone`: nothing can be
       heard, so it keeps a time of its own. */
   step(playing: boolean, alone: boolean, dt: number, size = 'm') {
+    this.since++
+    const busy = this.build(playing, alone, dt, size)
+    if (!this.faults.length) return busy
+    for (const f of this.faults) f.wait > 0 ? f.wait-- : f.n++
+    this.faults = this.faults.filter((f) => f.n < f.life)
+    // also the picture in which the last of it is gone
+    this.changed = true
+    return true
+  }
+  private build(playing: boolean, alone: boolean, dt: number, size: string) {
     if (this.flash) {
       this.flash--
       this.changed = true
@@ -329,6 +455,9 @@ export class Land {
       for (let r = s.r0; r < s.r1; r++)
         for (let k = s.ends[r - s.r0]; k < s.w - s.ends[r - s.r0 + 1]; k++)
           out[r * A + wrap(s.a + k)] = s.tone
+    if (!this.faults.length) return
+    const was = out.slice()
+    for (const f of this.faults) if (f.n >= 0) f.draw(out, was, f.n)
   }
   private solid(out: Uint8Array) {
     const gap = this.int(0, A)

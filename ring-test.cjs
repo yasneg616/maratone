@@ -1,5 +1,6 @@
 // What is on the ring (src/land.ts), without drawing anything: nothing on it ever moves,
-// each hit puts in the next piece, a full one begins anew, and it comes to rest. Then the
+// each hit puts in the next piece, a full one begins anew, a heavy one now and then
+// damages the picture for a moment, and it comes to rest. Then the
 // ring itself on a computer without a graphics card (src/rings.tsx), and the cover on its
 // way to the ring and back (src/burst.ts).
 const assert = require('node:assert/strict')
@@ -76,7 +77,8 @@ for (let seed = 1; seed < 40; seed++) {
   const { out, bare } = picture(land)
   assert.deepEqual(bare, before.bare)
   out.forEach((t, i) => {
-    if (t !== before.out[i]) assert.ok(before.bare[i] === FAC || before.bare[i] === ACID)
+    if (t !== before.out[i])
+      assert.ok(before.bare[i] === FAC || before.bare[i] === ACID)
   })
   // whoever wants little of it gets less, and no light
   const pieces = (size) => {
@@ -101,6 +103,82 @@ for (let seed = 1; seed < 40; seed++) {
   land.settle()
   assert.equal(land.changed, false)
   assert.ok(covered(still) > 0.6)
+}
+// ── the damage of the heavy drums ──
+for (let seed = 1; seed < 30; seed++) {
+  const land = new Land(dice(seed))
+  while (land.step(true, false, TICK));
+  land.kick(0.7)
+  land.step(true, false, TICK)
+  /** How many cells look different from what is under them, and for how many pictures. */
+  const after = (power, size) => {
+    const before = picture(land)
+    land.kick(power, size)
+    // a full ring has its light instead
+    if (land.flash) {
+      while (land.flash) land.step(true, false, TICK)
+      assert.equal(land.faults.length, 0)
+      return
+    }
+    // the piece that this hit puts in is no damage
+    const seen = []
+    while (land.step(true, false, TICK)) {
+      assert.ok(seen.length < 12, 'It never ends')
+      const { out, bare } = picture(land)
+      seen.push([out.filter((t, i) => t !== bare[i]).length, bare])
+    }
+    // nothing under it is touched, and in the end all of it is gone
+    for (const [, bare] of seen) assert.deepEqual(bare, seen[0][1])
+    const { out, bare } = picture(land)
+    assert.deepEqual(
+      out.filter((t, i) => t !== bare[i]),
+      before.out.filter((t, i) => t !== before.bare[i]),
+    )
+    return seen
+  }
+  // none while it is off, and none for whoever wants to see little
+  for (let i = 0; i < 9; i++) assert.ok(!after(1)?.length)
+  land.faulty = true
+  for (let i = 0; i < 9; i++) assert.ok(!after(1, 's')?.length)
+  // of heavy hits in a row every fourth, of weak ones none
+  land.hits = land.since = 0
+  const kinds = []
+  for (let i = 1; kinds.length < 8; i++) {
+    assert.ok(i < 80)
+    land.since = 0
+    const were = land.hits
+    const seen = after(i % 3 ? 0.9 : 0.4)
+    if (!seen?.length) continue
+    assert.equal(were, 3)
+    assert.ok(seen.length >= 3 && seen.length < 9, seen.length + ' pictures')
+    assert.ok(Math.max(...seen.map(([n]) => n)) > 150)
+    kinds.push(land.kind)
+  }
+  assert.ok(
+    kinds.every((k, i) => k !== kinds[i - 1]),
+    kinds.join(),
+  )
+  for (const i of [0, 3]) assert.equal(new Set(kinds.slice(i, i + 3)).size, 3)
+  // after a while without any the first one is enough
+  land.hits = 0
+  land.since = 24 * 3
+  while (!land.todo.length && land.stay < 1) after(1)
+  land.hits = 0
+  land.since = 24 * 3
+  assert.ok(after(0.6)?.length)
+  // paused in the middle of it, it still comes to its end; switched off, at once
+  const heavy = () => {
+    land.hits = 0
+    land.since = 99
+    land.kick(0.7)
+  }
+  while (!land.faults.length) heavy()
+  let n = 0
+  while (land.step(false, false, TICK)) assert.ok(++n < 12)
+  while (!land.faults.length) heavy()
+  land.settle()
+  assert.equal(land.faults.length, 0)
+  assert.ok(land.changed)
 }
 // where nothing can be heard it keeps a time of its own
 const alone = new Land(dice(5))

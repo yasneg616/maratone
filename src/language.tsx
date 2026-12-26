@@ -333,7 +333,7 @@ const messages: Record<string, [string, string, string, string]> = {
   "沉浸模式播放 MV": ["Music videos in immersive mode","沉浸模式播放 MV","没入モードで MV を再生","몰입 모드에서 MV 재생"],
   "歌曲有 MV 时投在拱形屏幕上。": ["Shown on the arch when the song has one.","歌曲有 MV 時投在拱形螢幕上。","MV がある曲はアーチに映します。","MV가 있는 곡은 아치에 비춥니다."],
   "界面动效": ["Interface effects","介面動效","画面の演出","화면 효과"],
-  "故障、马赛克和换行动画，方块和封面的跳动也算。圆环不受影响。": ["Glitches, mosaics and line changes, and the jumps of the block and the cover. The ring is not affected.","故障、馬賽克和換行動畫，方塊和封面的跳動也算。圓環不受影響。","グリッチ、モザイク、歌詞の切り替え、ブロックとジャケットの動き。リングには影響しません。","글리치, 모자이크, 가사 전환, 블록과 커버의 움직임. 링에는 영향이 없습니다."],
+  "故障、马赛克和换行动画，方块和封面的跳动也算。圆环照样跟着鼓点拼起来，只是没有故障。": ["Glitches, mosaics and line changes, and the jumps of the block and the cover. The ring is still built on the beat, only without glitches.","故障、馬賽克和換行動畫，方塊和封面的跳動也算。圓環照樣跟著鼓點拼起來，只是沒有故障。","グリッチ、モザイク、歌詞の切り替え、ブロックとジャケットの動き。リングはビートに合わせて組み上がりますが、グリッチは出ません。","글리치, 모자이크, 가사 전환, 블록과 커버의 움직임. 링은 계속 비트에 맞춰 채워지며 글리치만 나오지 않습니다."],
   "关闭时留在托盘": ["Close to tray","關閉時留在系統匣","閉じてもトレイに残す","닫아도 트레이에 남기기"],
   "点关闭按钮只隐藏窗口，音乐继续播放。从托盘图标退出。": ["Closing hides the window and the music goes on. Quit from the tray icon.","按關閉鈕只隱藏視窗，音樂繼續播放。從系統匣圖示結束。","閉じるとウィンドウだけ隠れ、再生は続きます。終了はトレイから。","닫으면 창만 숨고 재생은 계속됩니다. 종료는 트레이 아이콘에서."],
   "跟随系统": ["System default","跟隨系統","システムに合わせる","시스템 기본값"],

@@ -31,7 +31,8 @@ import { onTail, pushedBy, tailRoom } from './tail'
    of blue and yellow with black between them, splinters in them, and loose arcs
    beyond the rim. The disc drifts smoothly, and nothing on it moves: on a clock of 24
    ticks a second things are there, or gone, or of another colour. On the bass drum the
-   next piece comes, on the snare splinters. Where the music cannot be heard the ring
+   next piece comes, on the snare splinters, and a heavy hit now and then damages the
+   picture for a moment. Where the music cannot be heard the ring
    keeps a time of its own.
    The picture is printed on a very shallow funnel that is seen as if through a
    long lens: the cover lies at its far end, the rim comes only a little nearer,
@@ -946,8 +947,9 @@ export function Rings(props: {
     /** One tick of the scene. False when the picture did not change. */
     const tick = () => {
       const { seed, playing, ratio } = now.current
-      // The ring's movement is its own: 界面动效 only takes the faults of a new line
-      // from it. It stands still where 圆环跟着鼓点跳 is off as well.
+      // The ring's movement is its own: 界面动效 only takes the faults from it, those of a
+      // new line and those of the heavy drums. It stands still where 圆环跟着鼓点跳 is off
+      // as well.
       moving = motionOn() || (setting('beat') && !lessMotion())
       if (!land || cut !== seed) {
         // a card that is slow would show the light for far too long
@@ -963,6 +965,8 @@ export function Rings(props: {
         camera.rest(ratio)
       } else {
         const size = choice('beat-size')
+        // a card that is slow would show them for far too long
+        land.faulty = motionOn() && !level
         busy = land.step(playing, !kept, TICK / 1000, size)
         wear.step(rot)
       }
