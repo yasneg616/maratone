@@ -631,6 +631,10 @@ async function test() {
     )
 
     // ── what a report holds of a slow computer ──
+    // paused: a song that ends meanwhile would write a line between the stops
+    if (!(await p.evaluate(() => document.querySelector('audio').paused)))
+      await play.click()
+    await p.waitForFunction(() => document.querySelector('audio').paused)
     const steps = await p.evaluate(async () => {
       const wait = (ms) => new Promise((done) => setTimeout(done, ms))
       const last = () => JSON.parse(localStorage.getItem('steps')).steps
