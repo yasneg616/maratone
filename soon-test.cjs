@@ -263,12 +263,17 @@ async function test() {
     assert.equal((await net()).length, 8)
 
     // in random order it is the one that comes
-    await button('播放').click()
     const turn = p.locator('.mode')
     const way = async (name) => {
       while (!(await turn.innerText()).includes(name)) await turn.click()
     }
+    // Paused this near the end, the song asks for the next one as soon as it goes on,
+    // and a slow computer does that before random order is chosen: what was asked
+    // for in order would be counted as this round's. So it starts where nothing is
+    // asked for yet.
+    await p.evaluate(() => (document.querySelector('audio').currentTime = 0))
     await way('随机播放')
+    await button('播放').click()
     for (let i = 0; i < 3; i++) {
       const [before, n] = [await title(), (await net()).length]
       await near(6)
