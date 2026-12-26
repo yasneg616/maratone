@@ -1,3 +1,5 @@
+import { placeDesk } from './desk'
+import { systemStill } from './still'
 import { Drawer, Head } from './drawer'
 import { pullOut, reprint } from './pull'
 import { LanguageSelect, tr } from './language'
@@ -506,7 +508,41 @@ function Reset() {
 
 const hits = { s: '小', m: '标准', l: '大' }
 const names = { corner: '左上角', arm: '圆环上的唱针' }
-const sides = { left: '靠左', center: '居中' }
+const sides = { left: '靠左', center: '居中', right: '靠右' }
+const spots = {
+  tl: '左上',
+  tc: '上方居中',
+  tr: '右上',
+  ml: '左侧居中',
+  mc: '正中间',
+  mr: '右侧居中',
+  bl: '左下',
+  bc: '下方居中',
+  br: '右下',
+}
+/** Nine places on the screen for the desktop lyrics, as they lie there. */
+function Spots() {
+  const at = useChoice('desk-spot')
+  return (
+    <Row
+      label={tr('桌面歌词位置')}
+      hint={tr('点一格就放到屏幕的那个位置，之后歌词贴着那一边变长变短。')}
+    >
+      <span className="spots" role="group" aria-label={tr('桌面歌词位置')}>
+        {Object.entries(spots).map(([spot, name]) => (
+          <button
+            key={spot}
+            type="button"
+            aria-label={tr(name)}
+            title={tr(name)}
+            aria-pressed={at === spot}
+            onClick={() => placeDesk(spot)}
+          />
+        ))}
+      </span>
+    </Row>
+  )
+}
 const openings = { full: '完整 · 11 秒', short: '精简 · 3 秒', off: '不播放' }
 /** Where the music of this computer lies. */
 function Folders() {
@@ -665,6 +701,7 @@ function Sheet({ report }: { report: () => void }) {
         >
           <SizeSlider id="desk-sub" />
         </Row>
+        {!phone && <Spots />}
         <Pick name="desk-align" names={sides} label={tr('桌面歌词对齐')} />
         <Switch
           name="desk-lock"
@@ -725,6 +762,15 @@ function Sheet({ report }: { report: () => void }) {
             '唱针：歌名带透视，贴着圆环内壁从封面伸出来。竖屏太窄，仍在左上角。',
           )}
         />
+        {systemStill() && (
+          <Switch
+            name="fx-anyway"
+            label={tr('系统关掉了动画，这里仍然播放')}
+            hint={tr(
+              '系统设置里的动画关着，所以播放器也是静止的。打开后，只有播放器会动，系统不受影响。',
+            )}
+          />
+        )}
         <Switch
           name="fx"
           label={tr('界面动效')}

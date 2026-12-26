@@ -11,6 +11,8 @@ const W = 1040
 const H = 290
 // what it was up to v0.8.5
 const LOW = 230
+/** top, middle or bottom, and left, centre or right */
+const SPOT = /^[tmb][lcr]$/
 const colour = (v, fallback) =>
   typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : fallback
 const text = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '')
@@ -42,27 +44,45 @@ module.exports = function lyrics(win) {
   let pane = null
   let last = null
 
-  // Where it was left, if that is still on a screen; else bottom centre.
-  function place() {
+  /** The edge or corner it was put at: the words keep to that side of the window. */
+  let spot = ''
+  /** About where the words are in a window at this place. */
+  const words = ({ x, y }) => ({
+    x: Math.round(x + ({ l: 200, r: W - 200 }[spot[1]] ?? W / 2)),
+    y: Math.round(y + ({ t: 60, b: H - 60 }[spot[0]] ?? H / 2)),
+  })
+  function there(display) {
+    const { x, y, width, height } = display.workArea
+    return {
+      x: Math.round(x + (width - W) * { l: 0, c: 0.5, r: 1 }[spot[1]]),
+      y: Math.round(y + (height - H) * { t: 0, m: 0.5, b: 1 }[spot[0]]),
+    }
+  }
+  function left() {
     try {
-      const { x, y: top, h = LOW } = JSON.parse(fs.readFileSync(file, 'utf8'))
+      const at = JSON.parse(fs.readFileSync(file, 'utf8'))
+      const { x, y: top, h = LOW } = at
       const y = top + h - H
-      if (Number.isInteger(x) && Number.isInteger(y)) {
-        const area = screen.getDisplayMatching({
-          x,
-          y,
-          width: W,
-          height: H,
-        }).workArea
-        if (
-          x > area.x - W / 2 &&
-          x < area.x + area.width - W / 2 &&
-          y >= area.y - H / 2 &&
-          y < area.y + area.height - H / 2
-        )
-          return { x, y }
-      }
+      spot = SPOT.test(at.spot) ? at.spot : ''
+      if (Number.isInteger(x) && Number.isInteger(y)) return { x, y }
     } catch {}
+  }
+  // Where it was left, if that is still on a screen; else where it was put, or bottom
+  // centre.
+  function place() {
+    const at = left()
+    if (at) {
+      const { x, y } = words(at)
+      const area = screen.getDisplayNearestPoint({ x, y }).workArea
+      if (
+        x > area.x &&
+        x < area.x + area.width &&
+        y >= area.y &&
+        y < area.y + area.height
+      )
+        return at
+    }
+    if (spot) return there(screen.getPrimaryDisplay())
     const area = screen.getPrimaryDisplay().workArea
     return {
       x: Math.round(area.x + (area.width - W) / 2),
@@ -77,8 +97,10 @@ module.exports = function lyrics(win) {
   }
   function save(own) {
     const [x, y] = own.getPosition()
-    fs.writeFile(file, JSON.stringify({ x, y, h: H }), () => {})
+    keep({ x, y })
   }
+  const keep = ({ x, y }) =>
+    fs.writeFile(file, JSON.stringify({ x, y, h: H, spot }), () => {})
   function tell() {
     if (!win.isDestroyed()) win.webContents.send('lyrics:state', !!pane)
   }
@@ -133,6 +155,19 @@ module.exports = function lyrics(win) {
   }
 
   const fromPlayer = (e) => e.senderFrame === win.webContents.mainFrame
+  // On the screen where the words are now, or would be.
+  ipcMain.on('lyrics:place', (e, to) => {
+    if (!fromPlayer(e) || !SPOT.test(to)) return
+    const [x, y] = pane ? pane.getPosition() : []
+    const now = pane ? { x, y } : left()
+    const display = now
+      ? screen.getDisplayNearestPoint(words(now))
+      : screen.getPrimaryDisplay()
+    spot = to
+    const at = there(display)
+    pane?.setBounds({ ...at, width: W, height: H })
+    keep(at)
+  })
   const fromPane = (e) => !!pane && e.senderFrame === pane.webContents.mainFrame
   ipcMain.handle('lyrics:state', (e) => fromPlayer(e) && !!pane)
   ipcMain.on('lyrics:open', (e, on) => {

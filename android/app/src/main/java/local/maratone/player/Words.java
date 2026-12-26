@@ -200,8 +200,11 @@ class Words {
         return look.optBoolean("lock");
     }
 
-    private boolean centred() {
-        return "center".equals(look.optString("align"));
+    /** The side the words keep to; `place.x` counts from there. */
+    private int align() {
+        String side = look.optString("align");
+        return "center".equals(side) ? Gravity.CENTER_HORIZONTAL
+            : "right".equals(side) ? Gravity.RIGHT : Gravity.LEFT;
     }
 
     /** What is chosen in the settings; see src/phone.ts. */
@@ -222,7 +225,7 @@ class Words {
             row.setVisibility(View.GONE);
             stay();
         } else if (locked() && row.getVisibility() == View.VISIBLE) open(false);
-        box.setGravity(centred() ? Gravity.CENTER_HORIZONTAL : Gravity.LEFT);
+        box.setGravity(align());
         settle();
         bar.make();
         if (up) windows.updateViewLayout(box, place);
@@ -275,7 +278,7 @@ class Words {
     /** Where it was left the last time, and what it does with a touch. */
     private void settle() {
         DisplayMetrics screen = context.getResources().getDisplayMetrics();
-        place.gravity = Gravity.TOP | (centred() ? Gravity.CENTER_HORIZONTAL : Gravity.LEFT);
+        place.gravity = Gravity.TOP | align();
         place.x = saved.getInt("x-" + side(), 0);
         // under the title that most apps have at their top
         place.y = saved.getInt("y-" + side(), screen.heightPixels / 6);
@@ -331,8 +334,9 @@ class Words {
                     pulled = true;
                     DisplayMetrics screen = getResources().getDisplayMetrics();
                     int free = Math.max(0, screen.widthPixels - getWidth());
-                    int least = centred() ? -free / 2 : 0;
-                    place.x = Math.max(least, Math.min(least + free, wasX + Math.round(x)));
+                    int least = align() == Gravity.CENTER_HORIZONTAL ? -free / 2 : 0;
+                    int by = align() == Gravity.RIGHT ? -Math.round(x) : Math.round(x);
+                    place.x = Math.max(least, Math.min(least + free, wasX + by));
                     place.y = Math.max(0, Math.min(
                             Math.max(0, screen.heightPixels - bar.getHeight()),
                             wasY + Math.round(y)));
@@ -453,8 +457,9 @@ class Words {
         private StaticLayout lay(String words, TextPaint paint, float width, int lines) {
             return StaticLayout.Builder
                     .obtain(words, 0, words.length(), paint, (int) Math.ceil(width))
-                    .setAlignment(centred()
-                            ? Layout.Alignment.ALIGN_CENTER : Layout.Alignment.ALIGN_NORMAL)
+                    .setAlignment(align() == Gravity.CENTER_HORIZONTAL
+                            ? Layout.Alignment.ALIGN_CENTER : align() == Gravity.RIGHT
+                            ? Layout.Alignment.ALIGN_OPPOSITE : Layout.Alignment.ALIGN_NORMAL)
                     .setIncludePad(false)
                     .setBreakStrategy(Layout.BREAK_STRATEGY_BALANCED)
                     .setMaxLines(lines)
@@ -531,7 +536,9 @@ class Words {
             in.setAlpha(Math.round(255 * inked));
             float free = wide - top.getTextSize() - words.getWidth();
             canvas.save();
-            canvas.translate(top.getTextSize() / 2 + (centred() ? free / 2 : 0), y);
+            float before = align() == Gravity.CENTER_HORIZONTAL ? free / 2
+                    : align() == Gravity.RIGHT ? free : 0;
+            canvas.translate(top.getTextSize() / 2 + before, y);
             words.draw(canvas);
             canvas.restore();
         }

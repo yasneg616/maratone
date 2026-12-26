@@ -193,6 +193,46 @@ html.desk-page #root {
 .desk[data-align="center"] .run-bar {
   text-align: center;
 }
+.desk[data-align="right"] .run-bar {
+  text-align: right;
+}
+/* put at an edge of the screen (desktop/lyrics.cjs moves the window there), they keep to
+   that side however long a line is */
+.desk[data-h="l"] {
+  justify-content: flex-start;
+  padding-left: 0;
+}
+.desk[data-h="r"] {
+  justify-content: flex-end;
+  padding-right: 0;
+}
+.desk[data-h="l"] .desk-zone {
+  align-items: flex-start;
+}
+.desk[data-h="r"] .desk-zone {
+  align-items: flex-end;
+}
+.desk[data-v="m"] {
+  align-items: center;
+}
+/* at the top the keys come out below the words, or the words would stand far down */
+.desk[data-v="t"] {
+  align-items: flex-start;
+  padding-top: 10px;
+  padding-bottom: 0;
+}
+.desk[data-v="t"] .desk-zone {
+  flex-direction: column-reverse;
+  padding-top: 30px;
+  padding-bottom: 10px;
+}
+.desk[data-h="r"] .run-bar {
+  transform-origin: 100% 50%;
+  animation-name: run-out-left, run-settle;
+}
+.desk[data-h="r"] .run.out .run-bar {
+  animation-name: run-off-right;
+}
 .run-text {
   display: block;
   overflow: hidden;
@@ -256,6 +296,23 @@ html.desk-page #root {
     clip-path: inset(0 0 0 0);
   }
 }
+@keyframes run-out-left {
+  from {
+    clip-path: inset(0 0 0 100%);
+    background: color-mix(in srgb, var(--paper) 30%, #000);
+  }
+  60% {
+    background: color-mix(in srgb, var(--paper) 75%, #000);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+@keyframes run-off-right {
+  to {
+    clip-path: inset(0 100% 0 0);
+  }
+}
 @keyframes run-settle {
   from {
     transform: scaleX(0.95);
@@ -294,8 +351,6 @@ html[data-fx="off"] .desk *,
 html[data-fx="off"] .desk *::before {
   animation: none !important;
 }
-@media (prefers-reduced-motion: reduce) {
-  .desk * {
-    animation: none !important;
-  }
+html[data-still] .desk * {
+  animation: none !important;
 }

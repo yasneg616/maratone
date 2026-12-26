@@ -9,7 +9,7 @@ import {
 import { Pause, Play, SkipBack, SkipForward } from 'lucide-react'
 import { Key, motionOn } from './frame'
 import { setSize, sizeOf, useScale } from './sizes'
-import { put, setting, useChoice, useSetting } from './store'
+import { choose, put, setting, useChoice, useSetting } from './store'
 import './desk.css'
 
 /**
@@ -45,6 +45,8 @@ type Actions = Record<DeskCommand, () => void> & {
 
 type MainBridge = {
   open: (on: boolean) => void
+  /** a phone has none of this: there a finger puts them where they are wanted */
+  place?: (spot: string) => void
   state: () => Promise<boolean>
   line: (line: DeskLine) => void
   onState: (fn: (open: boolean) => void) => () => void
@@ -119,6 +121,13 @@ export function useDesk(actions: Actions) {
     available: !!main(),
     set: (on: boolean) => main()?.open(on),
   }
+}
+
+/** Puts them at an edge or a corner of the screen, or in its middle. */
+export function placeDesk(spot: string) {
+  choose('desk-spot', spot)
+  choose('desk-align', { l: 'left', c: 'center', r: 'right' }[spot[1]]!)
+  main()?.place?.(spot)
 }
 
 /** The 桌面歌词 key in the command row (L). */
@@ -259,6 +268,8 @@ export function DeskLyrics() {
   }, [line])
   const locked = useSetting('desk-lock')
   const align = useChoice('desk-align')
+  const spot = useChoice('desk-spot')
+  const [high, side] = spot === 'free' ? [] : spot
   const [hover, setHover] = useState(false)
   useEffect(() => {
     const fx = () =>
@@ -337,6 +348,8 @@ export function DeskLyrics() {
         (window.lyricsBridge?.drag ? '' : ' native')
       }
       data-align={align}
+      data-v={high}
+      data-h={side}
       style={
         line
           ? ({ '--c': line.color, '--on': line.on } as CSSProperties)

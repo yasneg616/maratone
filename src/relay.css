@@ -2698,6 +2698,15 @@ output.slow svg {
   width: 16px;
   height: 16px;
 }
+/* the same, where nothing went wrong */
+output.slow.calm {
+  background: var(--chalk);
+  color: var(--ink);
+}
+output.slow.calm > button:not(:has(svg)) {
+  background: var(--ink);
+  color: var(--chalk);
+}
 .ring-view #root:has(.plate) output {
   visibility: visible;
   bottom: 40px;
@@ -3376,6 +3385,24 @@ dialog p[role="status"] {
   display: grid;
   gap: 4px;
   min-width: 0;
+}
+/* the screen, as nine squares (桌面歌词位置) */
+.setting > .spots {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(3, 38px);
+  gap: 2px;
+}
+.spots > button {
+  height: 26px;
+  padding: 0;
+  background: var(--line);
+}
+.spots > button:hover {
+  background: var(--chalk);
+}
+.spots > button[aria-pressed="true"] {
+  background: var(--a, #c4ef1c);
 }
 .setting b {
   font-size: 15px;
@@ -4668,16 +4695,15 @@ html[data-fx="off"] *::after {
 html[data-fx="off"] :is(.opening, .arc-drop, .arc-intro) {
   display: none;
 }
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation: none !important;
-    transition: none !important;
-  }
-  :is(.opening, .arc-drop, .arc-intro) {
-    display: none;
-  }
+/* the system asks for less movement (still.ts) */
+html[data-still] *,
+html[data-still] *::before,
+html[data-still] *::after {
+  animation: none !important;
+  transition: none !important;
+}
+html[data-still] :is(.opening, .arc-drop, .arc-intro) {
+  display: none;
 }
 
 /* ───────── responsive: the console half is 640px at its narrowest ───────── */

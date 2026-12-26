@@ -125,6 +125,7 @@ import { usePhone, type PhoneApi, type Told } from './phone'
 import { fault, unplugged } from './faults'
 import { Boundary, Said } from './report'
 import { followTint } from './tint'
+import { followStill, told, untold } from './still'
 import { noteSteps, useStep } from './steps'
 import { DeskLyrics, DeskSwitch, LEAD, useDesk, useDeskFeed } from './desk'
 import { asked, linkOf } from './links'
@@ -946,6 +947,11 @@ function Player({
   /** this song arrives more slowly than it is played */
   const [slow, setSlow] = useState(false)
   const hushed = useRef(false)
+  /** nothing moves, and somebody listens who may wonder why */
+  const [wonder, setWonder] = useState(false)
+  useEffect(() => {
+    if (playing && untold()) setWonder(true)
+  }, [playing])
   useBreaks(
     audio,
     [actual?.level, actual?.br && Math.round(actual.br / 1000) + ' kbps']
@@ -2285,6 +2291,28 @@ function Player({
             </button>
           </output>
         )}
+        {wonder && !slow && !error && !note && (
+          <output className="slow calm">
+            {tr('系统关掉了动画，所以圆环和封面是静止的。')}
+            <button
+              onClick={() => {
+                told(true)
+                setWonder(false)
+              }}
+            >
+              {tr('让播放器动起来')}
+            </button>
+            <button
+              aria-label={tr('关闭')}
+              onClick={() => {
+                told(false)
+                setWonder(false)
+              }}
+            >
+              <X />
+            </button>
+          </output>
+        )}
         <Seek ratio={position / track.duration}>
           <input
             aria-label={tr('进度')}
@@ -2574,6 +2602,7 @@ if (lyricsPage) {
   document.body.style.background = 'transparent'
 }
 followTint()
+followStill()
 if (!lyricsPage) noteSteps(!!window.media.gone)
 const root = createRoot(document.getElementById('root')!)
 watchLanguage(() => {

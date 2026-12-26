@@ -18,6 +18,8 @@ const switches = {
   /** the cover comes apart: paused, from song to song, and on the hits */
   cover: true,
   fx: true,
+  /** moves although the system asks for less of it (still.ts) */
+  'fx-anyway': false,
   'arc-mv': true,
   /** the second line under a foreign lyric */
   translate: true,
@@ -52,7 +54,10 @@ export const choices = {
   /** where the 环盘视图 has the title: in the corner, or on the ring's wall */
   'ring-name': ['corner', 'arm'],
   /** on which side the words of the desktop lyrics begin */
-  'desk-align': ['left', 'center'],
+  'desk-align': ['left', 'center', 'right'],
+  /** where on the screen they were put: top, middle, bottom; left, centre, right.
+      From there on they grow away from that side, also after they were dragged */
+  'desk-spot': ['free', 'tl', 'tc', 'tr', 'ml', 'mc', 'mr', 'bl', 'bc', 'br'],
   /** how far the ring's slabs fly on a hit */
   'beat-size': ['m', 's', 'l'],
   eq: [

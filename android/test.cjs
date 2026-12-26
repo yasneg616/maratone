@@ -685,7 +685,11 @@ async function test(part) {
     assert.equal(await back(), true)
     await page.waitForSelector('html:not(.ring-view)', { state: 'attached' })
     if (device) {
-      // it goes on playing out of sight, and into the next song
+      // it goes on playing out of sight, and into the next song; not yet while it is
+      // looked at, however long all this has taken
+      await page.evaluate(() => {
+        document.querySelector('audio').currentTime = 1
+      })
       await press('播放')
       await moving()
     }
@@ -1794,6 +1798,11 @@ async function test(part) {
     refusing = false
   }
   try {
+    if (device) {
+      // what the part before this one has left, if it broke off
+      await shell('svc wifi enable')
+      await shell(`am start -W -n ${APP}/.MainActivity`)
+    }
     await page.waitForSelector('h1', { state: 'attached' })
     const own = {
       player,

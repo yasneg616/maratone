@@ -53,6 +53,7 @@ contextBridge.exposeInMainWorld('media', {
   },
   lyrics: {
     open: (on) => ipcRenderer.send('lyrics:open', on === true),
+    place: (spot) => ipcRenderer.send('lyrics:place', spot),
     state: () => ipcRenderer.invoke('lyrics:state'),
     line: (line) => ipcRenderer.send('lyrics:line', line),
     onState: (callback) => {

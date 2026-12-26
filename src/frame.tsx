@@ -1,3 +1,4 @@
+import { lessMotion } from './still'
 import {
   burstHold,
   burstIn,
@@ -417,8 +418,7 @@ export function paintChannel(key: Channel) {
 }
 
 /** The system asks for less movement. */
-export const lessMotion = () =>
-  matchMedia('(prefers-reduced-motion: reduce)').matches
+export { lessMotion }
 export function motionOn() {
   return (
     document.documentElement.dataset.fx !== 'off' &&

@@ -44,8 +44,18 @@ async function launch(profile) {
       await page.keyboard.press(',')
       await settings.waitFor({ timeout: 3000 }).catch(() => {})
     }
+    const at = () =>
+      settings.evaluate((el) =>
+        Math.round(
+          el.querySelector('section:last-of-type').getBoundingClientRect().top,
+        ),
+      )
+    const from = await at()
     await page.locator('.setup nav').getByRole('button', { name: part }).click()
-    // the page is on its way there, and a click would come to where it was
+    // The page is on its way there, or will be in a moment, and a click would come to
+    // where it was. It may be there already, and then it does not move at all.
+    for (let i = 0; i < 12 && (await at()) === from; i++)
+      await page.waitForTimeout(30)
     await settings.evaluate(async (el) => {
       const at = () => {
         const { top } = el
@@ -53,7 +63,7 @@ async function launch(profile) {
           .getBoundingClientRect()
         return Math.round(top)
       }
-      for (let was, same = 0; same < 6;) {
+      for (let was, same = 0; same < 8;) {
         const now = at()
         same = now === was ? same + 1 : 0
         was = now
@@ -65,7 +75,21 @@ async function launch(profile) {
     await page.keyboard.press('Escape')
     await page.waitForSelector('dialog[open]', { state: 'detached' })
   }
-  const flip = (name) => page.getByRole('switch', { name, exact: true }).click()
+  /** The settings glide to where they are wanted, and a press that comes too early
+      hits what is there just then. */
+  const flip = async (name) => {
+    const it = page.getByRole('switch', { name, exact: true })
+    await it.evaluate(async (el) => {
+      el.scrollIntoView({ block: 'center', behavior: 'instant' })
+      for (let was, same = 0; same < 8;) {
+        const { top } = el.getBoundingClientRect()
+        same = top === was ? same + 1 : 0
+        was = top
+        await new Promise((done) => setTimeout(done, 25))
+      }
+    })
+    await it.click()
+  }
   const press = (name) =>
     page.getByRole('button', { name, exact: true }).click()
   const says = (words) =>
@@ -389,7 +413,9 @@ async function settings() {
     assert.equal(await keys(), false)
     await flip('全局快捷键')
     if (windows) {
-      await page.waitForTimeout(200)
+      // another program may have them already
+      for (let i = 0; i < 20 && !(await keys()); i++)
+        await page.waitForTimeout(100)
       console.log('Global keys:', await keys())
       await flip('窗口置顶')
       const top = () =>
@@ -402,7 +428,9 @@ async function settings() {
       assert.equal(await top(), true)
     }
     await flip('全局快捷键')
-    await page.waitForTimeout(200)
+    // a busy computer takes its time for them, going as well as coming
+    for (let i = 0; i < 40 && (await keys()); i++)
+      await page.waitForTimeout(100)
     assert.equal(await keys(), false)
     await open('隐私与存储')
     await page.getByText(/^\d+ MB$/).waitFor()
@@ -440,12 +468,20 @@ async function settings() {
             ?.style.getPropertyValue('--size'),
         ) > 36,
     )
-    const locked = () => desk.evaluate(() => localStorage.getItem('desk-lock'))
+    // the other window hears of it a moment later
+    const locked = (on) =>
+      desk.waitForFunction(
+        (on) =>
+          localStorage.getItem('desk-lock') === (on ? 'on' : 'off') &&
+          document.querySelector('.desk').classList.contains('locked') === on,
+        on,
+      )
     await open('歌词')
     await flip('锁定桌面歌词')
-    assert.equal(await locked(), 'on')
+    await locked(true)
     await desk.screenshot({ path: 'test-output/desk-large.png' })
     await flip('锁定桌面歌词')
+    await locked(false)
     await close()
     // The page moves the lyrics itself. Over a title bar the mouse would be the
     // system's: the page would take it for gone, and show and hide the keys in turn.

@@ -6,6 +6,8 @@ import { useEffect } from 'react'
 
 const KEY = 'steps'
 const MOST = 14
+/** so many stops are written down one by one */
+const STOPS = 9
 /** a stop as long as this one can be felt, in ms */
 const FELT = 700
 /** whoever starts the player again may only write about it later, in ms */
@@ -29,10 +31,27 @@ function keep() {
     // no room for it
   }
 }
+const still = /^stood still (.+) s$/
 export function step(what: string) {
   const { steps } = mine
-  if (steps.at(-1)?.slice(9) === what) return
-  mine.steps = [...steps, clock() + ' ' + what].slice(-MOST)
+  const last = steps.at(-1)?.slice(9)
+  // two stops may be equally long
+  if (last === what && !still.test(what)) return
+  // On a slow computer one stop follows the other. They share a line, or nothing else
+  // would be left; how long each was can tell what it was.
+  const [before, now] = [last, what].map((s) => s?.match(still)?.[1])
+  const all =
+    before && now
+      ? [
+          ...steps.slice(0, -1),
+          `${steps.at(-1)!.slice(0, 9)}stood still ${[...before.split(' '), now].slice(-STOPS).join(' ')} s`,
+        ]
+      : [...steps, clock() + ' ' + what]
+  mine.steps = all.slice(-MOST)
+  // how large it is, is always wanted
+  const size = all.filter((s) => s.slice(9).startsWith('window ')).at(-1)
+  if (size && !mine.steps.some((s) => s.slice(9).startsWith('window ')))
+    mine.steps = [size, ...mine.steps.slice(1)]
   keep()
 }
 export const useStep = (what: string) => useEffect(() => step(what), [what])

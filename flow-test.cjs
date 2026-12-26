@@ -424,13 +424,13 @@ async function test() {
     await p.keyboard.press('l')
     const desk = await opened
     await desk.waitForSelector('.desk')
-    const say = () =>
-      app.evaluate(({ BrowserWindow }) =>
+    const say = (text = 'Look at the stars') =>
+      app.evaluate(({ BrowserWindow }, text) =>
         BrowserWindow.getAllWindows()
           .find((w) => w.webContents.getURL().endsWith('#lyrics'))
           .webContents.send('lyrics:line', {
             key: String(Math.random()),
-            text: 'Look at the stars',
+            text,
             sub: '抬头仰望繁星点点',
             title: '',
             artist: '',
@@ -441,6 +441,7 @@ async function test() {
             playing: true,
             can: {},
           }),
+        text,
       )
     const words = () =>
       desk.evaluate(() => {
@@ -489,8 +490,145 @@ async function test() {
     assert.ok(Math.abs(sub - 24 * 0.48 * 1.65) < 0.1, 'Translation: ' + sub)
     assert.equal(align, 'center')
     await desk.screenshot({ path: 'test-output/flow-desk.png' })
+    // put at one of nine places: the window goes there, and the words keep to that side
+    // of it, however long they are
+    // on the screen where they are, whichever that is
+    const areas = await app.evaluate(({ screen }) =>
+      screen.getAllDisplays().map((display) => display.workArea),
+    )
+    const kept = path.join(
+      await app.evaluate(({ app }) => app.getPath('userData')),
+      'lyrics-window.json',
+    )
+    await app.evaluate(({ BrowserWindow }) => {
+      const pane = BrowserWindow.getAllWindows().find((w) =>
+        w.webContents.getURL().endsWith('#lyrics'),
+      )
+      const { setBounds } = pane
+      pane.setBounds = (at) => {
+        globalThis.put = at
+        setBounds.call(pane, at)
+      }
+    })
+    const gaps = () =>
+      desk.evaluate(() => {
+        const bar = document.querySelector('.run-bar').getBoundingClientRect()
+        const { innerWidth: w, innerHeight: h } = window
+        return [bar.left, w - bar.right, bar.top, h - bar.bottom].map(Math.round)
+      })
+    for (const [name, spot, side, a, b] of [
+      ['右下', 'br', 1, 1, 1],
+      ['左上', 'tl', 0, 0, 0],
+      ['右上', 'tr', 1, 1, 0],
+      ['正中间', 'mc', 0, 0.5, 0.5],
+      ['左下', 'bl', 0, 0, 1],
+    ]) {
+      await p.getByRole('button', { name, exact: true }).click()
+      await desk.waitForFunction(
+        ([v, h]) => {
+          const { dataset } = document.querySelector('.desk')
+          return dataset.v === v && dataset.h === h
+        },
+        [...spot],
+      )
+      const seen = []
+      for (const long of [true, false]) {
+        await say(long ? 'Look at the stars, look how they shine' : 'Yellow')
+        await desk.waitForTimeout(500)
+        seen.push(await gaps())
+      }
+      const [far, near] = seen
+      if (spot[1] === 'c') assert.ok(Math.abs(near[0] - near[1]) < 3, name)
+      else {
+        assert.ok(Math.abs(far[side] - near[side]) < 2, name + ': ' + seen)
+        assert.ok(
+          near[side] < 60 && near[1 - side] > far[1 - side],
+          name + ': ' + seen.join(' | '),
+        )
+      }
+      if (spot[0] !== 'm')
+        assert.ok(near[spot[0] === 't' ? 2 : 3] < 60, name + ': ' + near)
+      assert.equal(JSON.parse(fs.readFileSync(kept, 'utf8')).spot, spot)
+      const at = await app.evaluate(() => globalThis.put)
+      assert.ok(
+        areas.some(
+          ({ x, y, width, height }) =>
+            Math.abs(at.x - (x + (width - 1040) * a)) < 2 &&
+            Math.abs(at.y - (y + (height - 290) * b)) < 2,
+        ),
+        name + JSON.stringify([at, areas]),
+      )
+    }
+    assert.equal(await p.getByLabel('桌面歌词对齐').inputValue(), 'left')
+    assert.equal(
+      await p
+        .getByRole('button', { name: '左下', exact: true })
+        .getAttribute('aria-pressed'),
+      'true',
+    )
     await p.keyboard.press('Escape')
     await p.keyboard.press('l')
+
+    // ── a system that has its animations off ──
+    const cdp = await p.context().newCDPSession(p)
+    const less = (value) =>
+      cdp.send('Emulation.setEmulatedMedia', {
+        features: [{ name: 'prefers-reduced-motion', value }],
+      })
+    const stands = () =>
+      p.evaluate(() => document.documentElement.hasAttribute('data-still'))
+    assert.equal(await stands(), false)
+    await less('reduce')
+    await p.waitForSelector('html[data-still]')
+    const play = p.locator('.deck .play')
+    if (!(await p.evaluate(() => document.querySelector('audio').paused)))
+      await play.click()
+    await play.click()
+    const why = p.locator('.deck output', { hasText: '系统关掉了动画' })
+    await why.waitFor()
+    await p.waitForTimeout(700)
+    await p.screenshot({ path: 'test-output/flow-still.png' })
+    await why.getByRole('button', { name: '让播放器动起来' }).click()
+    await why.waitFor({ state: 'detached' })
+    assert.equal(await stands(), false)
+    await p.keyboard.press(',')
+    const anyway = p.getByRole('switch', {
+      name: '系统关掉了动画，这里仍然播放',
+    })
+    assert.equal(await anyway.getAttribute('aria-checked'), 'true')
+    await anyway.click()
+    assert.equal(await stands(), true)
+    await p.keyboard.press('Escape')
+    // it is said once
+    await play.click()
+    await play.click()
+    await p.waitForTimeout(500)
+    assert.equal(await why.count(), 0)
+    await less('no-preference')
+    await p.waitForFunction(
+      () => !document.documentElement.hasAttribute('data-still'),
+    )
+
+    // ── what a report holds of a slow computer ──
+    const steps = await p.evaluate(async () => {
+      const wait = (ms) => new Promise((done) => setTimeout(done, ms))
+      const last = () => JSON.parse(localStorage.getItem('steps')).steps
+      for (let i = 0; i < 3; i++) {
+        const until = performance.now() + 800
+        while (performance.now() < until);
+        await wait(120)
+      }
+      // it is told of them a little later
+      await wait(500)
+      const stops = last()
+      for (let i = 0; i < 20; i++)
+        window.dispatchEvent(new Event(i % 2 ? 'online' : 'offline'))
+      return [stops, last()]
+    })
+    // one line for all of them, with every one in it
+    assert.match(steps[0].at(-1), /^\S+ stood still( \d+\.\d){2,} s$/)
+    assert.equal(steps[1].length, 14)
+    assert.match(steps[1][0], /^\S+ window \d+x\d+$/)
 
     // ── the window ──
     const size = () =>
