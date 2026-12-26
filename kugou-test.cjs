@@ -38,9 +38,14 @@ async function test() {
     await click('播放队列')
     await p.waitForSelector('.list:not(.act-layer *) > button')
     const chart = await ask('songs', 8888)
-    assert.equal(
-      await p.locator('.list:not(.act-layer *) > button').count(),
-      chart.length,
+    // of the queue only the rows that can be seen are there; its count stands above
+    await p.waitForFunction(
+      (n) =>
+        document
+          .querySelector('.tally')
+          .innerText.replace(/\s/g, '')
+          .includes(n),
+      '/' + chart.length,
     )
     assert.ok(chart.length > 90, 'Chart')
     assert.equal(new Set(chart.map((s) => s.id)).size, chart.length)
@@ -50,13 +55,23 @@ async function test() {
     assert.ok(paid >= 0 && free > 0)
 
     // a song that has to be paid for says so; going on finds one that plays
-    await p.locator('.list:not(.act-layer *) > button').nth(paid).click()
+    const pick = async (n) => {
+      const list = p.locator('.list:not(.act-layer *)')
+      const row = list.locator(`> button[style*="--n: ${n};"]`)
+      await list.evaluate((e) => (e.scrollTop = 0))
+      for (let i = 0; i < 90 && !(await row.count()); i++) {
+        await list.evaluate((e) => (e.scrollTop += 150))
+        await p.waitForTimeout(40)
+      }
+      await row.click()
+    }
+    await pick(paid)
     await p.getByText('这首歌在酷狗要付费。登录有会员的账号后再试。').waitFor()
     await click('下一首')
     await p.waitForFunction(
       () => document.querySelector('audio').currentTime > 0.5,
     )
-    await p.locator('.list:not(.act-layer *) > button').nth(free).click()
+    await pick(free)
     await p.locator('h1').filter({ hasText: chart[free].title }).waitFor()
     await p.waitForFunction(
       () => document.querySelector('audio').currentTime > 1,
@@ -195,6 +210,8 @@ async function test() {
     await p.selectOption('select[aria-label=音乐平台]', 'cloud')
     await p.waitForSelector('h1')
     await assert.rejects(ask('account'), /Inactive platform/)
+    // as somebody does it who has seen the other platform come
+    await p.waitForTimeout(3000)
     await p.selectOption('select[aria-label=音乐平台]', 'kugou')
     await p.locator('h1').filter({ hasText: chart[free].title }).waitFor()
     console.log('PASS: KuGou Music')

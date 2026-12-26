@@ -506,15 +506,19 @@ function connect(win, gate, store) {
         .filter(({ file }) => file?.downurl)
       const best = files.find(({ lines }) => lines <= height) || files.at(-1)
       if (!best) return { error: '暂无 MV' }
-      const [url, spare] = [
-        best.file.downurl,
-        ...(best.file.backupdownurl || []),
-      ].map((address) => {
-        const url = new URL(address)
-        if (!url.hostname.endsWith('.kugou.com')) throw Error('Unexpected CDN')
-        url.protocol = 'https:'
-        return url.href
-      })
+      const all = [best.file.downurl, ...(best.file.backupdownurl || [])]
+        .filter(Boolean)
+        .map((address) => new URL(address))
+      // which computer it lies on depends on where somebody is: one that is not known
+      // does not keep the other from being used
+      const [url, spare] = all
+        .filter(({ hostname }) => hostname.endsWith('.kugou.com'))
+        .map((one) => {
+          one.protocol = 'https:'
+          return one.href
+        })
+      if (!url)
+        throw Error('Unexpected CDN ' + all.map((one) => one.hostname).join())
       return { url, spare, height: best.lines }
     },
     sound(id, { mv, rest, ...info }) {

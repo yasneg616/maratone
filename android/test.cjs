@@ -560,6 +560,25 @@ async function test(part) {
     await page.waitForTimeout(2500)
     await shot('main')
 
+    // the block between the cover and the title makes room for the search
+    await press('打开搜索')
+    await page.waitForTimeout(900)
+    const [field, block] = await page.evaluate(() =>
+      ['.global input', '.seam'].map((one) => {
+        const { top, bottom } = document
+          .querySelector(one)
+          .getBoundingClientRect()
+        return { top, bottom }
+      }),
+    )
+    assert.ok(
+      block.bottom <= field.top + 1 || block.top >= field.bottom - 1,
+      'The block lies on the search: ' + JSON.stringify([field, block]),
+    )
+    await shot('search')
+    await page.keyboard.press('Escape')
+    await page.waitForFunction(() => !document.querySelector('.global.open'))
+
     // the built-in songs, the notification's keys and the seek bar
     const first = await title()
     await press('播放')
@@ -1094,6 +1113,21 @@ async function test(part) {
     assert.match(pictures[0], /\/file\/home\/covers\/\w+\.jpg$/)
     assert.equal(pictures[1], pictures[0])
     assert.match(pictures[2], /\/CD%202\/cover\.jpg$/)
+    // the name of a song and who sings it stand under each other
+    for (const one of await row.all()) {
+      const [name, who] = await one.evaluate((row) =>
+        ['b', '.credits'].map((part) => {
+          const words = document.createRange()
+          words.selectNodeContents(row.querySelector(part))
+          const { top, bottom } = words.getBoundingClientRect()
+          return { top, bottom }
+        }),
+      )
+      assert.ok(
+        name.bottom <= who.top + 1,
+        'A name lies on another: ' + JSON.stringify([name, who]),
+      )
+    }
     await fits()
     await shot('folder')
 

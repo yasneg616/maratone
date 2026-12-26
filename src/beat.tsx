@@ -14,28 +14,30 @@ const PINS = { tl: [-1, -1], tr: [1, -1], bl: [-1, 1], br: [1, 1] }
 /** how far the bands are off, picture by picture */
 const OFF = [1, -0.4, 0.15]
 
-/** Jumps, and goes back to how it lies there. What a longer movement holds stays put. */
-function jump(
-  el: HTMLElement | null,
-  look: string,
-  back: number,
-  mine: Set<Animation>,
-) {
-  if (!el || el.getAnimations().some((a) => !mine.has(a))) return
-  const a = el.animate(
-    [
-      { transform: 'none', easing: OUT },
-      {
-        transform: look,
-        offset: 50 / back,
-        easing: 'cubic-bezier(.2,.6,.3,1)',
-      },
-      { transform: 'none' },
-    ],
-    back,
+type Jump = [el: HTMLElement | null, look: string, back: number]
+/** Each jumps, and goes back to how it lies there. What a longer movement holds stays
+    put. All are looked at before the first one moves: the page is worked out anew for
+    every look that comes after a change. */
+function jump(all: Jump[], mine: Set<Animation>) {
+  const free = all.filter(
+    ([el]) => el && !el.getAnimations().some((a) => !mine.has(a)),
   )
-  mine.add(a)
-  a.onfinish = a.oncancel = () => mine.delete(a)
+  for (const [el, look, back] of free) {
+    const a = el!.animate(
+      [
+        { transform: 'none', easing: OUT },
+        {
+          transform: look,
+          offset: 50 / back,
+          easing: 'cubic-bezier(.2,.6,.3,1)',
+        },
+        { transform: 'none' },
+      ],
+      back,
+    )
+    mine.add(a)
+    a.onfinish = a.oncancel = () => mine.delete(a)
+  }
 }
 
 export function Beat({ playing }: { playing: boolean }) {
@@ -100,30 +102,32 @@ export function Beat({ playing }: { playing: boolean }) {
       tear(now, size)
       if (!beat || (!beat.low && !beat.high)) return
       const hit = (0.06 + 0.1 * beat.low) * size
+      const all: Jump[] = []
       if (beat.low) {
         hits++
-        jump(find('.seam'), `scale(${1 + hit})`, 330, mine)
-        jump(find('.seam-mark'), `scale(${1 - hit * 0.7})`, 330, mine)
+        all.push(
+          [find('.seam'), `scale(${1 + hit})`, 330],
+          [find('.seam-mark'), `scale(${1 - hit * 0.7})`, 330],
+        )
         const out = (4 + 6 * beat.low) * size
         for (const [name, [a, b]] of Object.entries(PINS))
-          jump(
+          all.push([
             find('.plate-pin.' + name),
             `translate(${a * out}px,${b * out}px)`,
             400,
-            mine,
-          )
+          ])
         const bars = find('.tally .barcode g')
         if (bars) {
           const { width } = bars.dataset
           bars.style.transform = `translateX(${-((hits * 4) % Number(width))}px)`
         }
       }
-      jump(
+      all.push([
         find('.seek-head'),
         `scaleY(${1 + 0.6 * size * Math.max(beat.low, beat.high)})`,
         300,
-        mine,
-      )
+      ])
+      jump(all, mine)
       const strong = beat.low > 0.45 || beat.high > 0.45
       if (!strong || now - torn < 380 || !setting('cover')) return
       torn = now

@@ -83,6 +83,11 @@
     left: 50%;
     cursor: pointer;
   }
+  /* half of it hangs into the row with the search: it steps up onto the cover
+     while something is written there */
+  html:not(.ring-view, .ring-drag, .ring-snap) #root:has(.global.open) .seam {
+    translate: -50% -100%;
+  }
   html:not(.ring-view) .plate-head .codes {
     margin-left: 0;
   }
@@ -467,7 +472,8 @@
     padding-left: 54px;
     pointer-events: none;
   }
-  .library .songrow .credits > button {
+  /* the album has no room here: a button, or plain words with files of one's own */
+  .library .songrow .credits > :is(button, small) {
     display: none;
   }
   .library:not(.hits) .songrow > small {

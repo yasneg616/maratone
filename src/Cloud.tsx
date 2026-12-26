@@ -2,11 +2,14 @@ import { tr } from './language'
 import { fault } from './faults'
 import { Said } from './report'
 import {
+  memo,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type MouseEvent,
+  type RefObject,
 } from 'react'
 import {
   AudioLines,
@@ -36,6 +39,7 @@ import {
 import { MvMark, Tall } from './frame'
 import { linkOf } from './links'
 import { queued } from './queued'
+import { Shelf, zoom } from './shelf'
 import { Drawer } from './drawer'
 import { pullOut, pushIn } from './pull'
 
@@ -135,11 +139,10 @@ type Left = {
   detail?: Detail
   mine: Song[]
   query: string
-  most: number
-  /** the first row that was seen, and how far below the upper edge it began */
-  row: number
-  at: number
-}
+} & Place
+/** The first row that was seen, and how far below the upper edge it began. `n`: which
+    song of the list it is; of all of them only a part is there (shelf.tsx). */
+type Place = { row: number; at: number; n?: number }
 /** The way through the library. It closes for every song that is picked, and opens
     again at the same place. */
 export type Trail = {
@@ -168,25 +171,37 @@ const scroller = (inside: Element) =>
   ['.cloud > article', '.cloud']
     .map((q) => inside.closest(q)!)
     .find((box) => getComputedStyle(box).overflowY !== 'visible')!
-const ROWS = '.songrow, .tiles > button'
+const ROWS = ':is(.songrow, .tiles > button):not([data-n])'
 /** By its row, and not by how far it was scrolled: while the page comes in it is
     narrower, and what stands over the rows is higher. */
-function seenIn(article: Element) {
+function seenIn(article: Element): Place {
   const box = scroller(article)
   const edge = box.getBoundingClientRect().top
   if (!box.scrollTop) return { row: -1, at: 0 }
-  const rows = [...article.querySelectorAll(ROWS)]
-  const row = rows.findIndex((r) => r.getBoundingClientRect().bottom > edge)
-  if (row < 0) return { row, at: 0 }
-  return { row, at: rows[row].getBoundingClientRect().top - edge }
+  const at = (el?: Element) => el!.getBoundingClientRect().top - edge
+  const find = (which: string) => {
+    const all = [...article.querySelectorAll<HTMLElement>(which)]
+    return [
+      all,
+      all.findIndex((r) => r.getBoundingClientRect().bottom > edge),
+    ] as const
+  }
+  const [rows, row] = find(ROWS)
+  if (row >= 0) return { row, at: at(rows[row]) }
+  const [songs, i] = find('[data-n]')
+  if (i < 0) return { row: -1, at: 0 }
+  return { row: -1, at: at(songs[i]), n: +songs[i].dataset.n! }
 }
-function bringBack(article: Element, { row, at }: { row: number; at: number }) {
+function bringBack(article: Element, { row, at, n }: Place) {
   const box = scroller(article)
-  const el = article.querySelectorAll(ROWS)[row]
+  const el =
+    n === undefined
+      ? article.querySelectorAll(ROWS)[row]
+      : article.querySelector(`[data-n="${n}"]`)
   box.scrollTop = 0
   if (!el) return
   const now = el.getBoundingClientRect().top - box.getBoundingClientRect().top
-  box.scrollTop = now - at
+  box.scrollTop = (now - at) / zoom(box)
 }
 export const qualities: Record<string, string> = {
   standard: '标准',
@@ -312,6 +327,100 @@ export function Credits({
     </div>
   )
 }
+/** What can be done with a song. It is looked up when it is done, so a row need not be
+    made anew because something else on the page has changed: the page is, four times a
+    second while a song plays. */
+type Acts = {
+  play: (song: Song) => void
+  enqueue: (song: Song, next: boolean) => () => void
+  visit: (page: Page) => void
+  task: (task: Task) => void
+}
+const SongRow = memo(function SongRow({
+  s,
+  n,
+  on,
+  still,
+  editable,
+  acts,
+}: {
+  s: Song
+  n?: number
+  on: boolean
+  still: boolean
+  editable: boolean
+  /** its words are in this language */
+  lang: string
+  acts: RefObject<Acts>
+}) {
+  return (
+    <div
+      className={'songrow with-queue' + (on ? ' on' : '')}
+      aria-current={on || undefined}
+      data-n={n}
+      data-still={still || undefined}
+    >
+      <button
+        onClick={(e) => {
+          single(e)
+          acts.current.play(s)
+        }}
+      >
+        <Cover url={s.cover} />
+        {on && (
+          <i className="on-air" aria-hidden="true">
+            <AudioLines />
+          </i>
+        )}
+        <b>{s.title}</b>
+        {s.mv && <MvMark />}
+        {s.vip && <span>VIP</span>}
+      </button>
+      <Credits song={s} visit={(page) => acts.current.visit(page)} />
+      <small>
+        {Math.floor(s.duration / 60)}:
+        {String(Math.floor(s.duration % 60)).padStart(2, '0')}
+      </small>
+      <div className="queue-actions">
+        {[tr('下一首播放'), tr('加入队尾')].map((action, i) => (
+          <button
+            key={action}
+            title={action}
+            aria-label={action + ' ' + s.title}
+            onClick={(e) =>
+              queued(
+                e.currentTarget,
+                '「' +
+                  s.title +
+                  '」' +
+                  (i ? tr('已加入队尾') : tr('将在下一首播放')),
+                acts.current.enqueue(s, i === 0),
+              )
+            }
+          >
+            {i ? <ListPlus /> : <ListStart />}
+          </button>
+        ))}
+      </div>
+      <button
+        aria-label={tr('添加') + ' ' + s.title}
+        onClick={() =>
+          acts.current.task({ kind: 'add', songs: [s], label: s.title })
+        }
+      >
+        <Plus />
+      </button>
+      {editable && (
+        <button
+          aria-label={tr('移除') + ' ' + s.title}
+          onClick={() => acts.current.task({ kind: 'del', song: s })}
+        >
+          <Minus />
+        </button>
+      )}
+    </div>
+  )
+})
 type Task =
   | { kind: 'create' | 'rename' | 'delete' | 'copy' }
   | { kind: 'del'; song: Song }
@@ -417,8 +526,6 @@ export function Cloud({
   const [query, filter] = useState(left?.query || '')
   const [task, setTask] = useState<Task>()
   const [revision, refresh] = useState(0)
-  /** a folder can hold ten thousand songs: they are set as somebody gets there */
-  const [most, setMost] = useState(left?.most || PART)
   /** the next part of a search did not come */
   const [stuck, setStuck] = useState(false)
   /** from this row on nothing is printed anew: it was here before, or it comes in
@@ -432,7 +539,6 @@ export function Cloud({
       detail,
       mine,
       query,
-      most,
       ...seenIn(article.current!),
     })
   }
@@ -451,7 +557,6 @@ export function Cloud({
     setDetail(left?.detail)
     setMine(left?.mine || [])
     filter(left?.query ?? preset.current)
-    setMost(left?.most || PART)
     setStill(left ? 0 : Infinity)
     setStuck(false)
     preset.current = ''
@@ -734,7 +839,10 @@ export function Cloud({
   }
   const matches = (s: string) =>
     s.toLowerCase().includes(query.trim().toLowerCase())
-  const rows = detail?.songs.filter((s) => meant(s, query.trim())) || []
+  const rows = useMemo(
+    () => detail?.songs.filter((s) => meant(s, query.trim())) || [],
+    [detail, query],
+  )
   const album =
     page?.type === 'album' && detail
       ? {
@@ -758,72 +866,28 @@ export function Cloud({
       </small>
     </button>
   )
-  const row = (s: Song, i: number) => (
-    <div
-      className={'songrow with-queue' + (s.id === now ? ' on' : '')}
-      aria-current={s.id === now || undefined}
-      data-still={i >= still || undefined}
+  const acts = useRef<Acts>(null!)
+  acts.current = {
+    // the filter only finds the song: the whole list plays on
+    play: (s) => {
+      if (search) playOne(s)
+      else if (detail) play(detail.songs, detail.songs.indexOf(s))
+    },
+    enqueue,
+    visit,
+    task: setTask,
+  }
+  const row = (s: Song, i: number, n?: number, quiet = i >= still) => (
+    <SongRow
       key={i}
-    >
-      <button
-        onClick={(e) => {
-          single(e)
-          // the filter only finds the song: the whole list plays on
-          if (search) playOne(s)
-          else if (detail) play(detail.songs, detail.songs.indexOf(s))
-        }}
-      >
-        <Cover url={s.cover} />
-        {s.id === now && (
-          <i className="on-air" aria-hidden="true">
-            <AudioLines />
-          </i>
-        )}
-        <b>{s.title}</b>
-        {s.mv && <MvMark />}
-        {s.vip && <span>VIP</span>}
-      </button>
-      <Credits song={s} visit={visit} />
-      <small>
-        {Math.floor(s.duration / 60)}:
-        {String(Math.floor(s.duration % 60)).padStart(2, '0')}
-      </small>
-      <div className="queue-actions">
-        {[tr('下一首播放'), tr('加入队尾')].map((action, i) => (
-          <button
-            key={action}
-            title={action}
-            aria-label={action + ' ' + s.title}
-            onClick={(e) =>
-              queued(
-                e.currentTarget,
-                '「' +
-                  s.title +
-                  '」' +
-                  (i ? tr('已加入队尾') : tr('将在下一首播放')),
-                enqueue(s, i === 0),
-              )
-            }
-          >
-            {i ? <ListPlus /> : <ListStart />}
-          </button>
-        ))}
-      </div>
-      <button
-        aria-label={tr('添加') + ' ' + s.title}
-        onClick={() => setTask({ kind: 'add', songs: [s], label: s.title })}
-      >
-        <Plus />
-      </button>
-      {editable && (
-        <button
-          aria-label={tr('移除') + ' ' + s.title}
-          onClick={() => setTask({ kind: 'del', song: s })}
-        >
-          <Minus />
-        </button>
-      )}
-    </div>
+      s={s}
+      n={n}
+      on={s.id === now}
+      still={quiet}
+      editable={!!editable}
+      lang={document.documentElement.lang}
+      acts={acts}
+    />
   )
   const labels = {
     create: tr('新建歌单'),
@@ -997,10 +1061,7 @@ export function Cloud({
               aria-label={tr('筛选')}
               placeholder={page ? tr('筛选歌曲、歌手或专辑') : tr('筛选歌单')}
               value={query}
-              onChange={(e) => {
-                filter(e.target.value)
-                setMost(PART)
-              }}
+              onChange={(e) => filter(e.target.value)}
             />
           )}
           <button
@@ -1069,7 +1130,7 @@ export function Cloud({
                 </button>
               )}
             </h4>
-            {mine.slice(0, FEW).map(row)}
+            {mine.slice(0, FEW).map((s, i) => row(s, i))}
             <h4>{tr(names[source])}</h4>
           </div>
         )}
@@ -1283,25 +1344,22 @@ export function Cloud({
                   </div>
                 ))}
               </div>
+            ) : rows.length ? (
+              <Shelf
+                key={history.length + ' ' + detail.name}
+                count={rows.length}
+                first={trail.left.get(page || FIRST)?.n ?? -1}
+                port={scroller}
+              >
+                {(n, quiet) => row(rows[n], n, n, quiet || n >= still)}
+              </Shelf>
             ) : (
-              <div className="library" key={detail.name}>
-                {!rows.length && (
-                  <p>
-                    {folder && !detail.songs.length
-                      ? tr('这个文件夹里没有能播放的音乐。')
-                      : tr('没有匹配的歌曲')}
-                  </p>
-                )}
-                {rows.slice(0, most).map(row)}
-                {rows.length > most && (
-                  <More
-                    key={most}
-                    show={() => {
-                      setStill(Math.min(still, most))
-                      setMost(most + PART)
-                    }}
-                  />
-                )}
+              <div className="library">
+                <p>
+                  {folder && !detail.songs.length
+                    ? tr('这个文件夹里没有能播放的音乐。')
+                    : tr('没有匹配的歌曲')}
+                </p>
               </div>
             )}
             {search &&
@@ -1439,7 +1497,6 @@ export function Cloud({
 }
 /** so many songs of this device stand over what the platform has */
 const FEW = 6
-const PART = 400
 /** The end of what is there: seen, or nearly, it brings some more. */
 function More({ show }: { show: () => void }) {
   const ref = useRef<HTMLParagraphElement>(null)

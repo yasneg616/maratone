@@ -109,8 +109,9 @@ module.exports = function library(win) {
     let data = picture
     const image = await nativeImage.createFromBuffer(Buffer.from(picture))
     if (image.isEmpty()) return
-    if (picture.length > 300000) {
-      const { width, height } = image.getSize()
+    // a plain picture is a small file and may still take a lot of room when it is shown
+    const { width, height } = image.getSize()
+    if (picture.length > 300000 || Math.min(width, height) > 1500) {
       const part = Math.min(1, 1000 / Math.min(width, height))
       data = await image.resize({ width: Math.round(width * part) }).toJPEG(88)
     }

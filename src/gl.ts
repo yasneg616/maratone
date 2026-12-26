@@ -2,25 +2,66 @@ const VERT = `attribute vec2 p; void main() { gl_Position = vec4(p, 0., 1.); }`
 
 export const f1 = (n: number) => n.toFixed(4)
 
-/** Whether the processor has to do what a graphics card is for: then every point
-    of a picture is dear. */
-export function bySoftware() {
-  if (software !== undefined) return software
+/** What draws here, by its name; '' where there is nothing of the kind. A graphics
+    card that has failed a few times is not used any more until the next start. */
+let drawer: string | undefined
+export function drawnBy() {
+  if (drawer !== undefined) return drawer
   const gl = document.createElement('canvas').getContext('webgl')
   const info = gl?.getExtension('WEBGL_debug_renderer_info')
-  const name = info && gl?.getParameter(info.UNMASKED_RENDERER_WEBGL)
+  const name = gl
+    ? String(info && gl.getParameter(info.UNMASKED_RENDERER_WEBGL))
+    : ''
   gl?.getExtension('WEBGL_lose_context')?.loseContext()
-  const known = /swiftshader|llvmpipe|softpipe|software|basic render/i
-  return (software = known.test(String(name)))
+  // ANGLE (maker, name (number) Direct3D11 …, …)
+  const [, card] =
+    /^ANGLE \([^,]*, (.+?)(?: \(0x| Direct3D| OpenGL|,)/.exec(name) || []
+  return (drawer = card || name)
 }
-let software: boolean | undefined
+/** Whether the processor has to do what a graphics card is for: then every point
+    of a picture is dear. */
+export const bySoftware = () =>
+  !drawnBy() ||
+  /swiftshader|llvmpipe|softpipe|software|basic render/i.test(drawnBy())
+
+/** Lets the style sheets know (`data-plain` on <html>), also when the graphics card
+    gives up later on: then every canvas loses what it draws with, this one too. */
+export function followDrawing(gone: () => void) {
+  const look = () =>
+    document.documentElement.toggleAttribute('data-plain', bySoftware())
+  const watch = () => {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 1
+    const gl = canvas.getContext('webgl')
+    if (!gl) return
+    canvas.addEventListener('webglcontextlost', () => {
+      gone()
+      // the system needs a moment to put another one in its place
+      setTimeout(() => {
+        drawer = undefined
+        look()
+        watch()
+      }, 1500)
+    })
+    // it is there for as long as somebody has it
+    kept.clear()
+    kept.add(canvas)
+  }
+  look()
+  watch()
+}
+const kept = new Set<HTMLCanvasElement>()
 
 /** One fragment shader over the whole canvas: the ring and the loader wall. */
-export function surface(canvas: HTMLCanvasElement, frag: string) {
-  const gl = canvas.getContext('webgl', {
+export function surface(
+  canvas: HTMLCanvasElement,
+  frag: string,
+  kind: 'webgl' | 'webgl2' = 'webgl',
+) {
+  const gl = canvas.getContext(kind, {
     antialias: false,
     premultipliedAlpha: true,
-  })
+  }) as WebGLRenderingContext | null
   if (!gl) return null
   const program = gl.createProgram()!
   for (const [type, text] of [

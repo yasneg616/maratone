@@ -738,6 +738,9 @@ dialog,
 .orbit-plane.far {
   filter: blur(calc(var(--m) * 0.0024));
 }
+[data-plain] .orbit-plane.far {
+  filter: none;
+}
 .orbit-marks {
   position: absolute;
   inset: 0;
@@ -4470,12 +4473,19 @@ dialog.arc.idle {
     opacity: 0.12;
   }
 }
-/* the cover: a camera that creeps in and out, grain that never sits still */
+/* the cover: a camera that creeps in and out, grain that never sits still. It creeps
+   in steps, 24 a second and each far smaller than a point: as smooth as without them
+   to the eye, but the whole cover is not mixed anew for every picture of a fast screen,
+   which kept weak graphics cards busy for as long as a song was on. */
 .art img {
-  animation: creep 48s ease-in-out infinite alternate;
+  animation: creep 48s steps(1152) infinite alternate;
 }
 .plate-grain {
   animation: grain 0.8s steps(1) infinite;
+}
+/* without a graphics card each of these pictures costs a twentieth of a second */
+[data-plain] :is(.art img, .plate-grain) {
+  animation: none;
 }
 .plate:not(.live) :is(.art img, .plate-grain) {
   animation-play-state: paused;

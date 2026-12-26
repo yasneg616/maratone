@@ -97,6 +97,60 @@ ${TINT.slice(1)
   gl_FragColor = vec4(mix(${vec(VOID)}, c, edge), 1.);
 }`
 
+/** How large the thumbnail is that a frame is judged by. */
+const EYE = { w: 64, h: 36 }
+/** One look into the middle of each cell, as a canvas does it: the tint was tuned to
+    that, and a mean of the cell would find less light in the same picture. */
+const SMALL = `precision highp float;
+uniform sampler2D film;
+void main() {
+  gl_FragColor = texture2D(film, gl_FragCoord.xy / vec2(${f1(EYE.w)}, ${f1(EYE.h)}));
+}`
+/** Makes thumbnails of a film without waiting for them. A canvas would fetch the whole
+    frame back from the graphics card, and the page would stand still meanwhile, 20 to
+    35 ms on a fast computer: here the card makes it small, and it is taken when it lies
+    ready. Null where that cannot be had. */
+function createEye() {
+  const canvas = document.createElement('canvas')
+  canvas.width = EYE.w
+  canvas.height = EYE.h
+  const sheet = surface(canvas, SMALL, 'webgl2')
+  if (!sheet) return null
+  const gl = sheet.gl as WebGL2RenderingContext
+  sheet.texture(0, gl.LINEAR)
+  const data = new Uint8Array(EYE.w * EYE.h * 4)
+  gl.bindBuffer(gl.PIXEL_PACK_BUFFER, gl.createBuffer())
+  gl.bufferData(gl.PIXEL_PACK_BUFFER, data.length, gl.STREAM_READ)
+  let ready: WebGLSync | null = null
+  return {
+    get busy() {
+      return !!ready
+    },
+    ask(video: HTMLVideoElement) {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, video)
+      sheet.paint()
+      gl.readPixels(0, 0, EYE.w, EYE.h, gl.RGBA, gl.UNSIGNED_BYTE, 0)
+      ready = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+      gl.flush()
+    },
+    /** The one that was asked for, from its first line to its last. */
+    take() {
+      if (!ready || gl.clientWaitSync(ready, 0, 0) === gl.TIMEOUT_EXPIRED)
+        return
+      this.forget()
+      gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, data)
+      return data
+    },
+    forget() {
+      gl.deleteSync(ready)
+      ready = null
+    },
+    stop() {
+      gl.getExtension('WEBGL_lose_context')?.loseContext()
+    },
+  }
+}
+
 export type Film = ReturnType<typeof createFilm>
 
 export function createFilm() {
@@ -114,9 +168,11 @@ export function createFilm() {
   }
   sheet?.texture(0, sheet.gl.LINEAR)
   const probe = document.createElement('canvas')
-  probe.width = 64
-  probe.height = 36
-  const eye = probe.getContext('2d', { willReadFrequently: true })!
+  probe.width = EYE.w
+  probe.height = EYE.h
+  const slow = probe.getContext('2d', { willReadFrequently: true })!
+  /** made for the first film: most songs have none */
+  let eye: ReturnType<typeof createEye> | undefined
 
   let video: HTMLVideoElement | undefined
   /** undefined: not known yet; the picture waits for it until `patience` */
@@ -125,6 +181,7 @@ export function createFilm() {
   let fresh = false
   let seen = false
   let looked = 0
+  let judged = 0
   let checked = 0
   /** how long a jump takes to arrive, learnt from the last ones */
   let lag = 0.15
@@ -137,14 +194,26 @@ export function createFilm() {
   const lead = (at: number) =>
     cuts?.filter((c) => c.from <= at).at(-1)?.lead ?? 0
 
-  /** Looks at a thumbnail: how dark and light it is, and whether it has bars. */
+  /** Looks at the film now and then. Only the first time it waits for what it sees:
+      the wall must not start in the wrong light. */
   function look(now: number) {
-    if (!video || now - looked < 240) return
-    const dt = Math.min(1, (now - looked) / 1000)
+    if (!video) return
+    const data = eye?.take()
+    if (data) judge(data, now)
+    if (now - looked < 240 || eye?.busy) return
+    if (eye && seen) {
+      looked = now
+      return eye.ask(video)
+    }
+    slow.drawImage(video, 0, 0, EYE.w, EYE.h)
+    judge(slow.getImageData(0, 0, EYE.w, EYE.h).data, now)
     looked = now
-    const { width: w, height: h } = probe
-    eye.drawImage(video, 0, 0, w, h)
-    const { data } = eye.getImageData(0, 0, w, h)
+  }
+  /** How dark and light a thumbnail is, and whether it has bars. */
+  function judge(data: ArrayLike<number>, now: number) {
+    const dt = Math.min(1, (now - judged) / 1000)
+    judged = now
+    const { w, h } = EYE
     const grey = new Float32Array(w * h)
     for (let i = 0; i < grey.length; i++)
       grey[i] =
@@ -208,6 +277,7 @@ export function createFilm() {
     ) {
       this.unload()
       if (!sheet || !url) return
+      eye ??= createEye()
       const el = document.createElement('video')
       el.crossOrigin = 'anonymous'
       el.muted = true
@@ -225,7 +295,9 @@ export function createFilm() {
       const el = video
       video = undefined
       cuts = undefined
+      eye?.forget()
       fresh = seen = jumped = inside = false
+      looked = 0
       lag = 0.15
       bars = [-1, -1]
       tone = [0, 1, 1]
@@ -276,6 +348,8 @@ export function createFilm() {
     /** Whether the wall should show it now. */
     get on() {
       if (!video || !inside || video.error) return false
+      // the graphics card gave up: the cover's wall does without it
+      if (sheet?.gl.isContextLost()) return false
       if (cuts === undefined && performance.now() < patience) return false
       return seen || (fresh && !video.seeking)
     },
@@ -334,6 +408,7 @@ export function createFilm() {
     },
     stop() {
       this.unload()
+      eye?.stop()
       sheet?.gl.getExtension('WEBGL_lose_context')?.loseContext()
     },
   }

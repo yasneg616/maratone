@@ -242,6 +242,16 @@ async function test() {
       )
     const title = (text) =>
       p.locator('.summary h2').filter({ hasText: text }).waitFor()
+    /** Only the rows that can be seen are there: goes down to where this one is. */
+    const toRow = async (n) => {
+      const row = p.locator(`.songrow[data-n="${n}"]`)
+      for (let i = 0; i < 90 && !(await row.count()); i++) {
+        await scroll((await top()) + 300)
+        await p.waitForTimeout(30)
+      }
+      await row.scrollIntoViewIfNeeded()
+      return row
+    }
     await rail(1).click()
     await p.locator('.tiles').getByText('账号喜欢').click()
     await title('账号喜欢')
@@ -250,9 +260,8 @@ async function test() {
       '曲目4',
       'The song that is on has its mark',
     )
+    await toRow(60)
     const row = p.locator('.songrow > button').getByText('曲目61')
-    // the click would push the list into its own place first
-    await row.scrollIntoViewIfNeeded()
     const place = await top()
     assert.ok(place > 1000)
     await row.evaluate((e) => e.click())
@@ -273,7 +282,7 @@ async function test() {
       '曲目61',
     )
     await p.waitForFunction(
-      () => document.querySelectorAll('.songrow').length === 81,
+      () => document.querySelector('.library').dataset.count === '81',
     )
     await p.screenshot({ path: 'test-output/flow-list.png' })
     // to an artist and back
@@ -308,13 +317,8 @@ async function test() {
     await p.waitForSelector('.overview')
     await side.getByText('账号喜欢').click()
     await title('账号喜欢')
-    await p.locator('.songrow').nth(70).scrollIntoViewIfNeeded()
-    await p
-      .locator('.songrow .credits')
-      .nth(70)
-      .getByRole('button')
-      .first()
-      .click()
+    const far = await toRow(70)
+    await far.locator('.credits').getByRole('button').first().click()
     await title('歌手的页面')
     await back.click()
     await title('账号喜欢')
@@ -337,7 +341,7 @@ async function test() {
     await p.keyboard.press('Escape')
     const count = (n) =>
       p.waitForFunction(
-        (n) => document.querySelectorAll('.songrow').length === n,
+        (n) => +document.querySelector('.library')?.dataset.count === n,
         n,
       )
     /** the head of the list is one line, and every artist can be read */
@@ -425,22 +429,23 @@ async function test() {
     const desk = await opened
     await desk.waitForSelector('.desk')
     const say = (text = 'Look at the stars') =>
-      app.evaluate(({ BrowserWindow }, text) =>
-        BrowserWindow.getAllWindows()
-          .find((w) => w.webContents.getURL().endsWith('#lyrics'))
-          .webContents.send('lyrics:line', {
-            key: String(Math.random()),
-            text,
-            sub: '抬头仰望繁星点点',
-            title: '',
-            artist: '',
-            node: '',
-            code: '',
-            color: '#c4ef1c',
-            on: '#151517',
-            playing: true,
-            can: {},
-          }),
+      app.evaluate(
+        ({ BrowserWindow }, text) =>
+          BrowserWindow.getAllWindows()
+            .find((w) => w.webContents.getURL().endsWith('#lyrics'))
+            .webContents.send('lyrics:line', {
+              key: String(Math.random()),
+              text,
+              sub: '抬头仰望繁星点点',
+              title: '',
+              artist: '',
+              node: '',
+              code: '',
+              color: '#c4ef1c',
+              on: '#151517',
+              playing: true,
+              can: {},
+            }),
         text,
       )
     const words = () =>
@@ -514,7 +519,9 @@ async function test() {
       desk.evaluate(() => {
         const bar = document.querySelector('.run-bar').getBoundingClientRect()
         const { innerWidth: w, innerHeight: h } = window
-        return [bar.left, w - bar.right, bar.top, h - bar.bottom].map(Math.round)
+        return [bar.left, w - bar.right, bar.top, h - bar.bottom].map(
+          Math.round,
+        )
       })
     for (const [name, spot, side, a, b] of [
       ['右下', 'br', 1, 1, 1],
@@ -613,7 +620,8 @@ async function test() {
     for (const want of ['no-preference', 'reduce', 'no-preference', 'reduce']) {
       await less(want)
       await p.waitForFunction(
-        (still) => document.documentElement.hasAttribute('data-still') === still,
+        (still) =>
+          document.documentElement.hasAttribute('data-still') === still,
         want === 'reduce',
       )
     }

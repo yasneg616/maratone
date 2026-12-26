@@ -306,8 +306,9 @@ async function test() {
     ])
     await p.screenshot({ path: 'test-output/recent.png', scale: 'css' })
     await p.locator('.recent-tracks').getByText('曲目4').click()
+    // it was left at 12.12: only past that it can be heard again
     await p.waitForFunction(
-      () => document.querySelector('audio').currentTime > 12.1,
+      () => document.querySelector('audio').currentTime > 12.4,
     )
     await click('暂停')
     await click('最近播放')

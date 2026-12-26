@@ -125,8 +125,9 @@ import { usePhone, type PhoneApi, type Told } from './phone'
 import { fault, unplugged } from './faults'
 import { Boundary, Said } from './report'
 import { followTint } from './tint'
+import { followDrawing } from './gl'
 import { followStill, told, untold } from './still'
-import { noteSteps, useStep } from './steps'
+import { noteSteps, step as noteStep, useStep } from './steps'
 import { DeskLyrics, DeskSwitch, LEAD, useDesk, useDeskFeed } from './desk'
 import { asked, linkOf } from './links'
 import {
@@ -653,12 +654,22 @@ function Recommendations({
     </>
   )
 }
+/** A song whose length nobody has written into it: the browser guesses, and when the
+    end it has guessed comes near, there is always a little more. */
+const guessed = { src: '', length: 0 }
+function measured({ currentSrc, currentTime, duration }: HTMLAudioElement) {
+  const { length } = guessed
+  if (length && duration > length && length - currentTime < 5)
+    guessed.src = currentSrc
+  guessed.length = duration || 0
+}
 function fade(player: HTMLAudioElement, volume: number) {
   if (!setting('fade')) {
     player.volume = volume
     return
   }
-  const length = player.duration || Infinity
+  const known = guessed.src !== player.currentSrc
+  const length = (known && player.duration) || Infinity
   const edge = Math.min(player.currentTime, length - player.currentTime)
   const gain = Math.min(1, Math.max(0, edge) / Math.min(3, length / 2))
   player.volume = volume * gain
@@ -1907,6 +1918,7 @@ function Player({
           prepare(e.currentTarget)
         }}
         onDurationChange={(e) => {
+          measured(e.currentTarget)
           const duration = e.currentTarget.duration
           if (!Number.isNaN(duration))
             setTracks((old) =>
@@ -2603,7 +2615,10 @@ if (lyricsPage) {
 }
 followTint()
 followStill()
-if (!lyricsPage) noteSteps(!!window.media.gone)
+if (!lyricsPage) {
+  noteSteps(!!window.media.gone)
+  followDrawing(() => noteStep('the graphics card gave up'))
+}
 const root = createRoot(document.getElementById('root')!)
 watchLanguage(() => {
   if (lyricsPage) document.title = tr('MARATONE · 桌面歌词')

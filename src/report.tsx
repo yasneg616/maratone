@@ -10,6 +10,7 @@ import {
 import { version } from '../package.json'
 import { fault, useFaults, type Fault } from './faults'
 import { Key } from './frame'
+import { drawnBy } from './gl'
 import { steps } from './steps'
 import './report.css'
 
@@ -49,6 +50,7 @@ async function facts() {
       look ? 'ring' : 'split',
       `${innerWidth}x${innerHeight}@${+devicePixelRatio.toFixed(2)}`,
       document.documentElement.lang,
+      drawnBy() || 'no graphics card',
     ].join(' / '),
   ]
 }
