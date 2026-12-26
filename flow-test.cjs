@@ -604,6 +604,19 @@ async function test() {
     await play.click()
     await p.waitForTimeout(500)
     assert.equal(await why.count(), 0)
+    // to and fro, while somebody reads it all the time (as the ring does)
+    await p.evaluate(() => {
+      const list = matchMedia('(prefers-reduced-motion: reduce)')
+      const read = () => list.matches + setTimeout(read)
+      read()
+    })
+    for (const want of ['no-preference', 'reduce', 'no-preference', 'reduce']) {
+      await less(want)
+      await p.waitForFunction(
+        (still) => document.documentElement.hasAttribute('data-still') === still,
+        want === 'reduce',
+      )
+    }
     await less('no-preference')
     await p.waitForFunction(
       () => !document.documentElement.hasAttribute('data-still'),

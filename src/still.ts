@@ -5,7 +5,11 @@ import { onSetting, put, setting } from './store'
    here stands still as well. So the player says so once, and it can be told to move all
    the same (`fx-anyway`). The style sheets go by `data-still` on <html>. */
 
-const asks = matchMedia('(prefers-reduced-motion: reduce)')
+const QUERY = '(prefers-reduced-motion: reduce)'
+const asks = matchMedia(QUERY)
+/** Only for hearing of a change. The other one is read for every picture of the ring, and
+    Chromium says nothing of a change to a list that has been read since. */
+const tells = matchMedia(QUERY)
 /** the system wants it, whatever was chosen here */
 export const systemStill = () => asks.matches
 export const lessMotion = () => systemStill() && !setting('fx-anyway')
@@ -14,7 +18,7 @@ export function followStill() {
   const look = () =>
     document.documentElement.toggleAttribute('data-still', lessMotion())
   look()
-  asks.addEventListener('change', look)
+  tells.addEventListener('change', look)
   onSetting(look)
 }
 
