@@ -91,7 +91,7 @@ async function test() {
       assert.equal(await beat.getAttribute('aria-checked'), 'true')
       await key('Escape')
       // no key is heard before it is gone
-      await p.waitForFunction(() => !document.querySelector('dialog[open]'))
+      await p.waitForSelector('dialog.settings', { state: 'detached' })
     }
     await flip()
     assert.equal(
