@@ -99,6 +99,8 @@ async function links(app, p, click) {
     assert.equal(await p.locator('.kinds button').count(), 1)
     await hit.locator('button').first().click()
     await p.locator('.head h2').getByText('分享的歌单').waitFor()
+    // its name is there before its songs are
+    await p.locator('.library .songrow').nth(1).waitFor()
     assert.equal(await p.locator('.library .songrow').count(), 2)
   }
   for (const text of [

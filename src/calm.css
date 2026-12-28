@@ -1312,7 +1312,8 @@
   .songrow.board > .plank {
     display: grid;
     grid-template: 1fr 1fr / 56px minmax(0, 1fr) auto;
-    gap: 0 12px;
+    /* the letters of Android's Chinese font stand in taller boxes */
+    gap: 2px 12px;
     height: 56px;
     padding: 0;
   }
