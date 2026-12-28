@@ -1768,6 +1768,8 @@ async function test(part) {
     // locked, every touch goes through to what is under them, and it is said for a
     // moment how to undo it
     const dp = +/\d+/.exec(await shell('wm density'))[0] / 160
+    // or the song ends just now, and the next one takes the keys to another place
+    await page.evaluate(() => shell.command('seek', 1))
     // the keys have gone by themselves
     await page.waitForTimeout(5000)
     await shell(`input tap ${x} ${y + 300}`)

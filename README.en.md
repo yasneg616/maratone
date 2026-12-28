@@ -81,6 +81,8 @@ Paid songs need an account with a membership. Each service keeps its own picks, 
 | `Space` | Play or pause |
 | `←` `→` | Previous or next song in Orbit view and Immersive mode |
 | `↑` `↓` | Volume |
+| `1` `2` `3` `4` | Deck, Library, Sources, Add audio |
+| `Esc` | Back |
 | `/` | Search |
 | `O` | Orbit view |
 | `Q` | Queue in Orbit view |

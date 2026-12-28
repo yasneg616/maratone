@@ -530,9 +530,13 @@ async function deaf() {
     await page.waitForTimeout(5000)
     const goes = async (when) => {
       await page.evaluate(() => (window.pictures = 0))
-      await page.waitForTimeout(6000)
-      const n = await page.evaluate(() => window.pictures)
-      assert.ok(n > 3, when + ': ' + n + ' pictures in six seconds')
+      // a computer without a card is slow with each of them, but they come
+      await page
+        .waitForFunction(() => window.pictures > 3, null, { timeout: 30000 })
+        .catch(async () => {
+          const n = await page.evaluate(() => window.pictures)
+          throw Error(when + ': ' + n + ' pictures in half a minute')
+        })
     }
     const sleep = () =>
       page.evaluate(() =>
