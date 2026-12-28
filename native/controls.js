@@ -509,6 +509,12 @@ function readPlayer(
       if (link && link.pathname !== location.pathname) link.click()
     }
   }
+  /** what Spotify's page has searched for; it leaves a % as it is */
+  function sought() {
+    const [, words = ''] =
+      /^(?:\/intl-[^/]+)?\/search\/([^/]*)/.exec(location.pathname) || []
+    return decodeURIComponent(words.replace(/%(?![0-9a-f]{2})/gi, '%25'))
+  }
   if (command === 'search') {
     const term = new TextDecoder().decode(
       Uint8Array.from(atob(query), (c) => c.charCodeAt(0)),
@@ -535,15 +541,17 @@ function readPlayer(
         'value',
       ).set.call(box, term)
       box.dispatchEvent(new Event('input', { bubbles: true }))
-      if (!spotify)
-        setTimeout(() => {
-          if (
-            state.searching === search &&
-            box.isConnected &&
-            box.value === term
-          )
-            box.form?.requestSubmit()
-        }, 550)
+      // Spotify used to search while one types. For some accounts it only shows
+      // suggestions now, and searches once the form is sent (issue 26).
+      setTimeout(() => {
+        if (
+          state.searching === search &&
+          box.isConnected &&
+          box.value === term &&
+          !(spotify && sought() === term)
+        )
+          box.form?.requestSubmit()
+      }, 550)
     }
     state.searching = search
     search()
@@ -644,7 +652,7 @@ function readPlayer(
     sample: kit?.nowPlayingItem?.playbackType === 1,
     result: location.pathname.includes('/search')
       ? spotify
-        ? decodeURIComponent(location.pathname.split('/')[2] || '')
+        ? sought()
         : new URLSearchParams(location.search).get('term') || ''
       : '',
     artwork: artwork?.startsWith('https://') ? artwork : undefined,

@@ -626,6 +626,37 @@ const parts = {
     })
     assert.deepEqual(kept, [0.4, '0.8', '0.4'])
   },
+
+  /** Spotify's field: it searches while one types, or, for some accounts, only once
+      its form is sent (issue 26). Its addresses leave a % as it is. */
+  async search({ open, read }) {
+    for (const waits of [false, true]) {
+      const page = await open('/', { at: 'https://open.spotify.com' })
+      await page.evaluate((waits) => {
+        document.body.innerHTML =
+          '<form><input type="search" data-testid="search-input"></form>'
+        const form = document.querySelector('form')
+        window.sent = 0
+        const search = () => {
+          const words = encodeURIComponent(form[0].value).replace(/%25/g, '%')
+          if (words) history.pushState(null, '', '/search/' + words)
+        }
+        form.oninput = () => waits || setTimeout(search, 200)
+        form.onsubmit = (e) => {
+          e.preventDefault()
+          window.sent++
+          search()
+        }
+      }, waits)
+      const all = ['Lost in L.A.', '五月天', 'AC/DC 100%']
+      for (const text of all) {
+        await read(page, 'search', 0, '', Buffer.from(text).toString('base64'))
+        await page.waitForTimeout(900)
+        assert.equal((await read(page)).result, text)
+      }
+      assert.equal(await page.evaluate(() => sent), waits ? all.length : 0)
+    }
+  },
 }
 
 async function test() {
@@ -671,9 +702,9 @@ async function test() {
         await page.goto(at + path)
         return page
       },
-      read: (page, command = 'read', amount = 0, repairs = '') =>
+      read: (page, command = 'read', amount = 0, repairs = '', query = '') =>
         page.evaluate(
-          `(${controls})(${JSON.stringify(command)},${amount},true,'',(${panels}),true,true,'${places}','${repairs}')`,
+          `(${controls})(${JSON.stringify(command)},${amount},true,'${query}',(${panels}),true,true,'${places}','${repairs}')`,
         ),
     }
     await part(tools)
