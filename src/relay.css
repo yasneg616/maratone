@@ -1293,13 +1293,6 @@ html:not(.ring-view) .plate-head .codes {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-:is(:lang(ko), :lang(en), :lang(ja)) .rail > button {
-  gap: 5px;
-  padding-inline: 7px;
-}
-:lang(ko) .rail > button.add {
-  flex-grow: 1.18;
-}
 .item-no {
   order: -1;
   font: 9px/1 var(--mono);
@@ -1797,8 +1790,7 @@ html:not(.ring-view) .plate-head .codes {
 }
 .heart,
 .heart .keep,
-.sleep,
-.queue-actions {
+.sleep {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -2607,15 +2599,6 @@ html:not(.ring-view) .plate-head .codes {
 .cmd-keys .key {
   flex: none;
 }
-:lang(en) .cmd-keys .key:nth-of-type(n + 2) {
-  margin-left: 2px;
-}
-:lang(en) .cmd-keys {
-  gap: 4px;
-}
-:lang(en) .cmd-end .arc-switch {
-  letter-spacing: 0;
-}
 output {
   position: absolute;
   /* over the rail and the line of marks, and never in the way of a press */
@@ -2809,94 +2792,11 @@ output.slow.calm > button:not(:has(svg)) {
   overflow: auto;
   border-right: 1px solid var(--line);
 }
-.railhead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 4px 2px 6px;
-  font-weight: 700;
-  font-size: 15px;
-  white-space: nowrap;
-}
-.railhead button {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 5px;
-  height: 28px;
-  padding: 0 10px 0 7px;
-  background: var(--acid);
-  color: var(--ink);
-  font-size: 12px;
-  font-weight: 600;
-}
-.railhead svg.lucide {
-  width: 15px;
-  height: 15px;
-}
-.cloud > nav > button {
-  flex: none;
-  height: 34px;
-  margin: 4px 0 2px;
-  padding: 0 10px;
-  box-shadow: inset 0 0 0 1px var(--line);
-  font-size: 13px;
-}
-.cloud > nav > button:hover {
-  background: var(--chalk);
-  color: var(--ink);
-}
 .cloud > nav h4 {
   padding: 16px 0 7px;
   font: 600 11px/1 var(--ui);
   letter-spacing: 0.08em;
   color: var(--dim);
-}
-.cloud > nav > div:not(.railhead) {
-  display: flex;
-  flex-direction: column;
-  border-bottom: 1px solid var(--rule);
-}
-.cloud > nav > div:not(.railhead) > button {
-  display: grid;
-  grid-template-columns: 30px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 9px;
-  min-height: 40px;
-  padding: 5px 8px 5px 0;
-  border-top: 1px solid var(--rule);
-}
-.cloud > nav > div:not(.railhead) > button img {
-  width: 30px;
-  height: 30px;
-  object-fit: cover;
-}
-.cloud > nav > div:not(.railhead) > button b {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 13px;
-  font-weight: 500;
-}
-.cloud > nav > div:not(.railhead) > button small {
-  font: 10px/1 var(--mono);
-  color: var(--dim);
-}
-.cloud > nav > div:not(.railhead) > button:hover:not(.active) {
-  background: var(--slab);
-}
-.cloud > nav > div:not(.railhead) > button.active {
-  padding-left: 5px;
-  border-color: transparent;
-  background: var(--chalk);
-  color: var(--ink);
-}
-.cloud > nav > div:not(.railhead) > button.active + button {
-  border-top-color: transparent;
-}
-.cloud > nav > div:not(.railhead) > button.active small {
-  color: var(--chalk-dim);
 }
 .cloud > article {
   display: flex;
@@ -2927,8 +2827,6 @@ output.slow.calm > button:not(:has(svg)) {
   gap: 4px;
   min-width: 0;
 }
-.cloud .tools > button,
-.cloud .tools > input,
 .drawer .tools > button {
   display: flex;
   align-items: center;
@@ -2951,317 +2849,11 @@ output.slow.calm > button:not(:has(svg)) {
   background: var(--chalk);
   color: var(--ink);
 }
-.cloud .tools > button.active {
-  background: var(--chalk);
-  color: var(--ink);
-}
-.cloud .tools > button svg.lucide {
-  width: 16px;
-  height: 16px;
-}
-.cloud .tools > button[aria-label] {
-  justify-content: center;
-  width: 32px;
-  padding: 0;
-}
-.cloud .tools > input {
-  flex: 1;
-  min-width: 140px;
-  max-width: 320px;
-  border-bottom: 1px solid var(--line);
-  outline: 0;
-}
-.cloud .tools > input:focus {
-  box-shadow: 0 1px 0 var(--line);
-}
-.cloud .tools > input::placeholder {
-  color: var(--dim);
-}
-.cloud .tools > b {
-  padding: 0 8px;
-  font-size: 14px;
-}
-.results {
-  /* the word gives way, not the line: the list under it stays where it is */
-  flex-wrap: nowrap;
-  padding: 6px 0;
-  border-block: 1px solid var(--rule);
-  font: 11px/1 var(--mono);
-  color: var(--dim);
-}
-.results > button {
-  flex: none;
-}
-.results > b {
-  min-width: 40px;
-  max-width: 220px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--ui);
-  color: var(--text);
-}
-.results > small {
-  flex: none;
-  margin: 0 6px 0 auto;
-}
-.overview h2 {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  font: 400 20px/1 var(--grid);
-}
-.overview h2 span {
-  font: 11px/1 var(--mono);
-  color: var(--acid);
-}
 .tiles {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
   gap: 18px 14px;
   margin-top: 12px;
-}
-.tiles > button {
-  display: grid;
-  align-content: start;
-  gap: 3px;
-  padding: 0 0 8px;
-  min-width: 0;
-}
-.tiles > button img {
-  width: 100%;
-  aspect-ratio: 1;
-  object-fit: cover;
-  margin-bottom: 6px;
-}
-.tiles b {
-  padding: 0 6px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 13px;
-  font-weight: 600;
-}
-.tiles small {
-  padding: 0 6px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 11px;
-  color: var(--dim);
-}
-.tiles > button:hover {
-  background: var(--chalk);
-  color: var(--ink);
-}
-.tiles > button:hover small {
-  color: var(--chalk-dim);
-}
-.summary {
-  display: grid;
-  grid-template-columns: 172px minmax(0, 1fr);
-  gap: 20px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--line);
-}
-.summary > img {
-  width: 172px;
-  height: 172px;
-  object-fit: cover;
-}
-.summary > div {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-.summary span {
-  font: 10px/1 var(--mono);
-  letter-spacing: 0.12em;
-  color: var(--dim);
-}
-.summary h2 {
-  font: 400 46px/1 var(--tall);
-  overflow-wrap: anywhere;
-}
-.summary p {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  overflow: hidden;
-  font-size: 12px;
-  color: var(--dim);
-}
-.summary .tools {
-  margin-top: auto;
-}
-.library {
-  display: flex;
-  flex-direction: column;
-  border-bottom: 1px solid var(--rule);
-}
-.songrow {
-  display: grid;
-  grid-template-columns:
-    minmax(0, 1.4fr) minmax(0, 1fr) 44px 32px
-    auto;
-  align-items: center;
-  gap: 10px;
-  min-height: 48px;
-  padding: 5px 6px 5px 0;
-  border-top: 1px solid var(--rule);
-}
-.songrow:hover {
-  background: var(--slab);
-}
-/* the song that is on: inked, as in the queue */
-.songrow.on {
-  border-color: transparent;
-  background: var(--chalk);
-  color: var(--ink);
-}
-.songrow.on + .songrow {
-  border-color: transparent;
-}
-.songrow.on :is(small, .credits, .credits > div) {
-  color: inherit;
-}
-.songrow.on > button:not(:first-child) {
-  box-shadow: none;
-}
-.songrow.on .queue-actions button:hover,
-.songrow.on > button:not(:first-child):hover {
-  background: var(--ink);
-  color: var(--chalk);
-}
-.on-air {
-  position: absolute;
-  left: 0;
-  display: grid;
-  /* over the stamp of a video, which stands at the foot */
-  place-items: start center;
-  padding-top: 5px;
-  width: 36px;
-  height: 36px;
-  background: var(--ink);
-  color: var(--chalk);
-}
-.library .songrow.with-queue {
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) 40px auto 32px auto;
-  gap: 5px;
-}
-.queue-actions button {
-  display: grid;
-  width: 27px;
-  height: 32px;
-  place-items: center;
-}
-.queue-actions button:hover {
-  background: var(--chalk);
-  color: var(--ink);
-}
-.songrow > button:first-child {
-  display: grid;
-  position: relative;
-  grid-template-columns: 36px minmax(0, auto) auto;
-  justify-content: start;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-.songrow > button:first-child img {
-  width: 36px;
-  height: 36px;
-  object-fit: cover;
-}
-.songrow > button:first-child b {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 14px;
-  font-weight: 600;
-}
-.songrow > button:first-child span {
-  padding: 2px 5px;
-  border: 1px solid var(--acid);
-  font: 9px/1 var(--mono);
-  color: var(--acid);
-}
-/* no room to spare beside the title here: the stamp stands on the cover's foot */
-.songrow > button:first-child .mv {
-  position: absolute;
-  left: 0;
-  bottom: calc(50% - 18px);
-  padding: 3px 3px 2px 4px;
-  border: 0;
-  background: var(--ink);
-  color: var(--chalk);
-}
-.songrow > button:first-child:hover b {
-  text-decoration: underline 1px;
-  text-underline-offset: 3px;
-}
-.songrow > small {
-  font: 10px/1 var(--mono);
-  color: var(--dim);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.songrow > button:not(:first-child) {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  height: 32px;
-  min-width: 32px;
-  padding: 0 8px;
-  box-shadow: inset 0 0 0 1px var(--rule);
-  font-size: 12px;
-  white-space: nowrap;
-}
-.songrow > button:not(:first-child):hover {
-  background: var(--chalk);
-  color: var(--ink);
-}
-.songrow > button svg.lucide {
-  width: 15px;
-  height: 15px;
-}
-/* who, and under it on which album: neither takes the room of the other */
-.songrow .credits {
-  display: grid;
-  align-content: center;
-  gap: 5px;
-  min-width: 0;
-  padding-left: 6px;
-  overflow: hidden;
-  font-size: 12px;
-  color: var(--dim);
-  white-space: nowrap;
-}
-.songrow .credits > div {
-  display: flex;
-  gap: 6px;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--text);
-}
-.songrow .credits > :is(button, small) {
-  justify-self: start;
-  max-width: 100%;
-}
-.songrow .credits :is(button, small) {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 12px;
-}
-.songrow .credits button:hover {
-  color: var(--text);
-  text-decoration: underline;
-}
-.hits .songrow {
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto 32px;
 }
 /* the end of what is there, while more of it is on its way */
 .library + .more {
@@ -3287,30 +2879,6 @@ output.slow.calm > button:not(:has(svg)) {
   width: 16px;
   height: 16px;
 }
-/* an artist's albums, in one row until somebody wants to see them all */
-.albums h4 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 32px;
-  font-size: 13px;
-  font-weight: 600;
-}
-.albums h4 span {
-  font: 11px/1 var(--mono);
-  color: var(--acid);
-}
-.albums h4 button {
-  min-height: 32px;
-  margin-left: auto;
-  padding: 0 8px;
-  font-size: 12px;
-  color: var(--dim);
-}
-.albums h4 button:hover {
-  background: var(--chalk);
-  color: var(--ink);
-}
 .albums .tiles {
   grid-template-columns: repeat(auto-fill, minmax(116px, 1fr));
   margin-top: 4px;
@@ -3321,42 +2889,8 @@ output.slow.calm > button:not(:has(svg)) {
   row-gap: 0;
   overflow: hidden;
 }
-.albums h4:last-child {
-  margin: 8px 0 -12px;
-}
 .overview .tiles + h2 {
   margin-top: 30px;
-}
-/* the songs of this device that a search finds, over those of the platform */
-.library.mine {
-  border-bottom: 0;
-}
-.mine h4 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 36px;
-  font-size: 13px;
-  font-weight: 600;
-}
-.mine h4 span {
-  font: 11px/1 var(--mono);
-  color: var(--acid);
-}
-.mine h4 button {
-  min-height: 32px;
-  margin-left: auto;
-  padding: 0 8px;
-  font-size: 12px;
-  color: var(--dim);
-}
-.mine h4 button:hover {
-  background: var(--chalk);
-  color: var(--ink);
-}
-.mine h4:last-child {
-  min-height: 24px;
-  margin: 10px 0 -8px;
 }
 
 /* ───────── what stands in a drawer (drawer.css), and in the other dialogs ───────── */
@@ -4024,12 +3558,6 @@ dialog.arc.idle {
   padding: 3px 6px;
   background: rgba(5, 4, 9, 0.82);
 }
-.arc.film .arc-line small {
-  width: fit-content;
-  margin-inline: auto;
-  padding: 3px 8px;
-  background: rgba(5, 4, 9, 0.82);
-}
 .arc.film .arc-read {
   gap: 0;
 }
@@ -4091,9 +3619,17 @@ dialog.arc.idle {
   font-style: normal;
   color: var(--acid);
 }
+/* what it means is read as often as what is sung: nearly as large, and never without
+   the dark behind it */
 .arc-line small {
-  font-size: 12px;
+  width: fit-content;
+  margin-inline: auto;
+  padding: 3px 8px;
+  background: rgba(5, 4, 9, 0.82);
+  font-size: 0.86em;
+  line-height: 1.35;
   color: var(--text);
+  text-wrap: balance;
 }
 /* on an upright screen the film stands whole in the middle. What is sung goes over
    it and the song under it, on the dimmed wall, where there is room for both to be
@@ -4647,16 +4183,10 @@ dialog.arc.idle {
 
 /* Main-screen motion lifted from the game's menus: a slab glitches through
    three pixel frames on hover, the rows of the report drop in one by one. */
-:is(
-  .rail > button,
-  .controls > button,
-  .tiles > button,
-  .arc-pads button,
-  .arc-switch
-) {
+:is(.rail > button, .controls > button, .arc-pads button, .arc-switch) {
   position: relative;
 }
-:is(.controls > button, .tiles > button, .arc-pads button)::after {
+:is(.controls > button, .arc-pads button)::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -4665,9 +4195,7 @@ dialog.arc.idle {
   pointer-events: none;
   background: var(--glitch) 0 0 / 48px 100%;
 }
-:is(.controls > button, .tiles > button, .arc-pads button):hover:not(
-    :disabled
-  )::after {
+:is(.controls > button, .arc-pads button):hover:not(:disabled)::after {
   animation: glitch 210ms steps(1) 1;
 }
 @keyframes glitch {
@@ -4779,10 +4307,6 @@ html[data-still] :is(.opening, .arc-drop, .arc-intro) {
 @media (max-width: 1060px) {
   .cloud {
     grid-template-columns: 210px minmax(0, 1fr);
-  }
-  .songrow {
-    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 40px 32px auto;
-    gap: 6px;
   }
 }
 @media (max-height: 760px) {

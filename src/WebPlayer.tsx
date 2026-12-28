@@ -1,13 +1,17 @@
 import { tr } from './language'
 import { fault } from './faults'
 import { Said } from './report'
-import { Settings } from './settings'
+import { openSettings, Settings } from './settings'
+import { More, type Row } from './more'
+import { SwapIcon, TuneIcon } from './marks'
 import { choice, put, useSetting } from './store'
 import { useEffect, useMemo, useState, useRef } from 'react'
 import {
+  Captions,
   Check,
   ChevronLeft,
   ChevronRight,
+  Ellipsis,
   Library,
   LogIn,
   Radio,
@@ -17,6 +21,7 @@ import {
   Plus,
   Repeat,
   Repeat1,
+  Search,
   Shuffle,
 } from 'lucide-react'
 import { names, type Source } from './Cloud'
@@ -49,9 +54,11 @@ import {
   clock,
   hash,
   hex,
+  openFinder,
   pad,
   Seam,
   Swap,
+  useNumbers,
   useSheet,
   useRingView,
 } from './frame'
@@ -966,6 +973,54 @@ export function WebPlayer({
     }
   })
   const sung = (media?.lines || []).findIndex((line) => line.active)
+  function goBack() {
+    leavePanel()
+    command('back')
+    setRequested('')
+    setLibrary(false)
+    setMessage('')
+  }
+  /** What the keys of the navigation do, and the numbers on them. */
+  function nav(n: number) {
+    if (login || n > 3 || (n === 3 && (!ready || media?.signedIn))) return
+    if (n === 3) return authorize()
+    leavePanel()
+    setLibrary(n === 2)
+    if (n === 2) return void (media?.guest || sync(true))
+    setMessage('')
+    showQueue(library && queue)
+  }
+  useNumbers(nav)
+  /** In a window that is as narrow as a phone, this is kept behind 更多. */
+  const [more, unfold] = useState(false)
+  const sheetRows: Row[] = [
+    ...(ready
+      ? [{ label: tr('上一页'), icon: <ChevronLeft />, run: goBack }]
+      : []),
+    ...(ready && !media?.signedIn
+      ? [{ label: tr('登录'), icon: <LogIn />, run: () => nav(3) }]
+      : []),
+    { label: tr('设置'), icon: <TuneIcon />, run: openSettings },
+    {
+      label: tr('切换平台'),
+      icon: <SwapIcon />,
+      tab: platforms[source],
+      over: <PlatformSelect value={source} change={change} />,
+    },
+    ...(desk.available
+      ? [
+          {
+            label: tr('桌面歌词'),
+            icon: <Captions />,
+            on: desk.open,
+            run: () => {
+              if (!desk.open) showLyrics()
+              desk.set(!desk.open)
+            },
+          },
+        ]
+      : []),
+  ]
   // Same Space shortcut as the local player, shown on the play key.
   useEffect(() => {
     function key(e: KeyboardEvent) {
@@ -978,6 +1033,17 @@ export function WebPlayer({
       ) {
         e.preventDefault()
         if (!e.repeat) command('toggle')
+      }
+      if (
+        e.code === 'Escape' &&
+        !login &&
+        ready &&
+        !document.querySelector('dialog[open], .notice-pick, .sizer') &&
+        !document.documentElement.classList.contains('ring-view') &&
+        !typing(e.target)
+      ) {
+        e.preventDefault()
+        goBack()
       }
       const way = login ? 0 : louder(e)
       if (way) {
@@ -1019,6 +1085,9 @@ export function WebPlayer({
   return (
     <>
       <header className={'topbar web-header' + (media?.playing ? ' live' : '')}>
+        <Swap>
+          <PlatformSelect value={source} change={change} />
+        </Swap>
         <Settings />
         {login ? (
           <small className="host">{auth || host}</small>
@@ -1050,69 +1119,73 @@ export function WebPlayer({
               command('home')
             }}
           >
-            <Item n="00" icon={<Radio />} tab={<ChevronLeft />}>
+            <Item n="←" icon={<Radio />} tab={<ChevronLeft />}>
               {tr('返回播放台')}
             </Item>
           </button>
         ) : (
           <>
             <button
-              className="back"
+              className="back wide-only"
               aria-label={tr('返回')}
               disabled={!ready}
-              onClick={() => {
-                leavePanel()
-                command('back')
-                setRequested('')
-                setLibrary(false)
-                setMessage('')
-              }}
+              onClick={goBack}
             >
-              <Item n="‹‹" icon={<ChevronLeft />}>
+              <Item n="ESC" icon={<ChevronLeft />}>
                 {tr('上一页')}
               </Item>
             </button>
             <button
               className={!library && !lyrics ? 'active' : ''}
-              onClick={() => {
-                leavePanel()
-                setLibrary(false)
-                setMessage('')
-                showQueue(library && queue)
-              }}
+              onClick={() => nav(1)}
             >
-              <Item n="01" icon={<Radio />}>
+              <Item n="1" icon={<Radio />}>
                 {tr('播放台')}
               </Item>
             </button>
             <button
               className={library ? 'active' : ''}
-              onClick={() => {
-                leavePanel()
-                setLibrary(true)
-                if (!media?.guest) sync(true)
-              }}
+              onClick={() => nav(2)}
             >
-              <Item n="02" icon={<Library />}>
+              <Item n="2" icon={<Library />}>
                 {tr('音乐库')}
               </Item>
             </button>
             {media?.signedIn ? (
-              <span className="linked">
-                <Item n="03" icon={<Check />}>
+              <span className="linked wide-only">
+                <Item n="" icon={<Check />}>
                   {tr('已连接')}
                 </Item>
               </span>
             ) : (
-              <button className="add" disabled={!ready} onClick={authorize}>
-                <Item n="03" icon={<LogIn />} tab={<ChevronRight />}>
+              <button
+                className="add wide-only"
+                disabled={!ready}
+                onClick={() => nav(3)}
+              >
+                <Item n="3" icon={<LogIn />} tab={<ChevronRight />}>
                   {tr('登录')}
                 </Item>
               </button>
             )}
-            <Swap>
-              <PlatformSelect value={source} change={change} />
-            </Swap>
+            <button
+              className="tall-only"
+              disabled={!ready}
+              onClick={openFinder}
+            >
+              <Item n="" icon={<Search />}>
+                {tr('搜索')}
+              </Item>
+            </button>
+            <button
+              className="tall-only"
+              aria-expanded={more}
+              onClick={() => unfold(!more)}
+            >
+              <Item n="" icon={<Ellipsis />}>
+                {tr('更多')}
+              </Item>
+            </button>
           </>
         )}
       </aside>
@@ -1579,6 +1652,7 @@ export function WebPlayer({
             <b>{title}</b>
             <small>{media?.artist || tr('选择歌曲开始播放')}</small>
           </button>
+            <SleepTimer pause={() => send('pause')} />
           {mixed}
           {loop}
           {loud}
@@ -1597,7 +1671,6 @@ export function WebPlayer({
             </span>
           </span>
           <span className="cmd-end">
-            <SleepTimer pause={() => send('pause')} />
             <DeskSwitch desk={desk} opening={showLyrics} />
             <button
               className="arc-switch"
@@ -1645,6 +1718,7 @@ export function WebPlayer({
       )}
       <TwinQuestion ready={!standby && !!live?.playing && !!tune} />
       {desk.open && <WebDesk source={source} media={media} title={title} />}
+      <More open={more} rows={sheetRows} close={() => unfold(false)} />
       {arc && immersive && (
         <Arc
           track={{

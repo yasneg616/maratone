@@ -175,12 +175,17 @@ window.shell = {
       search.blur()
       return true
     }
-    const way =
-      document.querySelector('.tail [data-back]') ||
-      document.querySelector('.seam[data-back]') ||
-      // page by page through the library, and then out of it
-      document.querySelector('.cloud [data-back]') ||
-      document.querySelector('[data-back]')
+    // the last one goes page by page through the library, and then out of it
+    let way
+    for (const at of [
+      '.notice-pick [data-back]',
+      '.tail [data-back]',
+      '.seam[data-back]',
+      '.look-dim[data-back]',
+      '.look [data-back]',
+      '[data-back]',
+    ])
+      way ||= document.querySelector(at)
     way?.click()
     return !!way
   },

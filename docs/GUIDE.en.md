@@ -21,11 +21,11 @@
 
 ## Getting started
 
-Use the double arrows at the right end of the bottom bar to select NetEase, QQ Music or KuGou. Open **Library → Browse top tracks** and pick a playable song. The rest of the list follows in the queue. For your own playlists, sign in through the service’s official login in Library, then sync your playlists.
+Use the double arrows at the top right (on a phone: More → Switch platform) to select NetEase, QQ Music or KuGou. Open **Library → Top tracks** and pick a playable song. The rest of the list follows in the queue. For your own playlists, sign in through the service’s official login in Library. Your playlists then stand on its left.
 
 If a song does not come in the quality you chose, the best one that can be played is used, and the quality you hear is shown beside the title. If a song is reported as unavailable, check your sign-in and membership.
 
-On Android, tap the square at the bottom of the artwork to open Orbit view. Tap the center to play or pause, swipe the cover to change tracks and turn the ring to seek. Use Back to return to the deck, then tap the bottom-right immersive control for full screen.
+On Android, tap the square at the bottom of the artwork to open Orbit view. Tap the center to play or pause, swipe the cover to change tracks and turn the ring to seek. Use Back to return to the deck, then tap Immersive for full screen. The four keys at the foot are Deck, Library, Search and More; settings, sources, adding audio, switching services and lyrics over other apps are behind More. A tablet can be held sideways.
 
 Double-click `MARATONE.exe`. The portable app is unsigned. Each version unpacks once, the first time you start it (about 370 MB, in `%LOCALAPPDATA%\MARATONE`), and starts straight from there afterwards. A new version clears the old one away. To remove the player, delete that folder along with `MARATONE.exe`. It stores sign-in sessions and local playlists in your Windows user profile’s application data folder. Spotify and Apple Music require WebView2 Runtime and .NET Framework 4.8.
 
@@ -44,9 +44,12 @@ To run from source, install Node.js and npm. We tested with Node 24. Double-clic
 - Press `F` for **immersive mode**. When a music video is available, the curved wall shows it in purple at its original resolution. The video is muted so you hear the track. MARATONE skips the intro to align the video. Otherwise the usual visuals continue. Look for `MV` in lists or click the badge in the top bar to watch. Press `V` to toggle videos. Drag along the line between the headphones and the tower to seek.
 - A 1080p video typically uses 80–330 MB per song. If only 720p is available, expect 15–60 MB. The first sync reads another 10–25 MB. Press `V` to turn videos off and save data. The player remembers your choice.
 - Volume: a long slider comes out when the pointer is on the volume. The wheel and ↑ ↓ change it too, also in immersive mode.
-- The library stays where you left it, and the row of the song that is playing is inverted. Press **Library** again for all playlists. Search results load more as you scroll. Press the album under the title to open it. Artist pages list their albums, and albums can be collected on this device. After signing in to NetEase, the albums collected in your account are listed as well.
+- The library stays where you left it, and the row of the song that is playing is inverted. Press **Library** again for all playlists. Pick a song to play it; the library stays open.
+- To do something with a song, playlist, album, folder or your account, press the arrow at its end (or right-click it, or hold your finger on it on a phone). Its cover and everything you can do with it appear on the right half, including the way to its artist and album. `↑` and `↓` go to the one before or after, `Esc` puts it back. With more than nine playlists, the left column can be filtered.
+- Keys: `1` Deck, `2` Library, `3` Sources, `4` Add audio, `Esc` back.
+- Search results load more as you scroll. Press the album under the title to open it. Artist pages list their albums, and albums can be collected on this device. After signing in to NetEase, the albums collected in your account are listed as well.
 - The window opens in the size and place where you left it.
-- The double arrow at the far right of the bottom bar switches services. Only one is active at a time. Switching stops playback, cancels pending requests and closes the previous background player. You stay signed in. Changes already sent to a server may still go through.
+- The double arrow at the top right switches services. Only one is active at a time. Switching stops playback, cancels pending requests and closes the previous background player. You stay signed in. Changes already sent to a server may still go through.
 
 ## History and resume
 
@@ -61,7 +64,7 @@ To run from source, install Node.js and npm. We tested with Node 24. Double-clic
 
 - Click the heart beside the artist to like or unlike a song on the current account when available. NetEase and QQ Music recheck the account list. Spotify and Apple Music read the official player controls. KuGou hearts are saved locally. A heart marked 本机 saves locally. If a change is unconfirmed, check your account on the service. You can separately choose 收藏到本机 to save a local favorite.
 - Click **＋** to see editable account playlists first, choose a local playlist or create one in the last row (新建歌单). Once the service confirms, a notice shows how many songs the playlist holds now, and Undo (撤销) reverts the change. Spotify and Apple Music use their website menus for confirmation. If unavailable, you can save locally. Local playlists stay in the library by service after sign-out. For web players they store only title and artist. Click an entry to search and choose a version.
-- NetEase, QQ Music and KuGou offer Play next (下一首播放) and Add to end (加入队尾) in library and search rows. Play next turns off single-track repeat. Shuffle queue (打乱队列) keeps the current track and position, shuffles the rest and leaves the original playlist intact.
+- With a song of NetEase, QQ Music or KuGou chosen, press Play next (`N`) or Queue last (`Q`). A whole playlist can be added to the end as well. Play next turns off single-track repeat. Shuffle queue (打乱队列) keeps the current track and position, shuffles the rest and leaves the original playlist intact.
 - You can tidy the queue yourself: drag a song up or down to move it, or point at it and click × to remove it. On a phone, hold a song to drag it and swipe left to remove it. You have a few seconds to undo. On the keyboard, `Delete` removes and `Alt+↑` `Alt+↓` moves. The song that is playing cannot be removed. Playlists are not changed.
 - The repeat button cycles through repeat all, repeat one and **play at random**. Random play goes through the whole queue once before it starts over, Previous returns to the track you really heard before, and the order of the queue does not change.
 - Pulse (心动), next to the track number, starts **Pulse mode**: it keeps adding songs like the one that is playing until you click it again. When you are signed in it uses the Heartbeat mode of your NetEase account or the personal radio of your QQ Music account. On KuGou it picks songs that share public playlists with the artist. Without a sign-in, or if the account returns nothing, it uses public similar-song suggestions. Spotify and Apple Music do not have this button.
@@ -110,7 +113,7 @@ Build with `npm run dist:linux` or `npm run dist:mac` on the system in question.
 
 ## Recommendations
 
-Click 推荐 beside the track number to open or close recommendations for the current service. Browsing never starts playback. Use the double arrow at the bottom right to switch services.
+Click 推荐 beside the track number to open or close recommendations for the current service. Browsing never starts playback. Use the double arrow at the top right to switch services.
 
 - NetEase shows daily picks. QQ Music and KuGou show recommended playlists with up to 100 tracks each. QQ Music prioritizes 每日30首 when available. Switch lists at the top. Click 刷新 to refresh. Choosing a track queues the list and starts at your selection.
 - Spotify and Apple Music return to the official home page in the background and show the songs, albums and playlists it has loaded. Apple Music guests see the New page. The service decides what can open or play.

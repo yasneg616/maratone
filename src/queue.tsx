@@ -84,6 +84,8 @@ export const Queue = memo(function Queue({
   pick,
   move,
   drop,
+  eyed,
+  look,
 }: {
   tracks: Row[]
   index: number
@@ -92,6 +94,9 @@ export const Queue = memo(function Queue({
   move: (from: number, to: number) => void
   /** One is taken out. Returns the way to put it back. */
   drop: (i: number) => (() => void) | undefined
+  /** the one that somebody looks at, and how a mouse asks for that */
+  eyed?: number
+  look?: (i: number) => void
 }) {
   const box = useRef<HTMLDivElement>(null)
   const count = tracks.length
@@ -275,10 +280,17 @@ export const Queue = memo(function Queue({
         return (
           <button
             key={t.uid}
-            className={index === i ? 'active' : ''}
+            className={index === i ? 'active' : eyed === i ? 'eyed' : ''}
             style={{ '--n': i, ...away(i) } as React.CSSProperties}
             aria-keyshortcuts="Delete Alt+ArrowUp Alt+ArrowDown"
             onClick={() => pick(i)}
+            onContextMenu={(e) => {
+              // a finger that stays takes hold of the row (carry.ts)
+              const { pointerType } = e.nativeEvent as PointerEvent
+              if (!look || pointerType === 'touch') return
+              e.preventDefault()
+              look(i)
+            }}
           >
             {pad(i + 1)}
             {t.song ? (

@@ -3,6 +3,7 @@ const assert = require('node:assert/strict')
 const failed = require('./test-failed.cjs')
 const path = require('node:path')
 const chinese = require('./test-chinese.cjs')
+const library = require('./test-library.cjs')
 
 async function test() {
   const app = await _electron.launch({
@@ -241,13 +242,17 @@ async function test() {
       await told('「夜航」剩下 0 首')
       assert.equal(await lists(), before)
     }
-    await click('网易云音乐')
+    const lib = library(p)
+    await lib.home()
     await p.locator('nav').getByText('夜航').waitFor()
-    await p.locator('nav').getByText('账号喜欢').click()
-    await click('下一首播放 曲目2')
-    await click('加入队尾 曲目3')
+    await lib.open('账号喜欢')
+    await lib.song('曲目2', '下一首播放')
+    // the next one is looked at with a key, and what is done with it is one as well
+    await p.keyboard.press('ArrowDown')
+    await lib.look.locator('h2').filter({ hasText: '曲目3' }).waitFor()
+    await p.keyboard.press('q')
     await p.screenshot({ path: 'test-output/heart-library.png', scale: 'css' })
-    await click('关闭')
+    await lib.leave()
     const titles = () =>
       p.locator('.list:not(.act-layer *) > button b').allTextContents()
     assert.deepEqual(await titles(), [
@@ -324,13 +329,12 @@ async function test() {
       await p.evaluate(() => localStorage.getItem('cloud-recent')),
       null,
     )
-    await click('网易云音乐')
-    await p.locator('nav').getByText('本机喜欢').click()
-    await p.locator('.songrow').getByText('曲目4').waitFor()
+    await lib.open('本机喜欢')
+    await lib.row('曲目4').waitFor()
 
     // the next song may not be played: it is passed over, but one that was
     // clicked says why it stays silent
-    await click('关闭')
+    await lib.leave()
     await click('推荐')
     await p
       .locator('.list:not(.act-layer *)')

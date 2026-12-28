@@ -161,7 +161,10 @@ async function run() {
               '.topbar button, .rail button, .deck button:not(.cmd *), .tally button',
             ),
           ]
-            .filter((e) => e.checkVisibility() && !e.disabled)
+            .filter(
+              (e) =>
+                e.checkVisibility({ visibilityProperty: true }) && !e.disabled,
+            )
             .filter((e) => {
               e.scrollIntoView({ block: 'nearest' })
               const b = e.getBoundingClientRect()

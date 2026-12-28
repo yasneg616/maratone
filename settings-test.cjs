@@ -483,6 +483,42 @@ async function settings() {
     await flip('锁定桌面歌词')
     await locked(false)
     await close()
+    // Where the mouse is while clicks fall through comes from the player, and not
+    // through the system: its messages would throw a window about that is dragged.
+    if (windows) {
+      const put = (dx, dy) =>
+        app.evaluate(
+          ({ BrowserWindow, screen }, [dx, dy]) => {
+            const pane = BrowserWindow.getAllWindows().find((w) =>
+              w.webContents.getURL().endsWith('#lyrics'),
+            )
+            if (!global.told) {
+              global.told = []
+              const set = pane.setIgnoreMouseEvents
+              pane.setIgnoreMouseEvents = (on, how) => {
+                global.told.push([on, !!how?.forward])
+                set.call(pane, on, how)
+              }
+            }
+            const { x, y } = pane.getBounds()
+            screen.getCursorScreenPoint = () => ({ x: x + dx, y: y + dy })
+          },
+          [Math.round(dx), Math.round(dy)],
+        )
+      const zone = await desk.locator('.desk-zone').boundingBox()
+      await put(zone.x + 20, zone.y + zone.height / 2)
+      await desk.waitForSelector('.desk.hover')
+      // now the window has the mouse itself, and says when it goes
+      await desk.evaluate(() =>
+        document.documentElement.dispatchEvent(new MouseEvent('mouseleave')),
+      )
+      await put(-50, -50)
+      await desk.waitForSelector('.desk:not(.hover)')
+      assert.deepEqual(await app.evaluate(() => global.told), [
+        [false, false],
+        [true, false],
+      ])
+    }
     // The page moves the lyrics itself. Over a title bar the mouse would be the
     // system's: the page would take it for gone, and show and hide the keys in turn.
     const bar = await desk.locator('.run-bar').last().boundingBox()
@@ -679,6 +715,7 @@ async function words() {
     assert.equal(await now.textContent(), 'ten十')
     await flip('显示翻译')
     assert.equal(await now.textContent(), 'ten')
+    await flip('显示翻译')
     const size = () =>
       now.evaluate((e) => parseFloat(getComputedStyle(e).fontSize))
     const small = await size()
@@ -704,6 +741,18 @@ async function words() {
       ),
       ['standard', 'lossless', '480'],
     )
+    // on the wall the translation can be read like the line above it
+    const meaning = page.locator('.arc-line small')
+    await meaning.waitFor({ state: 'attached' })
+    const [ground, share] = await meaning.evaluate((e) => {
+      const [own, line] = [e, e.parentElement].map((e) => getComputedStyle(e))
+      return [
+        own.backgroundColor,
+        parseFloat(own.fontSize) / parseFloat(line.fontSize),
+      ]
+    })
+    assert.equal(ground, 'rgba(5, 4, 9, 0.82)')
+    assert.ok(share > 0.8, 'translation at ' + share)
   } catch (error) {
     await failed(app, 'words', error)
   } finally {

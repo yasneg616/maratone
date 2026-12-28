@@ -342,8 +342,13 @@ async function test() {
     })
     await choose('apple')
     await p.waitForFunction(() => window.lastPlayer?.media.entries.length)
-    await p.getByRole('button', { name: '静音切换' }).click()
-    await p.waitForFunction(() => window.lastPlayer.media.muted)
+    // its page has the songs a little before it listens to the keys
+    for (let i = 0; i < 12; i++) {
+      if (await p.evaluate(() => window.lastPlayer.media.muted)) break
+      await p.getByRole('button', { name: '静音切换' }).click()
+      await p.waitForTimeout(2500)
+    }
+    assert.ok(await p.evaluate(() => window.lastPlayer.media.muted))
     assert.equal(await p.locator('h1').textContent(), saved.title)
     assert.equal(await p.evaluate(() => window.lastPlayer.media.playing), false)
     await p.locator('.deck .play').click()

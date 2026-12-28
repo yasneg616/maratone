@@ -106,23 +106,23 @@ async function test() {
     await click('暂停')
 
     await find('周杰伦')
-    await p.waitForSelector('.songrow .credits')
-    await p.locator('.songrow .credits button').first().click()
-    await p.locator('.summary h2').filter({ hasText: '周杰伦' }).waitFor()
+    await p.locator('.songrow[data-id]').first().click({ button: 'right' })
+    await p.locator('.look-facts button').first().click()
+    await p.locator('.head h2').filter({ hasText: '周杰伦' }).waitFor()
     assert.ok((await p.locator('.songrow').count()) > 20, 'Songs of a singer')
     await click('返回')
     for (const tab of ['歌手', '专辑', '歌单']) {
-      await click(tab)
+      await p.getByRole('tab', { name: tab }).click()
       await p.waitForSelector('.hits .songrow')
       console.log(tab, await p.locator('.hits .songrow').count())
     }
-    await click('专辑')
+    await p.getByRole('tab', { name: '专辑' }).click()
     await p.locator('.hits .songrow b').first().click()
-    await p.waitForSelector('.songrow .credits')
+    await p.waitForSelector('.songrow[data-id]')
     // the text that the app copies, with a link in it, goes to the playlist
     await find('分享歌单《24℃温情民谣》 ' + LINK + ' （来自酷狗音乐）')
     await p.locator('.hits .songrow b').first().click()
-    await p.waitForSelector('.songrow .credits')
+    await p.waitForSelector('.songrow[data-id]')
     assert.ok((await p.locator('.songrow').count()) > 20, 'Shared playlist')
     await p.screenshot({ path: 'test-output/kugou-list.png' })
 

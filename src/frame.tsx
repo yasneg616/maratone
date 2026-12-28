@@ -314,6 +314,35 @@ export function Tally({
  * Search, folded into its icon. A press (or the / key) unfolds the field from
  * it; Esc, a press on the empty field's icon or leaving the field folds it.
  */
+const FIND = 'maratone-find'
+/** Unfolds the field of the search, from wherever its key stands. */
+export const openFinder = () => window.dispatchEvent(new Event(FIND))
+/** The numbers on the keycaps of the navigation. */
+export function useNumbers(go: (n: number) => void) {
+  const latest = useRef(go)
+  latest.current = go
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const n = Number(/^Digit([1-4])$/.exec(e.code)?.[1])
+      if (
+        !n ||
+        e.repeat ||
+        e.ctrlKey ||
+        e.altKey ||
+        e.metaKey ||
+        e.shiftKey ||
+        typing(e.target) ||
+        document.querySelector('dialog[open]') ||
+        html().classList.contains('ring-view')
+      )
+        return
+      e.preventDefault()
+      latest.current(n)
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [])
+}
 export function Finder({
   value,
   change,
@@ -353,8 +382,13 @@ export function Finder({
       e.preventDefault()
       setOpen(true)
     }
+    const unfold = () => setOpen(true)
     window.addEventListener('keydown', key)
-    return () => window.removeEventListener('keydown', key)
+    window.addEventListener(FIND, unfold)
+    return () => {
+      window.removeEventListener('keydown', key)
+      window.removeEventListener(FIND, unfold)
+    }
   }, [])
   return (
     <form
@@ -582,6 +616,19 @@ export function Item({
  */
 const RING_KEY = 'ring-view'
 /** The halves lie one over the other (tall.css): the block is only pressed. */
+/** Follows a question to the window. */
+export function useMedia(query: string) {
+  return useSyncExternalStore(
+    (tell) => {
+      const list = matchMedia(query)
+      list.addEventListener('change', tell)
+      return () => list.removeEventListener('change', tell)
+    },
+    () => matchMedia(query).matches,
+  )
+}
+/** as narrow as a hand: one page at a time (calm.css) */
+export const HAND = '(max-width: 699px) and (max-aspect-ratio: 1/1)'
 export const TALL =
   '(max-aspect-ratio: 1/1), (max-width: 899px) and (min-height: 560px)'
 let ringOpen = localStorage.getItem(RING_KEY) === '1'

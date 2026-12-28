@@ -73,7 +73,7 @@ Paid songs need an account with a membership. Each service keeps its own picks, 
 ## Start listening
 
 1. The first time, choose how to begin: play the top tracks (no account needed), sign in to a service, or pick a music folder.
-2. To change the service, click the double arrows at the right end of the bottom bar. To open a shared playlist, paste its link into the search box.
+2. To change the service, click the double arrows at the top right (on a phone: under More). To open a shared playlist, paste its link into the search box.
 3. Pull the square in the middle of the window to the left. That is Orbit view.
 
 | Key | What it does |

@@ -3,6 +3,7 @@ const assert = require('node:assert/strict')
 const failed = require('./test-failed.cjs')
 const path = require('node:path')
 const chinese = require('./test-chinese.cjs')
+const library = require('./test-library.cjs')
 
 /** Half a minute of hits at random places, after `lead` seconds of silence. */
 function beats(lead) {
@@ -95,9 +96,9 @@ async function links(app, p, click) {
     await find(text)
     await hit.getByText('分享的歌单').waitFor()
     // one playlist: nothing to turn over, and no songs to look among
-    assert.equal(await p.locator('.results button').count(), 1)
+    assert.equal(await p.locator('.kinds button').count(), 1)
     await hit.locator('button').first().click()
-    await p.locator('.summary h2').getByText('分享的歌单').waitFor()
+    await p.locator('.head h2').getByText('分享的歌单').waitFor()
     assert.equal(await p.locator('.library .songrow').count(), 2)
   }
   for (const text of [
@@ -110,7 +111,7 @@ async function links(app, p, click) {
       .getByRole('note')
       .getByText(/这个链接里没有找到歌单/)
       .waitFor()
-    await click('关闭')
+    await library(p).leave()
   }
   // a file of music is played, whoever keeps it
   await click('添加音频')
@@ -167,6 +168,14 @@ async function test() {
     const p = await app.firstWindow()
     p.setDefaultTimeout(process.env.CI ? 60000 : 20000)
     const click = (name) => p.getByRole('button', { name, exact: true }).click()
+    const lib = library(p)
+    /** The song goes into this one of the lists that are held out for it. */
+    const keep = async (name) => {
+      const lists = p.getByRole('dialog', { name: '加到哪张歌单？' })
+      await lists.getByRole('button', { name }).click()
+      await lists.waitFor({ state: 'detached' })
+      await p.getByText(new RegExp(`「${name}」达到`)).waitFor()
+    }
     await p.waitForSelector('h1')
     await p.evaluate(() => localStorage.clear())
     await chinese(p)
@@ -174,7 +183,7 @@ async function test() {
     await p.reload()
     await p.waitForSelector('h1')
     if (process.env.NETEASE_LIVE) {
-      await click('网易云音乐')
+      await lib.home()
       const waiting = app.waitForEvent('window')
       await click('网易云官网登录')
       const web = await waiting
@@ -187,9 +196,7 @@ async function test() {
       console.log('Official login loaded')
       await web.close()
       await p.getByText(/尚未检测到登录/).waitFor()
-      await click('关闭')
-      await click('网易云音乐')
-      await click('浏览公开歌单 · 热歌榜')
+      await lib.open('热歌榜')
       await p.waitForSelector('.songrow small')
       await p.waitForFunction(
         () => document.querySelector('.songrow img').naturalWidth > 0,
@@ -407,7 +414,15 @@ async function test() {
           if (url.includes('/v1/artist/'))
             return body({
               artist: { name: '歌手详情', briefDesc: '简介' },
-              hotSongs: [],
+              hotSongs: [
+                {
+                  id: 347230,
+                  name: '会员测试',
+                  ar: [{ id: 9, name: 'B' }],
+                  al: { id: 11, name: '测试专辑' },
+                  dt: 100000,
+                },
+              ],
             })
           if (url.endsWith('play/mv/url'))
             return body({
@@ -466,18 +481,17 @@ async function test() {
       'test-mv.webm',
       'video/webm',
     )
-    await click('网易云音乐')
+    await lib.home()
     await p.locator('nav').getByText('我的测试').waitFor()
-    await click('同步歌单')
-    await p.locator('nav').getByText('我的测试').click()
-    await click('重命名')
+    await lib.account('同步歌单')
+    await lib.open('我的测试')
+    await lib.list('重命名')
     await p.fill('dialog[open] input', '拒绝')
     await click('确认重命名')
     await p.getByText('无编辑权限').waitFor()
     await click('取消')
-    await click('添加 会员测试')
-    await click('确认加入歌单')
-    await p.getByText(/已添加至/).waitFor()
+    await lib.song('会员测试', '加入歌单')
+    await keep('我的测试')
     const edits = await app.evaluate(
       ({ session }) => session.fromPartition('persist:netease-web').edits,
     )
@@ -508,6 +522,7 @@ async function test() {
     assert.equal(writes[0][1].privacy, '10')
     assert.equal(writes[2][1].op, 'del')
     assert.equal(writes[3][1].ids, '[1]')
+    await lib.home()
     await click('新建歌单')
     await p.fill('dialog[open] input', '测试本机')
     await click('确认新建歌单')
@@ -541,7 +556,7 @@ async function test() {
     await p.fill('.global input', '测试')
     await p.press('.global input', 'Enter')
     // the panel opens in steps, and between two of them it seems to stand still
-    await p.locator('[aria-label="添加 搜索测试"]').waitFor()
+    await lib.row('搜索测试').waitFor()
     await p.waitForFunction(() =>
       document
         .getAnimations()
@@ -551,40 +566,38 @@ async function test() {
             a.effect.getTiming().iterations === Infinity,
         ),
     )
-    await click('添加 搜索测试')
-    await click('确认加入歌单')
-    await p.getByText(/已添加至/).waitFor()
-    await p.getByText('搜索测试', { exact: true }).click()
+    await lib.song('搜索测试', '加入歌单')
+    await keep('测试本机')
+    await lib.row('搜索测试').locator('.plank').click()
     await p.waitForFunction(
       () => document.querySelector('audio').currentTime > 0.1,
     )
     // the search has a song that is in the queue already: it plays there
+    await lib.leave()
     assert.equal(
       await p.locator('.tally-queue:not(.act-layer *) b').textContent(),
       '02/02',
     )
     await click('暂停')
-    await click('网易云音乐')
-    await p.locator('nav').getByText('测试本机').click()
-    await click('重命名')
+    await lib.open('测试本机')
+    await lib.list('重命名')
     await p.fill('dialog[open] input', '已改名')
     await click('确认重命名')
     await p.locator('nav').getByText('已改名').waitFor()
-    await click('删除歌单')
+    await lib.list('删除歌单')
     await click('确认删除歌单')
     await p.locator('nav').getByText('已改名').waitFor({ state: 'detached' })
-    await p.locator('nav').getByText('收藏测试').click()
+    await lib.open('收藏测试')
     // a song with a video is marked in the list, then in the strip on the cover
-    await p
-      .locator('.songrow', { hasText: '会员测试' })
-      .locator('.mv')
-      .waitFor()
-    await p.getByText('会员测试').click()
+    await lib.row('会员测试').getByText('MV', { exact: true }).waitFor()
+    await lib.row('会员测试').locator('.plank').click()
     await p.getByRole('button', { name: '看 MV', exact: true }).waitFor()
     await p.waitForFunction(
       () => document.querySelector('audio').currentTime > 0.1,
     )
-    // a song picked in a list brings the whole list with it
+    // a song picked in a list leaves it open, and brings the whole of it along
+    await lib.row('会员测试').waitFor()
+    await lib.leave()
     assert.equal(
       await p.locator('.tally-queue:not(.act-layer *) b').textContent(),
       '02/02',
@@ -673,17 +686,24 @@ async function test() {
     assert.equal(await p.evaluate(() => window.film.hasAttribute('src')), false)
     // the album of the song stands behind who sings it
     await p.locator('.meta').getByText('测试专辑', { exact: true }).waitFor()
-    await click('网易云音乐')
-    await p.locator('nav').getByText('收藏测试').click()
-    await p
-      .getByRole('button', { name: '测试专辑', exact: true })
-      .first()
-      .click()
-    await p.getByText('专辑详情').waitFor()
-    await click('关闭')
+    await lib.open('收藏测试')
+    await lib.song('会员测试', '测试专辑')
+    await p.waitForSelector('.cloud[data-page=album]')
+    await lib.leave()
     await click('B')
-    await p.getByText('歌手详情').waitFor()
-    await p.locator('nav').getByText('我的测试').click()
+    await p.waitForSelector('.cloud[data-page=artist]')
+    await lib.row('会员测试').waitFor()
+    // an artist's songs can be kept as a list of this device
+    await lib.list('另存到本机')
+    const copy = p.locator('dialog[open] input')
+    assert.ok(await copy.inputValue(), 'It has the name of the artist')
+    await copy.fill('歌手的歌')
+    await click('确认另存到本机')
+    await p.locator('.head h2').getByText('歌手的歌').waitFor()
+    await lib.list('删除歌单')
+    await click('确认删除歌单')
+    await p.locator('nav').getByText('歌手的歌').waitFor({ state: 'detached' })
+    await lib.open('我的测试')
     await p.locator('.songrow button').first().click()
     if (process.env.NETEASE_LIVE) {
       await p.waitForFunction(
@@ -707,10 +727,11 @@ async function test() {
       await p.screenshot({ path: 'test-output/now.png' })
       console.log('NetEase live free stream OK')
     } else await p.getByText(/当前仅可试听/).waitFor()
-    await click('网易云音乐')
-    await click('退出登录')
+    await lib.account('退出登录')
     await p.getByText('网易云官网登录').waitFor()
-    await click('关闭')
+    await lib.leave()
+    if (!(await p.locator('.list:not(.act-layer *)').count()))
+      await click('播放队列')
     assert.equal(await p.locator('.list:not(.act-layer *) > button').count(), 3)
     assert.equal(await p.locator('.seam svg[data-platform]').count(), 0)
     await links(app, p, click)

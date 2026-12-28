@@ -136,7 +136,7 @@ async function colours() {
     await page.screenshot({ path: 'test-output/tint-settings.png' })
     await close()
     assert.equal(await paper(), ACID)
-    await press('网易云音乐')
+    await press('音乐库')
     await page.waitForSelector('.cloud')
     assert.equal(await paper(), '75,59,255')
     assert.equal(await paper('.deck'), '75,59,255')
@@ -235,7 +235,7 @@ async function sung() {
     }, music)
     const press = (name) =>
       page.getByRole('button', { name, exact: true }).click()
-    await press('网易云音乐')
+    await press('音乐库')
     await page
       .locator('.cloud nav')
       .getByRole('button', { name: '添加音乐文件夹' })

@@ -19,6 +19,7 @@ const {
 } = require('./test-music.cjs')
 const ts = require('typescript')
 const chinese = require('./test-chinese.cjs')
+const library = require('./test-library.cjs')
 
 fs.mkdirSync('test-output', { recursive: true })
 const box = fs.mkdtempSync(path.resolve('test-output/library-'))
@@ -381,24 +382,28 @@ async function test() {
   const row = () =>
     p.locator('.list:not(.act-layer *) > button.active b').textContent()
   const names = (selector) => p.locator(selector).allTextContents()
+  let lib = library(p)
+  const folders = nav.locator('div', {
+    has: p.getByRole('heading', { name: '本机音乐' }),
+  })
   try {
-    await click('网易云音乐')
+    await lib.home()
     // the dialog is left again: nothing has changed
     await choose([])
     await nav.getByRole('button', { name: '添加音乐文件夹' }).click()
-    assert.equal(await nav.locator('.folders button').count(), 1)
+    assert.equal(await folders.locator('button').count(), 1)
     await choose([music])
     await nav.getByRole('button', { name: '添加音乐文件夹' }).click()
     await p.locator('.songrow').first().waitFor()
     // by number, not by file name; the folder in it comes after
-    assert.deepEqual(await names('.songrow > button:first-child b'), [
+    assert.deepEqual(await names('.songrow > .plank b'), [
       '夜航',
       '晨光',
       '深海 #1',
     ])
     assert.match(await p.locator('.cloud [role=note]').textContent(), /1$/)
     assert.equal(
-      await nav.locator('.folders button.active small').textContent(),
+      await folders.locator('.board.at .tab span').textContent(),
       '3',
     )
     await p.waitForFunction(() =>
@@ -410,15 +415,17 @@ async function test() {
     // the same picture twice, kept once
     assert.equal(fs.readdirSync(path.join(box, 'profile/covers')).length, 1)
     // only a list of this computer takes a file of this computer
-    await click('添加 深海 #1')
-    assert.deepEqual(await names('dialog[open] [name=target] option'), [
-      '＋ 新建本机歌单并加入',
-    ])
-    await click('取消')
+    await lib.song('深海 #1', '加入歌单')
+    const lists = p.getByRole('dialog', { name: '加到哪张歌单？' })
+    await lists.getByRole('textbox', { name: '歌单名' }).waitFor()
+    assert.equal(await lists.locator('button[aria-pressed]').count(), 0)
+    await p.keyboard.press('Escape')
+    await lists.waitFor({ state: 'detached' })
     await click('播放全部')
     await p.waitForFunction(
       () => document.querySelector('audio').currentTime > 0.6,
     )
+    await lib.leave()
     await click('播放队列')
     assert.equal(await p.locator('.list:not(.act-layer *) > button').count(), 3)
     assert.equal(await row(), '夜航')
@@ -448,13 +455,16 @@ async function test() {
     await click('打开搜索')
     await p.locator('.global input').fill('合集 晨')
     await p.keyboard.press('Enter')
-    const mine = p.locator('.mine .songrow > button:first-child')
+    const mine = p.locator('.mine .songrow > .plank')
     await mine.first().waitFor()
     assert.deepEqual(await mine.locator('b').allTextContents(), ['晨光'])
     await mine.click()
     await p.waitForFunction(() =>
       document.querySelector('audio').currentSrc.endsWith('/a.wav'),
     )
+    // the library stays open for the next one
+    assert.equal(await mine.count(), 1)
+    await lib.leave()
     assert.equal(await row(), '晨光')
     await click('上一首')
     await p.waitForFunction(() =>
@@ -519,19 +529,19 @@ async function test() {
     await p.screenshot({ path: 'test-output/library-setup.png', scale: 'css' })
     await p.keyboard.press('Escape')
     await p.waitForSelector('dialog[open]', { state: 'detached' })
-    await p.getByRole('button', { name: '网易云音乐', exact: true }).click()
+    lib = library(p)
     const side = p.locator('.cloud nav')
-    await side.getByRole('button', { name: /全部本机音乐/ }).click()
+    await lib.open('全部本机音乐')
     await p.locator('.songrow').nth(3).waitFor()
     // a file that has gone is gone here too
     fs.rmSync(path.join(music, 'a.wav'))
-    await p.getByRole('button', { name: '重新扫描' }).click()
+    await lib.list('重新扫描')
     await p.locator('.songrow').nth(3).waitFor({ state: 'detached' })
-    await side.getByRole('button', { name: /^我的音乐/ }).click()
-    await p.getByRole('button', { name: '移除文件夹' }).click()
+    await lib.open('我的音乐')
+    await lib.list('移除文件夹')
     await side.getByText('我的音乐').waitFor({ state: 'detached' })
     assert.ok(fs.existsSync(path.join(music, 'z.wav')))
-    await p.getByRole('button', { name: '关闭', exact: true }).click()
+    await lib.leave()
 
     await heart(app, p)
   } catch (error) {
@@ -624,9 +634,10 @@ async function heart(app, p) {
   assert.ok(['1', '2'].includes(sent.songId))
   assert.equal(sent.startMusicId, sent.songId)
   // another list ends it
-  await click('网易云音乐')
-  await p.locator('.cloud nav').getByText('账号喜欢').click()
+  const lib = library(p)
+  await lib.open('账号喜欢')
   await click('播放全部')
+  await lib.leave()
   await p.locator('.tally-pulse[aria-pressed=false]').waitFor()
   await p.waitForFunction(
     () =>

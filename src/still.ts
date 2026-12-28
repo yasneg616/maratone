@@ -23,9 +23,33 @@ export function followStill() {
 }
 
 const TOLD = 'still-told'
+/** Somebody switches one of these on, and the system has it all standing still: then
+    that is what they want, or the switch would do nothing. */
+export function moveFor(name: string) {
+  if (['fx', 'beat', 'cover'].includes(name) && lessMotion())
+    put('fx-anyway', true)
+}
+/** For a report: whether anything moves, and who decided that. */
+export const motionFacts = () =>
+  [
+    'motion',
+    ...(['fx', 'beat', 'cover'] as const).map(
+      (name) => name + (setting(name) ? ' on' : ' off'),
+    ),
+    'system ' +
+      (systemStill()
+        ? setting('fx-anyway')
+          ? 'off, not followed'
+          : 'off'
+        : 'on'),
+  ].join(' / ')
+
 /** Nobody was told yet why nothing moves, and nobody has switched it off here. */
 export const untold = () =>
-  lessMotion() && setting('fx') && !localStorage.getItem(TOLD)
+  lessMotion() &&
+  // the ring has a switch of its own: whoever has the other one off still waits for it
+  (setting('fx') || setting('beat')) &&
+  !localStorage.getItem(TOLD)
 /** Whoever was asked is not asked again. */
 export function told(move: boolean) {
   localStorage.setItem(TOLD, '1')

@@ -13,6 +13,7 @@ const H = 290
 const LOW = 230
 /** top, middle or bottom, and left, centre or right */
 const SPOT = /^[tmb][lcr]$/
+const windows = process.platform === 'win32'
 const colour = (v, fallback) =>
   typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : fallback
 const text = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '')
@@ -92,8 +93,28 @@ module.exports = function lyrics(win) {
   // Clicks fall through to what is under the words. Linux cannot tell where the
   // mouse is then, so the keys would never be reached: there the window takes them.
   function through(on) {
-    if (process.platform !== 'linux')
-      pane.setIgnoreMouseEvents(on, { forward: true })
+    if (process.platform === 'linux') return
+    pane.setIgnoreMouseEvents(on, { forward: !windows })
+    clearInterval(watch)
+    seen = undefined
+    if (windows && on) watch = setInterval(look, 50)
+  }
+  // Windows would tell the page of the mouse as well (`forward`), but by messages in
+  // the queue that every window of the player is moved by: a window that was being
+  // dragged took a place in the lyrics for one on the screen, and jumped there and
+  // back for as long as the mouse was over them. So the page is told from here.
+  let watch
+  let seen
+  function look() {
+    const { x, y } = screen.getCursorScreenPoint()
+    const at = pane.getBounds()
+    const on = [x - at.x, y - at.y]
+    const over =
+      on[0] >= 0 && on[1] >= 0 && on[0] < at.width && on[1] < at.height
+    const now = over ? on : null
+    if (String(now) === seen) return
+    seen = String(now)
+    pane.webContents.send('lyrics:mouse', now)
   }
   function save(own) {
     const [x, y] = own.getPosition()
@@ -145,6 +166,7 @@ module.exports = function lyrics(win) {
     own.on('moved', () => save(own))
     own.on('closed', () => {
       if (pane === own) pane = null
+      clearInterval(watch)
       grip = undefined
       tell()
     })

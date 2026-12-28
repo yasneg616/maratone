@@ -353,26 +353,6 @@
   }
 }
 
-/* ───────── the ground under the pointer (slab.tsx) ───────── */
-:is(.list, .rail, .library, .cloud > nav > div)[data-slab] {
-  background-image: linear-gradient(var(--slab) 0 0);
-  background-size: 0 0;
-  background-repeat: no-repeat;
-}
-:is(.list, .rail, .library, .cloud > nav > div)[data-slab="hit"] {
-  background-image: linear-gradient(var(--chalk) 0 0);
-}
-.list[data-slab] {
-  background-attachment: local;
-}
-.list[data-slab] > button:hover:not(:disabled, .active),
-.list[data-slab] .web-row > button:hover:not(:disabled, .active),
-.rail[data-slab] > button:hover:not(:disabled, .active),
-.cloud > nav > div[data-slab]:not(.railhead) > button:hover:not(.active),
-.library[data-slab] > .songrow:hover {
-  background: none;
-}
-
 /* ───────── another platform (takeover.tsx) ───────── */
 .over {
   position: fixed;

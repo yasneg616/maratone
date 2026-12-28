@@ -86,7 +86,11 @@ async function test() {
         assert.ok(Math.abs(now.top - place.top) < 2, `${name}: ${now.top}`)
       }
       // nothing is left of a place that the filter has taken away
-      const filter = p.getByRole('textbox', { name: '筛选' })
+      await p
+        .locator('.cloud .big')
+        .getByRole('button', { name: '筛选', exact: true })
+        .click()
+      const filter = p.getByRole('textbox', { name: '筛选', exact: true })
       await filter.fill('曲目2999')
       await p.waitForFunction(
         () => document.querySelectorAll('.songrow').length === 1,
@@ -103,9 +107,8 @@ async function test() {
     const row = p.locator('.library > [data-n]').nth(20)
     const n = await row.getAttribute('data-n')
     await row.locator('button').first().click()
-    await p.waitForSelector('.cloud', { state: 'detached' })
     await p.waitForFunction(
-      (title) => document.querySelector('h1')?.textContent === title,
+      (title) => document.querySelector('.look.idle h2')?.textContent === title,
       '曲目' + n,
     )
     assert.deepEqual(errors, [])

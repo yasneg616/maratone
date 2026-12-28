@@ -54,6 +54,9 @@ type MainBridge = {
 }
 type PaneBridge = {
   onLine: (fn: (line: DeskLine) => void) => () => void
+  /** where the mouse is while clicks fall through, null once it is gone; absent
+      where the page sees it by itself */
+  onMouse?: (fn: (at: [number, number] | null) => void) => () => void
   hit: (on: boolean) => void
   /** follows the mouse for as long as this is called with true; absent where the
       system drags the window */
@@ -296,10 +299,10 @@ export function DeskLyrics() {
       hit = on
       window.lyricsBridge?.hit(on)
     }
-    function move(e: MouseEvent) {
+    function over(x: number, y: number) {
       // it can be ahead of the window for a moment
       if (held) return
-      const el = document.elementFromPoint(e.clientX, e.clientY)
+      const el = document.elementFromPoint(x, y)
       setHover(!!el?.closest('.desk-zone'))
       want(!!el?.closest(locked ? '.desk-unlock' : '.desk-zone'))
     }
@@ -308,6 +311,12 @@ export function DeskLyrics() {
       setHover(false)
       want(false)
     }
+    const move = (e: MouseEvent) => over(e.clientX, e.clientY)
+    const offMouse = window.lyricsBridge?.onMouse?.((at) =>
+      at ? over(...at) : out(),
+    )
+    // the page loses the mouse as well when clicks begin to fall through
+    const leave = () => (hit || !offMouse) && out()
     const drag = window.lyricsBridge?.drag
     function take(e: PointerEvent) {
       const el = e.target as Element
@@ -327,14 +336,15 @@ export function DeskLyrics() {
     document.addEventListener('pointermove', pull)
     document.addEventListener('lostpointercapture', drop)
     document.addEventListener('mousemove', move)
-    document.documentElement.addEventListener('mouseleave', out)
+    document.documentElement.addEventListener('mouseleave', leave)
     return () => {
       drop()
       document.removeEventListener('pointerdown', take)
       document.removeEventListener('pointermove', pull)
       document.removeEventListener('lostpointercapture', drop)
       document.removeEventListener('mousemove', move)
-      document.documentElement.removeEventListener('mouseleave', out)
+      document.documentElement.removeEventListener('mouseleave', leave)
+      offMouse?.()
       want(false)
     }
   }, [locked])

@@ -1,7 +1,7 @@
 import { Drawer, Head } from './drawer'
 import { pullOut } from './pull'
 import { tr, watchLanguage } from './language'
-import { Settings, useSettings, useTray } from './settings'
+import { openSettings, Settings, useSettings, useTray } from './settings'
 import {
   choice,
   choices,
@@ -41,6 +41,7 @@ import { createRoot } from 'react-dom/client'
 import {
   Decode,
   Finder,
+  openFinder,
   Item,
   Key,
   Link,
@@ -48,6 +49,7 @@ import {
   Plate,
   Seek,
   Tally,
+  TALL,
   Title,
   channels,
   clock,
@@ -60,11 +62,16 @@ import {
   ringShut,
   useRingView,
   Swap,
+  useNumbers,
   useSheet,
 } from './frame'
 import {
+  ArrowLeft,
+  ArrowRight,
   AudioLines,
+  Ellipsis,
   FileAudio,
+  Search,
   FolderPlus,
   HeartPulse,
   Library,
@@ -77,12 +84,18 @@ import {
   Shuffle,
   SkipBack,
   SkipForward,
+  Captions,
   Waypoints,
   X,
 } from 'lucide-react'
+import { SwapIcon, TuneIcon } from './marks'
 import './relay.css'
 import './tall.css'
 import './sizes.css'
+import './blocks'
+import './calm.css'
+import { More, type Row } from './more'
+import { Panel, type Seen } from './panel'
 import { PlaySign } from './halves'
 import { Like, SleepTimer, useStoredLists } from './Listening'
 import {
@@ -112,7 +125,6 @@ import { Takeover } from './takeover'
 import { Beat } from './beat'
 import { Queue } from './queue'
 import { Queued } from './queued'
-import { Slab } from './slab'
 import { platter, type Platter } from './scratch'
 import { mix, Order, type Mode } from './order'
 import { addFolder, hasFolders } from './folders'
@@ -540,7 +552,6 @@ function App() {
         />
       )}
       <Sizer />
-      <Slab />
       {over && <Takeover {...over} done={() => setOver(undefined)} />}
     </>
   )
@@ -960,6 +971,7 @@ function Player({
   const hushed = useRef(false)
   /** nothing moves, and somebody listens who may wonder why */
   const [wonder, setWonder] = useState(false)
+  const anyway = useSetting('fx-anyway')
   useEffect(() => {
     if (playing && untold()) setWonder(true)
   }, [playing])
@@ -1601,6 +1613,8 @@ function Player({
     wish.done()
   }, [wish])
   function find(text: string) {
+    // the arrows go on in what was found, and a phone needs the room of its keyboard
+    ;(document.activeElement as HTMLElement | null)?.blur()
     nextSearch((n) => n + 1)
     browse({
       page: {
@@ -1611,24 +1625,24 @@ function Player({
       },
     })
   }
-  function playCloud(songs: Song[], start = 0) {
+  function playCloud(songs: Song[], start = 0, stay = false) {
     if (!audio.current) return
     const list = cloudTracks(songs)
     if (!list.length) return
-    browse(undefined)
+    if (!stay) browse(undefined)
     endHeart()
     setTracks(list)
     void select(start, list)
   }
   /** A single song out of the search: it plays now, and what was in the queue
       goes on after it. */
-  function playOne(song: Song) {
+  function playOne(song: Song, stay = false) {
     if (!audio.current) return
     const at = tracks.findIndex((t) => t.song?.id === song.id)
-    if (at < 0 && !tracks.some((t) => t.song)) return playCloud([song])
+    if (at < 0 && !tracks.some((t) => t.song)) return playCloud([song], 0, stay)
     const list = tracks.slice()
     if (at < 0) list.splice(index + 1, 0, ...cloudTracks([song]))
-    browse(undefined)
+    if (!stay) browse(undefined)
     setTracks(list)
     void select(at < 0 ? index + 1 : at, list)
   }
@@ -1818,6 +1832,192 @@ function Player({
       </>
     ),
   }
+  /** there is a page of the library to go back to */
+  const [deep, dive] = useState(false)
+  const [more, unfold] = useState(false)
+  useEffect(() => {
+    if (!library) dive(false)
+  }, [library])
+  const inLocal = (song: Song) => hearts.some((s) => s.id === song.id)
+  const isLiked = (song: Song) =>
+    likes && song.id > 0 ? likes.ids.has(song.id) : inLocal(song)
+  async function heartOn(song: Song) {
+    const on = !isLiked(song)
+    const there = likes && song.id > 0
+    const say = (sure: Promise<Answer>) =>
+      notice({
+        kind: 'heart',
+        on,
+        song: song.title,
+        count: there ? likes.ids.size : hearts.length,
+        where: there
+          ? on
+            ? tr('放进了喜欢的音乐')
+            : tr('从喜欢的音乐拿掉了')
+          : on
+            ? tr('放进了本机的喜欢')
+            : tr('从本机的喜欢拿掉了'),
+        sure,
+      })
+    if (there)
+      return void say(
+        changeHeart(song).then(
+          () => ({ ok: true }),
+          () => ({ ok: false }),
+        ),
+      )
+    const songs = on
+      ? [song, ...hearts]
+      : hearts.filter((s) => s.id !== song.id)
+    const list = {
+      id: 0,
+      name: '本机喜欢',
+      special: true,
+      own: true,
+      songs,
+      count: songs.length,
+      cover: songs[0]?.cover,
+    }
+    say(
+      Promise.resolve({
+        ok: persist([...local.filter((l) => l.id !== 0), list]),
+      }),
+    )
+  }
+  /** a song of the queue that somebody looks at */
+  const [eyed, eye] = useState<number>()
+  const spot = tracks.findIndex((t) => t.uid === eyed)
+  const looked =
+    !library && (sheet === 'queue' || (sheet === 'lyrics' && !track.song))
+      ? tracks[spot]
+      : undefined
+  const seen: Seen | undefined = looked && {
+    id: 'q' + looked.uid,
+    title: looked.title,
+    cover: coverOf(looked),
+    place: pad(spot + 1) + ' / ' + pad(tracks.length),
+    facts: looked.song ? (
+      <>
+        {looked.song.artists.map((a, i) =>
+          a.id ? (
+            <button
+              key={i}
+              onClick={() => browse({ page: { type: 'artist', id: a.id } })}
+            >
+              {a.name}
+            </button>
+          ) : (
+            <span key={i}>{a.name}</span>
+          ),
+        )}
+        {!!looked.song.album?.id && (
+          <button
+            onClick={() =>
+              browse({ page: { type: 'album', id: looked.song!.album!.id } })
+            }
+          >
+            {looked.song.album.name}
+          </button>
+        )}
+        <span>{time(looked.duration)}</span>
+      </>
+    ) : (
+      <span>{looked.artist}</span>
+    ),
+    acts: [
+      {
+        key: 'ENTER',
+        code: 'Enter',
+        label: tr('播放'),
+        main: true,
+        run: () => (eye(undefined), pick(spot)),
+      },
+      ...(looked.song
+        ? [
+            {
+              key: 'A',
+              code: 'KeyA',
+              label: tr('加入歌单'),
+              run: () => askList(looked.song!),
+            },
+            {
+              key: 'H',
+              code: 'KeyH',
+              label: tr('喜欢'),
+              on: isLiked(looked.song),
+              run: () => void heartOn(looked.song!),
+            },
+          ]
+        : []),
+      ...(spot !== index
+        ? [
+            {
+              key: 'N',
+              code: 'KeyN',
+              label: tr('下一首播放'),
+              run: () => carry(spot, spot > index ? index + 1 : index),
+            },
+            {
+              key: 'DEL',
+              code: 'Delete',
+              label: tr('从队列移除'),
+              bad: true,
+              run: () => (eye(tracks[spot + 1]?.uid), void takeAway(spot)),
+            },
+          ]
+        : []),
+    ],
+  }
+  const glance = useRef<(e: KeyboardEvent) => void>(() => {})
+  glance.current = (e) => {
+    if (!seen || e.ctrlKey || e.altKey || e.metaKey || typing(e.target)) return
+    if (
+      document.querySelector('dialog[open], .notice-pick') ||
+      /ring-(view|drag|snap)/.test(document.documentElement.className)
+    )
+      return
+    const way = e.code === 'ArrowDown' ? 1 : e.code === 'ArrowUp' ? -1 : 0
+    const act = seen.acts.find((a) => a.code === e.code)
+    if (!way && !act && e.code !== 'Escape') return
+    e.preventDefault()
+    e.stopImmediatePropagation()
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    if (way) eye(tracks[spot + way]?.uid ?? eyed)
+    else if (act) act.run(document.body)
+    else eye(undefined)
+  }
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => glance.current(e)
+    window.addEventListener('keydown', key, true)
+    return () => window.removeEventListener('keydown', key, true)
+  }, [])
+  /** What the four keys of the navigation do. */
+  function nav(n: number) {
+    if (n === 1) library ? browse(undefined) : setSheet('')
+    else if (n > 2) open(n === 3 ? '音源通道' : '添加音频')
+    else if (!library) browse({})
+    // on a phone it is the way back as well
+    else if (deep && matchMedia(TALL).matches) route.back?.()
+    else route.home?.()
+  }
+  useNumbers(nav)
+  const sheetRows: Row[] = [
+    { label: tr('音源通道'), icon: <Waypoints />, run: () => open('音源通道') },
+    { label: tr('添加音频'), icon: <FileAudio />, run: () => open('添加音频') },
+    { label: tr('设置'), icon: <TuneIcon />, run: openSettings },
+    {
+      label: tr('切换平台'),
+      icon: <SwapIcon />,
+      tab: label,
+      over: <PlatformSelect value={source} change={switchTo} />,
+    },
+    {
+      label: tr('桌面歌词'),
+      icon: <Captions />,
+      on: desk.open,
+      run: () => desk.set(!desk.open),
+    },
+  ]
   const loop = (
     <button className="mode" title={tr('切换播放方式')} onClick={turnMode}>
       {ways[mode]}
@@ -1928,6 +2128,9 @@ function Player({
         onEnded={() => step(1)}
       />
       <header className={'topbar' + (live ? ' live' : '')}>
+        <Swap>
+          <PlatformSelect value={source} change={switchTo} />
+        </Swap>
         <Settings />
         <Finder
           value={keyword}
@@ -1945,35 +2148,55 @@ function Player({
         </div>
         <button
           className={!library ? 'active' : ''}
-          data-back={library ? '' : undefined}
-          onClick={() => (library ? browse(undefined) : setSheet(''))}
+          data-back={library && !deep ? '' : undefined}
+          onClick={() => nav(1)}
         >
-          <Item n="01" icon={<Radio />}>
+          <Item n="1" icon={<Radio />}>
             {tr('播放台')}
           </Item>
         </button>
         <button
-          className={library ? 'active' : ''}
-          aria-label={label}
-          onClick={() => (library ? route.home?.() : browse({}))}
+          className={(library ? 'active' : '') + (deep ? ' deep' : '')}
+          data-back={deep ? '' : undefined}
+          aria-label={tr('音乐库')}
+          onClick={() => nav(2)}
         >
-          <Item n="02" icon={<Library />}>
+          <Item n="2" icon={deep ? <ArrowLeft /> : <Library />}>
             {tr('音乐库')}
           </Item>
         </button>
-        <button onClick={() => open('音源通道')}>
-          <Item n="03" icon={<Waypoints />}>
+        <button className="wide-only" onClick={() => nav(3)}>
+          <Item n="3" icon={<Waypoints />}>
             {tr('音源通道')}
           </Item>
         </button>
-        <button className="add" onClick={() => open('添加音频')}>
-          <Item n="04" icon={<FileAudio />} tab={<Plus />}>
+        <button className="add wide-only" onClick={() => nav(4)}>
+          <Item n="4" icon={<FileAudio />}>
             {tr('添加音频')}
           </Item>
         </button>
-        <Swap>
-          <PlatformSelect value={source} change={switchTo} />
-        </Swap>
+        <button className="tall-only" onClick={openFinder}>
+          <Item n="" icon={<Search />}>
+            {tr('搜索')}
+          </Item>
+        </button>
+        <button
+          className="tall-only"
+          aria-expanded={more}
+          onClick={() => unfold(!more)}
+        >
+          <Item n="" icon={<Ellipsis />}>
+            {tr('更多')}
+          </Item>
+        </button>
+        {library && deep && (
+          <span className="rail-back">
+            <button onClick={() => route.back?.()}>
+              <Key>ESC</Key>
+              <span>{tr('返回')}</span>
+            </button>
+          </span>
+        )}
       </aside>
       <Seam seed={trackKey} linked={linked ? source : undefined} />
       {library ? (
@@ -1992,12 +2215,45 @@ function Player({
           initial={library.page}
           enter={library.login}
           elsewhere={switchTo}
-          play={playCloud}
+          play={(songs, start) => playCloud(songs, start, true)}
           mixed={(songs) => {
-            playCloud(songs, Math.floor(Math.random() * songs.length))
+            playCloud(songs, Math.floor(Math.random() * songs.length), true)
             setMode('shuffle')
           }}
-          playOne={playOne}
+          playOne={(song) => playOne(song, true)}
+          keep={askList}
+          liked={isLiked}
+          heart={(song) => void heartOn(song)}
+          film={(song) => {
+            put('arc-mv', true)
+            if (track.song?.id !== song.id) playOne(song, true)
+            setArc(true)
+          }}
+          deep={dive}
+          playing={{
+            id: trackKey,
+            now: true,
+            title: track.title,
+            cover,
+            acts: [],
+            facts: <span>{track.artist}</span>,
+            foot: tracks.length > 1 && (
+              <div className="look-next">
+                <small>{tr('接下来')}</small>
+                {tracks.slice(index + 1, index + 4).map((next, i) => (
+                  <button
+                    className="plate-key next"
+                    key={next.uid}
+                    onClick={() => pick(index + 1 + i)}
+                  >
+                    <b>{next.title}</b>
+                    <span>{next.artist}</span>
+                    <small>{time(next.duration)}</small>
+                  </button>
+                ))}
+              </div>
+            ),
+          }}
           logout={logout}
           close={() => browse(undefined)}
         />
@@ -2081,7 +2337,17 @@ function Player({
             </div>
             <Tally
               recent={
-                <Recent history={history} label={label} play={playRecent} />
+                <>
+                  <Recent history={history} label={label} play={playRecent} />
+                  <button
+                    className="tally-lyrics tall-only"
+                    aria-label={tr('沉浸模式')}
+                    disabled={loadingHome}
+                    onClick={() => setArc(true)}
+                  >
+                    {tr('沉浸')}
+                  </button>
+                </>
               }
               seed={trackKey}
               no={pad(index + 1)}
@@ -2143,6 +2409,10 @@ function Player({
                     {...{ tracks, index, pick }}
                     move={carry}
                     drop={takeAway}
+                    eyed={spot}
+                    look={(i) =>
+                      eye(eyed === tracks[i].uid ? undefined : tracks[i].uid)
+                    }
                   />
                 </>
               )}
@@ -2303,7 +2573,7 @@ function Player({
             </button>
           </output>
         )}
-        {wonder && !slow && !error && !note && (
+        {wonder && !anyway && !slow && !error && !note && (
           <output className="slow calm">
             {tr('系统关掉了动画，所以圆环和封面是静止的。')}
             <button
@@ -2343,6 +2613,13 @@ function Player({
           <b>{time(position)}</b>
           <small>/ {track.duration ? time(track.duration) : '--:--'}</small>
         </div>
+        <button className="deck-now" onClick={() => nav(1)}>
+          <Cover url={track.song?.cover || cover} />
+          <span>
+            <b>{track.title}</b>
+            <small>{track.artist}</small>
+          </span>
+        </button>
         <div className="controls">
           <button
             disabled={loadingHome}
@@ -2369,6 +2646,16 @@ function Player({
           </button>
         </div>
         <div className="aux">
+          <SleepTimer
+            pause={() => {
+              ++request.current
+              wait(false)
+              come(undefined)
+              audio.current?.pause()
+              setError('')
+              sleep(true)
+            }}
+          />
           {loop}
           {loud}
         </div>
@@ -2386,19 +2673,9 @@ function Player({
             </span>
           </span>
           <span className="cmd-end">
-            <SleepTimer
-              pause={() => {
-                ++request.current
-                wait(false)
-                come(undefined)
-                audio.current?.pause()
-                setError('')
-                sleep(true)
-              }}
-            />
             <DeskSwitch desk={desk} />
             <button
-              className="arc-switch"
+              className="arc-switch arc-key"
               aria-label={tr('沉浸模式')}
               disabled={loadingHome}
               onClick={() => setArc(true)}
@@ -2427,15 +2704,20 @@ function Player({
             }))}
           reading={reading}
           pick={({ id, local: here }, from) =>
-            keepOn(
-              (here ? local : mine).find((l) => l.id === id)!,
-              from,
-            )
+            keepOn((here ? local : mine).find((l) => l.id === id)!, from)
           }
           create={keepOn}
           close={() => setSaving(undefined)}
         />
       )}
+      {!library && (
+        <Panel
+          seen={seen}
+          move={(by) => eye(tracks[spot + by]?.uid ?? eyed)}
+          close={() => eye(undefined)}
+        />
+      )}
+      <More open={more} rows={sheetRows} close={() => unfold(false)} />
       <Acts
         track={trackKey}
         page={library ? 'library' : loadingHome ? 'wait' : 'deck'}

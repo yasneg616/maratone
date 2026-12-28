@@ -31,12 +31,18 @@ export function overhear(next: Source) {
     source = undefined
   }
 }
+/** how the last look went */
+let felt = 'not asked'
 /** Asked on every frame, by one of them at a time. */
 export function feel(now: number, who = 'ring') {
   if (source && !ears.size) source.start()
   if (source) ears.add(who)
-  return source?.read(now)
+  const beat = source?.read(now)
+  felt = beat ? 'heard' : 'not heard'
+  return beat
 }
+/** For a report: whether the ring can hear the music, or only keeps its own time. */
+export const hearing = () => 'music ' + felt
 /** This one does not listen any more; the sound is let go when nobody does. */
 export function rest(who?: string) {
   if (!ears.size) return
@@ -111,6 +117,8 @@ export class Drum {
 }
 
 const SIZE = 1024
+/** after so much silence, in ms, there is nothing to be heard */
+const DEAF = 4000
 /** Finds the hits in a run of spectra. The numbers were tuned on real songs,
     against a beat tracker that had the whole song to look at. */
 export class Listener {
@@ -162,6 +170,10 @@ export function ear(
   let node: AudioNode | undefined
   let tried = -1e9
   let looked = 0
+  /** when there was last something other than silence */
+  let loud = 0
+  /** when the listening was last asked to go on */
+  let woken = -1e9
   /** the song that `memory` holds */
   let whose = ''
   const levels = new Float32Array(SIZE / 2)
@@ -191,6 +203,7 @@ export function ear(
       listener = new Listener(context!.sampleRate)
       track = heard
       whose = audio.currentSrc
+      loud = now
     } catch {
       /* Not for us to hear: the ring keeps its own time. */
     }
@@ -216,11 +229,33 @@ export function ear(
       context?.suspend().catch(() => {})
     },
     read(now) {
+      // The listening can stop while the song goes on: after the computer has slept,
+      // or when its sound went to other loudspeakers. Whoever waits for a hit then
+      // waits for ever (issue 24).
+      if (context!.state !== 'running') {
+        if (now - woken > 1000) {
+          woken = now
+          context!.resume().catch(() => {})
+        }
+        loud = now
+        return
+      }
       if (!track || track.readyState === 'ended') attach(now)
       if (!track) return
-      if (now - looked < 12) return { low: 0, high: 0 }
+      const deaf = now - loud > DEAF
+      if (now - looked < 12) return deaf ? undefined : { low: 0, high: 0 }
       looked = now
       analyser.getFloatFrequencyData(levels)
+      if (levels.some((level) => level > -120)) loud = now
+      // Nothing at all for so long is no music: another try, and until then nobody
+      // is told that there is something to hear.
+      else if (deaf) {
+        if (now - tried > DEAF) {
+          attach(now)
+          loud = now - DEAF - 1
+        }
+        return
+      }
       return listener.feed(levels, now)
     },
     last() {

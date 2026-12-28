@@ -7,6 +7,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const failed = require('./test-failed.cjs')
 const chinese = require('./test-chinese.cjs')
+const library = require('./test-library.cjs')
 
 const box = path.resolve('test-output/flow')
 
@@ -241,7 +242,7 @@ async function test() {
         to,
       )
     const title = (text) =>
-      p.locator('.summary h2').filter({ hasText: text }).waitFor()
+      p.locator('.head h2').filter({ hasText: text }).waitFor()
     /** Only the rows that can be seen are there: goes down to where this one is. */
     const toRow = async (n) => {
       const row = p.locator(`.songrow[data-n="${n}"]`)
@@ -261,10 +262,14 @@ async function test() {
       'The song that is on has its mark',
     )
     await toRow(60)
-    const row = p.locator('.songrow > button').getByText('曲目61')
+    const row = p.locator('.songrow > .plank').getByText('曲目61')
     const place = await top()
     assert.ok(place > 1000)
     await row.evaluate((e) => e.click())
+    // the list stays where it is, and the song is seen beside it
+    await p.locator('.look.idle h2').getByText('曲目61').waitFor()
+    assert.ok(Math.abs((await top()) - place) < 4)
+    await rail(0).click()
     await p.waitForSelector('.cloud', { state: 'detached' })
     await plays('曲目61')
     // another song is on the list meanwhile
@@ -286,7 +291,13 @@ async function test() {
     )
     await p.screenshot({ path: 'test-output/flow-list.png' })
     // to an artist and back
-    await p.locator('.songrow .credits').getByText('歌手2').last().click()
+    const lib = library(p)
+    /** Who sings it, or what it is on, stands beside its cover. */
+    const facts = lib.look.locator('.look-facts button')
+    await p.locator('.songrow > .plank').getByText('歌手2').last().click({
+      button: 'right',
+    })
+    await facts.first().click()
     await title('歌手的页面')
     assert.equal(await top(), 0)
     const back = p.getByRole('button', { name: '返回', exact: true })
@@ -301,9 +312,9 @@ async function test() {
     await covers.nth(11).click()
     await title('专辑的页面')
     const side = p.locator('.cloud nav')
-    const shelf = side.getByRole('button', { name: /^专辑的页面/ })
+    const shelf = side.locator('.plank', { hasText: '专辑的页面' })
     assert.equal(await shelf.count(), 0)
-    await press('收藏专辑')
+    await lib.list('收藏专辑')
     await shelf.waitFor()
     await side.getByText('账号的专辑').waitFor()
     await back.click()
@@ -311,14 +322,16 @@ async function test() {
     assert.equal(await covers.count(), 12, 'As it was left')
     await shelf.click()
     await title('专辑的页面')
-    await press('取消收藏')
+    await lib.list('取消收藏')
     await shelf.waitFor({ state: 'detached' })
     await back.click()
     await p.waitForSelector('.overview')
     await side.getByText('账号喜欢').click()
     await title('账号喜欢')
     const far = await toRow(70)
-    await far.locator('.credits').getByRole('button').first().click()
+    await far.hover()
+    await far.locator('.tab').click()
+    await facts.first().click()
     await title('歌手的页面')
     await back.click()
     await title('账号喜欢')
@@ -338,7 +351,6 @@ async function test() {
     await p.fill('.global input', '找歌')
     await p.keyboard.press('Enter')
     await p.locator('.songrow').first().waitFor()
-    await p.keyboard.press('Escape')
     const count = (n) =>
       p.waitForFunction(
         (n) => +document.querySelector('.library')?.dataset.count === n,
@@ -346,8 +358,8 @@ async function test() {
       )
     /** the head of the list is one line, and every artist can be read */
     const cut = await p.evaluate(() => ({
-      head: document.querySelector('.results').offsetHeight,
-      names: [...document.querySelectorAll('.credits > div > *')].filter(
+      head: document.querySelector('.kinds').offsetHeight,
+      names: [...document.querySelectorAll('.songrow > .plank > b')].filter(
         (e) => e.scrollWidth > e.clientWidth + 1,
       ).length,
     }))
@@ -362,10 +374,11 @@ async function test() {
     // the platform counts three hundred, and there are no more
     await p.waitForSelector('.more', { state: 'detached' })
     await p.screenshot({ path: 'test-output/flow-search.png' })
-    await p.locator('.songrow > button').getByText('曲目1066').click()
+    await p.locator('.songrow > .plank').getByText('曲目1066').click()
+    await rail(0).click()
     await plays('曲目1066')
     await rail(1).click()
-    await p.locator('.results').getByText('找歌').waitFor()
+    await title('找歌')
     await count(70)
     assert.ok((await top()) > 1000, 'The search is still there')
     await rail(0).click()

@@ -6,6 +6,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const failed = require('./test-failed.cjs')
 const chinese = require('./test-chinese.cjs')
+const library = require('./test-library.cjs')
 
 /** An account with one playlist of 140 songs, all with the same sound. */
 function account({ session }) {
@@ -170,11 +171,11 @@ async function test(fx) {
     assert.equal(await p.locator('.list').count(), 0)
 
     // another page: its keys are there at once, each of them once
-    await button('网易云音乐').click()
-    for (const name of ['播放台', '网易云音乐', '音源通道'])
+    await button('音乐库').click()
+    for (const name of ['播放台', '音乐库', '音源通道'])
       assert.equal(await button(name).count(), 1, name)
     await button('播放台').click()
-    await button('网易云音乐').click()
+    await button('音乐库').click()
     await p.waitForSelector('.cloud')
     await moved('another page')
 
@@ -184,8 +185,9 @@ async function test(fx) {
         () => JSON.parse(localStorage.getItem('cloud-queue') || '[]').length,
       )
     const before = await total()
-    await p.locator('.cloud nav').getByText('账号喜欢').click()
-    await button('下一首播放 曲目9').click()
+    const lib = library(p)
+    await lib.open('账号喜欢')
+    await lib.song('曲目9', '下一首播放')
     const strip = p.locator('.queued-strip')
     await strip.getByText('曲目9').waitFor()
     assert.equal(await strip.getAttribute('role'), 'status')
@@ -200,7 +202,7 @@ async function test(fx) {
       () => !document.querySelector('.queued-strip').textContent,
     )
     assert.equal(await total(), before)
-    await button('加入队尾 曲目9').click()
+    await lib.act('加入队尾')
     await strip.getByText('曲目9').waitFor()
     // it waits for as long as the pointer is over it
     await p.mouse.move(5, 5)
@@ -270,7 +272,7 @@ async function test(fx) {
     assert.equal(await open.count(), 0, 'pressed beside it')
     await moved('the settings by hand')
 
-    // the pointer takes the ground of the rows along
+    // the row under the pointer has more ink
     await queue.click()
     await still()
     await came()
@@ -289,42 +291,18 @@ async function test(fx) {
       await p.mouse.move(row.x + 40, row.y + row.height / 2)
       await p.waitForTimeout(80)
     }
-    const slab = await p.evaluate(
-      () => !!document.querySelector('.list[data-slab]'),
-    )
-    assert.equal(slab, fx === 'on', 'the ground under the pointer')
-    // far down in a long queue the ground goes from row to row as well, and what is
-    // printed of the list for that lies on the list
-    await p.evaluate(() => {
-      window.apart = []
-      const place = (list, n) => {
-        const { y, height } = list.getBoundingClientRect()
-        const row = [...list.querySelectorAll(':scope > button')].find((b) =>
-          b.textContent.includes('曲目' + n),
-        )
-        return [y, height, row?.getBoundingClientRect().y]
-      }
-      const look = () => {
-        requestAnimationFrame(look)
-        const twin = document.querySelector('.act-layer .list.act-copy')
-        if (!twin) return
-        const list = place(
-          document.querySelector('.manifest > .list:not(.act-copy)'),
-          101,
-        )
-        const off = place(twin, 101).map((n, i) => Math.abs(n - list[i]))
-        window.apart.push(Math.max(...off))
-      }
-      look()
+    const [under, beside] = await p.evaluate(() => {
+      const row = document.querySelector('.manifest > .list > button:hover')
+      return [row, row?.nextElementSibling].map(
+        (el) => el && getComputedStyle(el).backgroundImage,
+      )
     })
+    assert(under && under !== beside, 'the row under the pointer')
     for (const n of [101, 103]) {
       await (await song(n)).click()
       await called('曲目' + n)
       await still()
     }
-    const apart = await p.evaluate(() => window.apart)
-    if (fx === 'on') assert(apart.length, 'the ground of the rows was not seen')
-    assert(!apart.some((n) => !(n < 1.5)), 'off the list by ' + apart)
     await came()
 
     await (await song(3)).click()
@@ -340,8 +318,7 @@ async function test(fx) {
     for (const key of ['kugou', 'cloud']) {
       await select.selectOption(key)
       await p.waitForFunction(
-        (key) =>
-          document.querySelector('.rail:not(.act-copy) select').value === key,
+        (key) => document.querySelector('.swap select').value === key,
         key,
       )
       await moved('to ' + key)

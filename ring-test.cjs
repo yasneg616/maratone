@@ -394,14 +394,20 @@ async function ways() {
           new KeyboardEvent('keydown', { code: 'KeyO', bubbles: true }),
         )
         const sizes = []
+        // Read from a copy of the middle row: a canvas that is itself read again and
+        // again changes the way it is kept, and Chromium then crashes at the next drag.
+        const copy = document.createElement('canvas')
+        copy.height = 1
+        const x = copy.getContext('2d', { willReadFrequently: true })
         const end = performance.now() + 5000
         while (performance.now() < end) {
           const c = document.querySelector('.ring-paint')
           if (!c && sizes.length) break
           if (c) {
-            // the middle row of it, as far as something is painted
-            const x = c.getContext('2d')
-            const row = x.getImageData(0, c.height >> 1, c.width, 1).data
+            // as far as something is painted
+            copy.width = c.width
+            x.drawImage(c, 0, -(c.height >> 1))
+            const row = x.getImageData(0, 0, c.width, 1).data
             let n = 0
             for (let i = 3; i < row.length; i += 4) if (row[i]) n++
             sizes.push(n / c.width)
@@ -482,10 +488,87 @@ async function ways() {
     })
   }
 }
+/** The song goes on, but the ring cannot hear it any more: the listening fell asleep with
+    the computer, or brings nothing but silence (issue 24). It must not wait for a hit. */
+async function deaf() {
+  const profile = fs.mkdtempSync(path.resolve('test-output/ring-'))
+  const app = await _electron.launch({
+    args: ['.', '--mute-audio', '--user-data-dir=' + profile],
+  })
+  try {
+    const page = await app.firstWindow()
+    page.setDefaultTimeout(process.env.CI ? 60000 : 30000)
+    await chinese(page)
+    await page.addInitScript(() => {
+      window.listening = []
+      window.pictures = 0
+      window.AudioContext = class extends AudioContext {
+        constructor(...how) {
+          super(...how)
+          window.listening.push(this)
+        }
+      }
+      const { prototype } = WebGLRenderingContext
+      for (const name of ['texImage2D', 'texSubImage2D']) {
+        const load = prototype[name]
+        prototype[name] = function (...what) {
+          if (this.canvas.className === 'plate-ring') window.pictures++
+          return load.apply(this, what)
+        }
+      }
+    })
+    await page.reload()
+    await page.waitForSelector('.rail')
+    await page.waitForSelector('.opening', { state: 'detached' })
+    while (await page.evaluate(() => document.querySelector('audio').paused)) {
+      await page.keyboard.press('Space')
+      await page.waitForTimeout(400)
+    }
+    await page.keyboard.press('o')
+    await page.waitForSelector('html.ring-view:not(.ring-opening)')
+    // what a new ring builds by itself is over after a while
+    await page.waitForTimeout(5000)
+    const goes = async (when) => {
+      await page.evaluate(() => (window.pictures = 0))
+      await page.waitForTimeout(6000)
+      const n = await page.evaluate(() => window.pictures)
+      assert.ok(n > 3, when + ': ' + n + ' pictures in six seconds')
+    }
+    const sleep = () =>
+      page.evaluate(() =>
+        Promise.all(window.listening.map((one) => one.suspend())),
+      )
+    await sleep()
+    await page.waitForFunction(() =>
+      window.listening.some((one) => one.state === 'running'),
+    )
+    await goes('woken again')
+    await page.evaluate(() => {
+      AnalyserNode.prototype.getFloatFrequencyData = (to) => to.fill(-Infinity)
+    })
+    await page.waitForTimeout(4500)
+    await goes('nothing but silence')
+    await page.evaluate(() => {
+      AudioContext.prototype.resume = async () => {}
+    })
+    await sleep()
+    await goes('asleep for good')
+    console.log('PASS: the ring that hears nothing')
+  } finally {
+    await app.close()
+    fs.rmSync(profile, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 200,
+    })
+  }
+}
 slow(true)
   .then(() => slow(false))
   .then(slides)
   .then(ways)
+  .then(deaf)
   .then(
     () => console.log('PASS: the ring without a graphics card'),
     (error) => {

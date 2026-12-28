@@ -179,9 +179,6 @@ html[data-sized] {
   & .arc-line {
     font-size: calc(clamp(14px, 1.3vw, 19px) * var(--z-arc-text, 1));
   }
-  & .arc-line small {
-    font-size: calc(12px * var(--z-arc-text, 1));
-  }
   & .arc-hud {
     --pads: calc(60px + 30px * var(--z-arc-keys, 1));
   }

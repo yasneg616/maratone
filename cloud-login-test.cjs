@@ -7,6 +7,7 @@ const path = require('node:path')
 const fs = require('node:fs')
 const assert = require('node:assert/strict')
 const chinese = require('./test-chinese.cjs')
+const library = require('./test-library.cjs')
 const failed = require('./test-failed.cjs')
 
 const live = process.argv.includes('live')
@@ -58,7 +59,8 @@ async function test() {
           body: `<title>${hostname}</title>`,
         })
       })
-    await click('网易云音乐')
+    const lib = library(p)
+    await lib.home()
     const opened = app.waitForEvent('window')
     await click('网易云官网登录')
     const popup = await opened
@@ -138,7 +140,7 @@ async function test() {
       'Tester',
     )
     await p.getByText('Tester', { exact: true }).waitFor()
-    await click('退出登录')
+    await lib.account('退出登录')
     await p.getByText('网易云官网登录').waitFor()
     assert.equal(await p.evaluate(() => window.media.cloud('account')), null)
     console.log('PASS: signing in to NetEase')

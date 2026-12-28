@@ -1,5 +1,5 @@
 import { placeDesk } from './desk'
-import { systemStill } from './still'
+import { moveFor, systemStill } from './still'
 import { Drawer, Head } from './drawer'
 import { pullOut, reprint } from './pull'
 import { LanguageSelect, tr } from './language'
@@ -158,7 +158,16 @@ function Switch({
   label: string
   hint?: string
 }) {
-  return <Toggle on={useSetting(name)} turn={(on) => put(name, on)} {...rest} />
+  return (
+    <Toggle
+      on={useSetting(name)}
+      turn={(on) => {
+        put(name, on)
+        if (on) moveFor(name)
+      }}
+      {...rest}
+    />
+  )
 }
 function Select({
   value,
@@ -734,6 +743,15 @@ function Sheet({ report }: { report: () => void }) {
             </button>
           </em>
         </Row>
+        {systemStill() && (
+          <Switch
+            name="fx-anyway"
+            label={tr('系统关掉了动画，这里仍然播放')}
+            hint={tr(
+              '系统设置里的动画关着，所以播放器也是静止的。打开后，只有播放器会动，系统不受影响。',
+            )}
+          />
+        )}
         <Switch
           name="beat"
           label={tr('圆环跟着鼓点跳')}
@@ -762,15 +780,6 @@ function Sheet({ report }: { report: () => void }) {
             '唱针：歌名带透视，贴着圆环内壁从封面伸出来。竖屏太窄，仍在左上角。',
           )}
         />
-        {systemStill() && (
-          <Switch
-            name="fx-anyway"
-            label={tr('系统关掉了动画，这里仍然播放')}
-            hint={tr(
-              '系统设置里的动画关着，所以播放器也是静止的。打开后，只有播放器会动，系统不受影响。',
-            )}
-          />
-        )}
         <Switch
           name="fx"
           label={tr('界面动效')}
@@ -958,6 +967,8 @@ function Sheet({ report }: { report: () => void }) {
 }
 
 /** The key in the top strip (,) and the sheet behind it. */
+const OPEN = 'maratone-settings'
+export const openSettings = () => window.dispatchEvent(new Event(OPEN))
 export function Settings() {
   const [open, setOpen] = useState(false)
   const [fault, setFault] = useState(false)
@@ -987,8 +998,13 @@ export function Settings() {
       e.preventDefault()
       setOpen(true)
     }
+    const show = () => setOpen(true)
     window.addEventListener('keydown', key)
-    return () => window.removeEventListener('keydown', key)
+    window.addEventListener(OPEN, show)
+    return () => {
+      window.removeEventListener('keydown', key)
+      window.removeEventListener(OPEN, show)
+    }
   }, [])
   return (
     <>

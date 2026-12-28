@@ -12,6 +12,8 @@ import { fault, useFaults, type Fault } from './faults'
 import { Key } from './frame'
 import { drawnBy } from './gl'
 import { steps } from './steps'
+import { hearing } from './pulse'
+import { motionFacts } from './still'
 import './report.css'
 
 /* Something is wrong: one red band across a black window, where it is written
@@ -52,6 +54,7 @@ async function facts() {
       document.documentElement.lang,
       drawnBy() || 'no graphics card',
     ].join(' / '),
+    motionFacts() + ' / ' + hearing(),
   ]
 }
 const line = ({ at, code, text, place }: Fault) =>

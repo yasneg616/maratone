@@ -1,0 +1,1890 @@
+/* ═══════════════════════════════════════════════════════════════════
+   The calm player, over the player's own styles. A row is a slab with a picture and a
+   name, and at most one key joined to it; what can be done with a thing stands on the other
+   half of the window. Dark is what is on, pale is what somebody has chosen. The line of the
+   song is the only line.
+   ═══════════════════════════════════════════════════════════════════ */
+:root {
+  --pick: #e4e5e8;
+  --pick-ink: #151517;
+  --gap: 4px;
+}
+.tall-only,
+.deck-now,
+.act-rule {
+  display: none !important;
+}
+
+/* ───────── a slab ───────── */
+.board {
+  position: relative;
+  display: flex;
+  margin-bottom: var(--gap);
+}
+.plank,
+.plate-key,
+.tile > span,
+.gap-row,
+.big > button,
+.kinds > button {
+  position: relative;
+  z-index: 0;
+  --fill: var(--chalk);
+  --mask: var(--row-a);
+}
+/* the ground comes in small blocks, and goes the same way */
+:is(
+  .plank,
+  .plate-key,
+  .tile > span,
+  .gap-row,
+  .big > button,
+  .kinds > button
+)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--fill);
+  mask: var(--mask) 0 0 / 800% 100% no-repeat;
+  transition: mask-position 160ms steps(7);
+  pointer-events: none;
+}
+.board:nth-child(3n + 1) .plank,
+.plate-key:nth-child(3n + 1) {
+  --mask: var(--row-b);
+}
+.board:nth-child(3n + 2) .plank,
+.plate-key:nth-child(3n + 2) {
+  --mask: var(--row-c);
+}
+.plank {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--c-slab, rgba(21, 21, 23, 0.085));
+  color: var(--text);
+}
+:is(.plank, .plate-key, .tile, .gap-row, .big > button, .kinds > button):is(
+    :hover,
+    :focus-visible
+  ):not(:disabled) {
+  &::before,
+  & > span::before {
+    mask-position: 100% 0;
+  }
+}
+.plank {
+  --fill: var(--c-slab-hi, rgba(21, 21, 23, 0.2));
+}
+.board:is(.on, .at) > .plank {
+  --fill: var(--acid-hi);
+}
+.plank > b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+}
+.tab {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  background: var(--chalk);
+  color: var(--ink);
+}
+.tab svg.lucide {
+  width: 16px;
+  height: 16px;
+}
+/* what is on */
+.board:is(.on, .at) > :is(.plank, .tab) {
+  background: var(--chalk);
+  color: var(--ink);
+}
+.board:is(.on, .at) > .plank > :is(span, small) {
+  color: var(--chalk-dim);
+}
+/* what is chosen */
+.board.pin > :is(.plank, .tab) {
+  background: var(--pick);
+  color: var(--pick-ink);
+}
+.board.pin > .plank {
+  --fill: var(--pick);
+}
+.board.pin > .plank > :is(span, small) {
+  color: #4d5058;
+}
+.board.pin > .tab {
+  box-shadow: inset 1px 0 0 #a9abb2;
+}
+/* an empty place */
+.gap-row,
+.cloud > nav > div > .gap-row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 36px;
+  margin-bottom: var(--gap);
+  padding: 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--dim);
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+.gap-row::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 72px;
+  background: linear-gradient(
+      to top right,
+      transparent calc(50% - 0.6px),
+      var(--rule) 50%,
+      transparent calc(50% + 0.6px)
+    )
+    no-repeat;
+}
+.gap-row:is(:hover, :focus-visible) {
+  color: var(--ink);
+}
+.gap-row:hover::after {
+  visibility: hidden;
+}
+
+/* ───────── the foot: keys and words, and that is the navigation ───────── */
+.rail,
+.deck,
+.cmd,
+.bay.open .stage {
+  border: 0;
+}
+.deck::before,
+.deck::after,
+.cmd-keys,
+.item-tab,
+.rail > :is(button, span) + :is(button, span)::before {
+  display: none;
+}
+#root {
+  grid-template-areas:
+    "top cover"
+    "body cover"
+    "deck cover"
+    "rail cover";
+}
+.deck {
+  grid-template-rows: var(--seek) var(--deckrow);
+  grid-template-areas:
+    "seek seek seek"
+    "readout controls aux";
+}
+.deck > .cmd {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  height: 30px;
+  min-height: 0;
+  margin: 0;
+  padding: 0 calc(var(--m) - 8px) 0 0;
+}
+.rail {
+  gap: 2px;
+  height: 44px;
+  padding: 0 0 0 calc(var(--m) - 9px);
+}
+.rail > :is(button, span),
+.rail-back > button,
+.cmd-end > .arc-switch {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 9px;
+  font: 600 13px/1 var(--ui);
+  letter-spacing: 0;
+  opacity: 1;
+}
+.rail > .rail-back {
+  padding: 0;
+}
+.rail-back > button:hover {
+  background: var(--chalk);
+  color: var(--ink);
+}
+.item-no,
+.rail-back .key,
+.cmd-end > .arc-switch .key,
+.updn .key,
+.look .key {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border: 1.5px solid currentColor;
+  background: none;
+  font: 10px/1 var(--mono);
+  letter-spacing: 0;
+  color: inherit;
+  opacity: 1;
+}
+.active .item-no {
+  color: inherit;
+}
+.item-label {
+  overflow: visible;
+}
+.cmd-end {
+  gap: 2px;
+}
+.aux > .sleep svg {
+  width: 18px;
+  height: 18px;
+}
+.topbar > .swap {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-left: auto;
+}
+.topbar > .swap:hover {
+  background: var(--chalk);
+  color: var(--ink);
+}
+.topbar > .swap .swap-icon {
+  width: 23px;
+  height: 23px;
+}
+.topbar > .tune {
+  margin-left: 6px;
+}
+
+@container (max-width: 700px) {
+  .aux .level {
+    display: none;
+  }
+}
+
+/* ───────── queue and recommendations: the same slabs ───────── */
+.list > button,
+.web-row {
+  border: 0;
+}
+.list > button:not(:has(~ button)) {
+  border: 0;
+}
+.list > button {
+  padding-block: 4px 8px;
+  background: linear-gradient(var(--c-slab, rgba(21, 21, 23, 0.085)) 0 0) 0 0 /
+    100% calc(100% - 4px) no-repeat;
+}
+.list > button:hover:not(:disabled, .active) {
+  background: linear-gradient(var(--c-slab-hi, rgba(21, 21, 23, 0.2)) 0 0) 0 0 /
+    100% calc(100% - 4px) no-repeat;
+}
+.list > button.active {
+  background: linear-gradient(var(--chalk) 0 0) 0 0 / 100% calc(100% - 4px)
+    no-repeat;
+}
+.web-row {
+  padding-bottom: 4px;
+}
+.web-row > button:first-child {
+  min-height: 42px;
+  border: 0;
+  background: var(--c-slab, rgba(21, 21, 23, 0.085));
+}
+.web-row > button:hover:not(:disabled, .active) {
+  background: var(--c-slab-hi, rgba(21, 21, 23, 0.2));
+}
+.web-row > button.active {
+  background: var(--chalk);
+}
+.caption button {
+  background: var(--c-slab, rgba(21, 21, 23, 0.085));
+  box-shadow: none;
+  font-weight: 600;
+}
+
+/* ───────── library ───────── */
+.cloud {
+  grid-template-columns: calc(var(--m) + 194px) minmax(0, 1fr);
+}
+.cloud > nav {
+  display: block;
+  padding: 2px 2px 20px var(--m);
+  border: 0;
+  scrollbar-width: none;
+}
+.cloud > nav > div {
+  display: block;
+  border: 0;
+}
+.cloud > nav h4 {
+  padding: 0 0 8px;
+  font: 600 13px/1.2 var(--ui);
+  letter-spacing: 0;
+  color: var(--dim);
+}
+.cloud > nav > div + div {
+  margin-top: 13px;
+}
+.cloud > nav .plank {
+  height: 35px;
+  padding: 0 12px;
+}
+.cloud > nav .plank > img {
+  display: none;
+}
+.cloud > nav .tab {
+  background: var(--c-slab-hi, rgba(21, 21, 23, 0.17));
+  width: 40px;
+  color: var(--text);
+  font: 13px/1 var(--grid);
+}
+.cloud > nav .board.at > .tab {
+  background: var(--chalk);
+  color: var(--ink);
+}
+/* four figures and five still go in */
+.cloud > nav .tab > span {
+  font-size: min(var(--most, 13px), calc(var(--all, 46px) / var(--d, 1)));
+}
+.cloud > nav .tab > :not(:empty) + svg {
+  display: none;
+}
+.cloud > nav .board:is(:hover, .pin) > .tab {
+  & svg {
+    display: block;
+  }
+  & span {
+    display: none;
+  }
+}
+.cloud > nav .board:hover > .tab {
+  background: var(--chalk);
+  color: var(--ink);
+}
+/* over the line of the song, and never over its keys */
+.queued-strip {
+  bottom: calc(44px + var(--deckrow) + var(--seek) + 6px) !important;
+}
+.cloud > nav .board.pin > .tab {
+  background: var(--pick);
+  color: var(--pick-ink);
+}
+.cloud > article {
+  gap: 14px;
+  padding: 2px var(--mr) 24px 44px;
+  container-type: inline-size;
+  scrollbar-width: none;
+}
+
+/* the head of a list */
+.head {
+  display: grid;
+  flex: none;
+  grid-template-columns: 120px minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  gap: 0 20px;
+}
+.head:not(:has(> img)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.head > img {
+  grid-row: 1 / 4;
+  width: 120px;
+  height: 120px;
+  object-fit: cover;
+}
+.head > h2 {
+  --most: 60px;
+  align-self: start;
+  font: 400 max(26px, min(var(--most), calc((100cqw - 144px) / var(--em)))) /
+    1.06 var(--tall);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.head:not(:has(> img)) > h2 {
+  font-size: max(26px, min(var(--most), calc((100cqw - 4px) / var(--em))));
+}
+.head > p {
+  margin-top: 6px;
+  font-size: 14px;
+  color: var(--dim);
+}
+.big,
+.kinds {
+  display: flex;
+  grid-column: 1 / -1;
+  height: 44px;
+  margin-top: 16px;
+  background: var(--chalk);
+  color: var(--ink);
+}
+.big > button {
+  --fill: var(--acid-hi);
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 50px;
+  box-shadow: inset 1px 0 0 var(--acid-hi);
+  color: var(--ink);
+}
+.big > button:first-child {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  gap: 12px;
+  padding: 0 16px;
+  box-shadow: none;
+}
+.big > button > b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 16px;
+  font-weight: 700;
+}
+.big > button svg.lucide {
+  width: 18px;
+  height: 18px;
+}
+.big > button:first-child svg.lucide {
+  fill: currentColor;
+}
+.big > button[aria-pressed="true"] {
+  background: var(--pick);
+  color: var(--pick-ink);
+}
+.big > button:disabled {
+  opacity: 0.45;
+}
+.sift {
+  align-items: center;
+  animation: act-run 160ms steps(6);
+}
+.sift > input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 16px;
+  border: 0;
+  background: none;
+  font: 600 16px/1 var(--ui);
+  color: var(--ink);
+  outline: 0;
+}
+.sift > input::placeholder {
+  font-weight: 400;
+  color: var(--chalk-dim);
+}
+.sift > small {
+  padding: 0 14px;
+  font: 14px/1 var(--grid);
+}
+.sift > button:first-of-type {
+  flex: none;
+  display: grid;
+  padding: 0;
+  box-shadow: inset 1px 0 0 var(--acid-hi);
+}
+.sift > button:first-of-type svg.lucide {
+  fill: none;
+}
+.kinds {
+  gap: var(--gap);
+  height: 40px;
+  background: none;
+}
+.kinds > button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 12px;
+  background: var(--c-slab, rgba(21, 21, 23, 0.085));
+  color: var(--text);
+}
+.kinds > button:hover {
+  color: var(--ink);
+}
+.kinds > button[aria-selected="true"] {
+  background: var(--chalk);
+  color: var(--ink);
+}
+.kinds small {
+  font: 13px/1 var(--grid);
+}
+.cloud .library {
+  display: block;
+  border: 0;
+}
+.cloud :is(.library, .albums) h4 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0 8px;
+  font: 600 13px/1.2 var(--ui);
+  letter-spacing: 0;
+  color: var(--dim);
+}
+.cloud :is(.library, .albums) h4 > button {
+  margin-left: auto;
+  text-decoration: underline 1px;
+  text-underline-offset: 3px;
+}
+
+/* the songs: 40 px and a gap, and nothing between them */
+.songrow.board {
+  display: flex;
+  gap: 0;
+  min-height: 0;
+  height: 44px;
+  margin: 0;
+  padding: 0 0 var(--gap);
+  border: 0;
+  background: none;
+  color: inherit;
+}
+.songrow.board:hover {
+  background: none;
+}
+.songrow.board > .plank {
+  display: flex;
+  flex: 1;
+  gap: 12px;
+  height: 40px;
+  min-height: 0;
+  padding: 0 12px 0 0;
+  box-shadow: none;
+}
+.songrow.board > .plank img {
+  flex: none;
+  width: 40px;
+  height: 40px;
+}
+.songrow.board > .plank > b {
+  flex: 0 1 auto;
+  min-width: 40%;
+  padding: 0;
+  font-size: 15px;
+  text-decoration: none;
+  /* the name first, and then who */
+  max-width: max-content;
+}
+.songrow.board > .plank > span {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 14px/1.3 var(--ui);
+  color: var(--dim);
+}
+.songrow.board > .plank > small {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  font: 12px/1 var(--mono);
+  color: var(--dim);
+}
+.songrow em {
+  font: 9px/1 var(--mono);
+}
+.songrow.board.on > .plank {
+  background: var(--chalk);
+  color: var(--ink);
+  & > :is(span, small) {
+    color: var(--chalk-dim);
+  }
+}
+.songrow.board.pin > .plank {
+  background: var(--pick);
+  color: var(--pick-ink);
+  & > :is(span, small) {
+    color: #4d5058;
+  }
+}
+.songrow.board > .tab {
+  display: grid;
+  width: 36px;
+  min-width: 0;
+  height: 40px;
+  padding: 0;
+  background: var(--chalk);
+  color: var(--ink);
+  box-shadow: none;
+  clip-path: inset(0 100% 0 0);
+  transition: clip-path 110ms steps(4);
+}
+.songrow.board:is(:hover, :focus-within, .pin) > .tab,
+.hits .songrow.board > .tab {
+  clip-path: inset(0);
+}
+.songrow.board.pin > .tab {
+  background: var(--pick);
+  color: var(--pick-ink);
+  box-shadow: inset 1px 0 0 #a9abb2;
+}
+.on-air {
+  position: absolute;
+  left: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  background: var(--ink);
+  color: var(--chalk);
+}
+.updn {
+  position: absolute;
+  top: 1px;
+  left: -26px;
+  display: grid;
+  gap: 2px;
+}
+.updn .key {
+  width: 18px;
+  height: 18px;
+}
+
+/* all lists at once: whole covers, a name under each */
+.overview h2 {
+  display: block;
+  font: 400 44px/1.1 var(--tall);
+}
+.cloud .tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 8px;
+  margin-top: 14px;
+}
+.cloud .tiles > .tile {
+  display: block;
+  padding: 0;
+  background: none;
+  color: inherit;
+}
+.cloud .tile > img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+}
+.cloud .tile > span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  height: 34px;
+  padding: 0 9px;
+  background: var(--c-slab, rgba(21, 21, 23, 0.085));
+}
+.cloud .tile b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+}
+.cloud .tile small {
+  flex: none;
+  font: 12px/1 var(--grid);
+  color: inherit;
+}
+.cloud .tile:is(:hover, :focus-visible) > span {
+  color: var(--ink);
+  &::before {
+    mask-position: 100% 0;
+  }
+}
+.cloud .albums {
+  display: block;
+}
+.cloud .albums .tiles {
+  margin: 0;
+}
+
+/* ───────── what is chosen ───────── */
+.look {
+  position: absolute;
+  inset: var(--top) 0 0 var(--lw);
+  z-index: 3;
+  container-type: size;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  background: var(--pick);
+  color: var(--pick-ink);
+  transition: left 260ms var(--slide);
+}
+.look.idle {
+  background: #151517;
+  color: #e4e5e8;
+}
+:is(.ring-view, .ring-drag, .ring-snap, .ring-opening, .ring-closing) .look {
+  visibility: hidden;
+}
+.look-cover {
+  position: relative;
+  height: min(100cqw, 100cqh - 290px);
+  overflow: hidden;
+  background: #050409 var(--grid-plus) center / 72px 72px;
+}
+.look-cover > div {
+  position: absolute;
+  inset: 0;
+}
+.look-cover img {
+  position: absolute;
+  left: 50%;
+  height: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  translate: -50% 0;
+}
+/* seven by seven blocks, some of them at a time */
+.look-cover > [data-new] {
+  mask: var(--sheet) 100% 0 / 900% 100% no-repeat;
+  animation: sheet-in 300ms steps(8) backwards;
+}
+@keyframes sheet-in {
+  from {
+    mask-position: 0 0;
+  }
+}
+.look-place {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  padding: 7px 10px;
+  background: var(--pick);
+  font: 14px/1 var(--grid);
+}
+.look-x {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 10px;
+  background: var(--pick);
+  color: var(--pick-ink);
+}
+.look-x:hover {
+  background: #151517;
+  color: var(--acid);
+}
+.look-x svg.lucide {
+  width: 16px;
+  height: 16px;
+}
+.look-body {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 16px 28px 18px;
+}
+/* the panel comes empty first */
+.look-body > * {
+  animation: look-in 90ms steps(2) 110ms backwards;
+}
+@keyframes look-in {
+  from {
+    opacity: 0;
+  }
+}
+.look h2 {
+  flex: none;
+  font: 400
+    max(24px, min(46px, calc((100cqw - 4px) / var(--em) * var(--lines)))) / 1.08
+    var(--tall);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.look.idle h2 {
+  font-size: max(
+    26px,
+    min(62px, calc((100cqw - 4px) / var(--em) * var(--lines)))
+  );
+  color: var(--acid);
+}
+.look-facts {
+  display: flex;
+  flex-wrap: wrap;
+  flex: none;
+  gap: 2px 0;
+  margin-top: 4px;
+  font-size: 14px;
+  color: #4d5058;
+}
+.look.idle .look-facts {
+  color: #e4e5e8;
+}
+.look-facts > * + *::before {
+  content: "·";
+  content: "·" / "";
+  display: inline-block;
+  padding: 0 6px;
+  text-decoration: none;
+}
+.look-facts > button {
+  color: #151517;
+  font-weight: 600;
+  text-decoration: underline 1px;
+  text-underline-offset: 3px;
+}
+.look-facts > button:hover {
+  text-decoration-thickness: 2px;
+}
+.look-acts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--gap);
+  margin-top: 12px;
+}
+.plate-key {
+  --fill: #151517;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  height: 38px;
+  padding: 0 11px;
+  background: #cfd1d6;
+  color: #151517;
+}
+.plate-key > b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+}
+.plate-key.main {
+  --fill: #34373d;
+  grid-column: 1 / -1;
+  height: 44px;
+  background: #151517;
+  color: var(--acid);
+}
+.plate-key.main > b {
+  font-size: 16px;
+  font-weight: 700;
+}
+.plate-key.bad {
+  color: #b3260a;
+}
+.plate-key:is(:hover, :focus-visible):not(:disabled) {
+  color: var(--acid);
+}
+.plate-key[aria-pressed="true"] {
+  background: #151517;
+  color: var(--acid);
+}
+.look-next {
+  display: grid;
+  gap: var(--gap);
+  margin-top: auto;
+  & > small {
+    margin-bottom: 4px;
+    font-size: 13px;
+    color: #a3a6af;
+  }
+}
+.look-about {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  flex: 0 1 auto;
+  min-height: 0;
+  margin-top: 14px;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #4d5058;
+}
+.plate-key.next {
+  --fill: var(--acid);
+  background: #27292e;
+  color: #e4e5e8;
+}
+.plate-key.next > small {
+  margin-left: auto;
+  font: 12px/1 var(--mono);
+  color: #a3a6af;
+}
+.plate-key.next > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #a3a6af;
+}
+.plate-key.next:is(:hover, :focus-visible) {
+  color: #151517;
+  & > * {
+    color: inherit;
+  }
+}
+.more-sheet {
+  display: none;
+}
+
+/* ═══════════════════ upright: the panel comes up from below ═══════════════════ */
+@media (max-aspect-ratio: 1/1), (max-width: 899px) and (min-height: 560px) {
+  #root,
+  #root:has(> .cloud) {
+    grid-template-areas: "cover" "top" "body" "deck" "rail";
+  }
+  .look.idle {
+    display: none;
+  }
+  .look-dim {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    background: rgba(5, 4, 9, 0.55);
+    animation: look-in 120ms steps(2);
+  }
+  .look-dim[data-going] {
+    visibility: hidden;
+  }
+  .look {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 21;
+    container-type: inline-size;
+    display: grid;
+    grid-template: auto / minmax(0, 46cqw) minmax(0, 1fr);
+    transform: translate(var(--dx, 0), var(--dy, 0));
+    transition: transform 180ms var(--slide);
+    animation: sheet-up 240ms var(--slide);
+    touch-action: none;
+    user-select: none;
+  }
+  .look[data-held] {
+    transition: none;
+  }
+  .look[data-going],
+  .more-sheet[data-going] {
+    animation: sheet-down 190ms cubic-bezier(0.6, 0, 0.9, 0.6) forwards;
+  }
+  @keyframes sheet-up {
+    from {
+      transform: translateY(100%);
+    }
+  }
+  @keyframes sheet-down {
+    to {
+      transform: translateY(100%);
+    }
+  }
+  .look-cover {
+    height: 46vw;
+  }
+  .look-x .key {
+    display: none;
+  }
+}
+
+/* ═══════════════════ a hand's width ═══════════════════ */
+@media (max-width: 699px) and (max-aspect-ratio: 1/1) {
+  :root {
+    --m-foot: calc(58px + env(safe-area-inset-bottom, 0px));
+    --cover: calc(var(--top) + min(100vw, 100vh - 462px));
+    --head: 0px;
+  }
+  #root,
+  #root:has(> .cloud) {
+    grid-template-rows: var(--cover) 0 minmax(0, 1fr) auto auto;
+  }
+  .bay:not(.open) .stage {
+    padding-top: calc(var(--block) / 2 + 6px);
+  }
+  .queued-strip {
+    left: 0 !important;
+    width: 100% !important;
+    bottom: calc(var(--m-foot) + 61px) !important;
+  }
+  :is(.list, .lyrics) {
+    scrollbar-width: none;
+  }
+  .wide-only {
+    display: none !important;
+  }
+  .tall-only {
+    display: flex !important;
+  }
+
+  /* four keys where the thumb is, and never more than one of them dark */
+  .rail {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0;
+    height: var(--m-foot);
+    padding: 0 0 env(safe-area-inset-bottom, 0px);
+  }
+  .rail > button {
+    justify-content: center;
+    gap: 7px;
+    height: 58px;
+    padding: 0;
+    font-size: 14px;
+  }
+  .rail > .rail-back,
+  .item-no {
+    display: none;
+  }
+  /* while somebody signs in there is one way only */
+  .rail > .add:not(.wide-only) {
+    grid-column: 1 / -1;
+  }
+  .item-icon {
+    display: grid;
+  }
+  .item-icon svg.lucide {
+    width: 19px;
+    height: 19px;
+  }
+
+  /* the search and what else stood at the top is reached from there */
+  #root > .topbar {
+    position: fixed;
+    inset: auto 0 var(--m-foot);
+    z-index: 19;
+    height: 58px;
+    padding: 0;
+    background: var(--chalk);
+    visibility: hidden;
+  }
+  #root > .topbar:has(.global.open) {
+    visibility: visible;
+    animation: sheet-up 180ms var(--slide);
+  }
+  /* over a list that is open too, where tall.css lets the title show through
+     and makes room for it at the top */
+  html:not(.ring-view) #root#root:has(.bay.open) > .topbar {
+    background: var(--chalk);
+    pointer-events: auto;
+  }
+  html:not(.ring-view) #root#root:has(.global.open) .bay.open .title {
+    display: -webkit-box;
+  }
+  html:not(.ring-view) #root#root:has(.global.open) .bay.open .stage {
+    padding-top: 10px;
+  }
+  .topbar > :is(.swap, .tune) {
+    display: none;
+  }
+  .topbar > .global.open {
+    width: 100% !important;
+    height: 58px;
+    margin: 0 !important;
+    color: var(--ink);
+  }
+  .topbar > .global input {
+    border: 0;
+    padding: 0 18px;
+  }
+  .topbar > .global input::placeholder {
+    color: var(--chalk-dim);
+  }
+  .topbar > .global button {
+    width: 62px;
+  }
+
+  /* ───────── the song ───────── */
+  .bay:not(.open) .stage {
+    padding-bottom: 8px;
+    gap: 6px;
+  }
+  .bay:not(.open) .title {
+    --size: min(
+      calc((100cqw - var(--tag, 0px)) / var(--em)),
+      calc((100cqh - 150px) / var(--rows, 1))
+    );
+  }
+  @container (max-height: 236px) {
+    .bay:not(.open) .title:not(.fine) .quality small {
+      display: none;
+    }
+  }
+  .tally {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--gap);
+    height: auto;
+  }
+  .tally .barcode {
+    display: none;
+  }
+  .tally > .sprite {
+    display: none;
+  }
+  .tally button {
+    justify-content: space-between;
+    height: 44px;
+    margin: 0;
+    padding: 0 12px;
+    background: var(--c-slab, rgba(21, 21, 23, 0.085));
+    font: 600 15px/1 var(--ui);
+  }
+  .tally b {
+    font-size: 17px;
+  }
+  .tally button[aria-expanded="true"],
+  .tally button[aria-pressed="true"] {
+    background: var(--chalk);
+    color: var(--ink);
+  }
+  .tally-lyrics[aria-expanded="true"]::after {
+    content: none;
+  }
+  .tally .status {
+    display: none;
+  }
+  .deck {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: var(--seek) 40px 60px;
+    grid-template-areas:
+      "seek seek"
+      "readout aux"
+      "controls controls";
+    padding-bottom: 6px;
+  }
+  .deck > .cmd {
+    display: none;
+  }
+  .controls {
+    gap: var(--gap);
+  }
+  .controls > button {
+    height: 54px;
+  }
+  .controls > button:not(.play) {
+    background: var(--c-slab, rgba(21, 21, 23, 0.085));
+  }
+
+  /* with the queue or the lyrics: the title over them, and the six keys give way */
+  #root:has(> .bay.open) {
+    --cover: var(--top);
+    --head: 0px;
+  }
+  html:not(.ring-view) #root > .bay.open {
+    margin-top: 0;
+  }
+  .bay.open .stage {
+    padding-block: 14px 6px;
+  }
+  .bay.open .title {
+    margin-right: 0;
+    --size: min(calc((100cqw - var(--tag, 0px)) / var(--em)), 7vh);
+  }
+  .bay.open .tally button {
+    height: 40px;
+  }
+  .list > button {
+    min-height: 52px;
+  }
+
+  /* ───────── the library: one page at a time ───────── */
+  #root:has(> .cloud) {
+    --cover: var(--top);
+    --head: 0px;
+  }
+  .cloud {
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    overflow: hidden;
+  }
+  .cloud > :is(nav, article) {
+    grid-area: 1 / 1;
+    overflow: auto;
+  }
+  .cloud[data-page="home"] > article,
+  .cloud:not([data-page="home"]) > nav {
+    visibility: hidden;
+  }
+  .cloud > nav {
+    padding: 14px var(--m) 24px;
+  }
+  .cloud > article {
+    padding: 14px var(--m) 24px;
+    scrollbar-width: none;
+  }
+  .cloud > nav > div {
+    display: block;
+    padding: 0;
+    overflow: visible;
+  }
+  .cloud > nav h4 {
+    width: auto;
+    padding: 0 0 8px;
+  }
+  .cloud > nav .plank {
+    gap: 14px;
+    height: 54px;
+    padding: 0 14px 0 0;
+  }
+  .cloud > nav .plank > img {
+    display: block;
+    width: 54px;
+    height: 54px;
+    object-fit: cover;
+  }
+  .cloud > nav .plank > b {
+    font-size: 16px;
+  }
+  .cloud > nav .plank > b:first-child {
+    padding-left: 14px;
+  }
+  .cloud > nav .tab {
+    --most: 16px;
+    --all: 62px;
+    width: 54px;
+  }
+  .cloud > nav > div > .gap-row {
+    max-width: none;
+    min-height: 0;
+    margin-right: 0;
+    height: 54px;
+    padding: 0 14px;
+    font-size: 16px;
+  }
+
+  .head {
+    grid-template-columns: 112px minmax(0, 1fr);
+    gap: 0 16px;
+  }
+  .head > img {
+    width: 112px;
+    height: 112px;
+  }
+  .head > h2 {
+    --most: 54px;
+    font-size: max(24px, min(var(--most), calc((100cqw - 130px) / var(--em))));
+  }
+  .big {
+    height: 54px;
+    margin-top: 12px;
+  }
+  .big > button {
+    width: 54px;
+  }
+  .kinds {
+    height: 48px;
+  }
+  .kinds > button {
+    justify-content: center;
+    padding: 0 4px;
+  }
+  .kinds small {
+    display: none;
+  }
+  .songrow.board {
+    height: 60px;
+  }
+  .songrow.board > .plank {
+    display: grid;
+    grid-template: 1fr 1fr / 56px minmax(0, 1fr) auto;
+    gap: 0 12px;
+    height: 56px;
+    padding: 0;
+  }
+  .songrow.board > .plank img {
+    grid-row: 1 / 3;
+    width: 56px;
+    height: 56px;
+  }
+  .songrow.board > .plank > b {
+    align-self: end;
+    max-width: 100%;
+    padding-bottom: 1px;
+    font-size: 16px;
+  }
+  .songrow.board > .plank > span {
+    grid-area: 2 / 2;
+    align-self: start;
+    font-size: 13px;
+  }
+  .songrow.board > .plank > small {
+    display: flex;
+    grid-area: 1 / 3 / 3 / 4;
+    padding-right: 12px;
+  }
+  .on-air {
+    width: 56px;
+    height: 56px;
+  }
+  .updn {
+    display: none;
+  }
+  .songrow.board > .tab {
+    grid-row: auto;
+    width: 50px;
+    height: 56px;
+    background: var(--c-slab-hi, rgba(21, 21, 23, 0.17));
+    color: var(--text);
+    clip-path: none;
+  }
+  .songrow.board.on > .tab {
+    background: var(--chalk);
+    color: var(--ink);
+    box-shadow: inset 1px 0 0 var(--acid-hi);
+  }
+  .songrow.board.pin > .tab {
+    background: var(--pick);
+    color: var(--pick-ink);
+  }
+  .cloud .tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  /* what plays, in one row: its line, its picture, stop and next */
+  #root:has(> .cloud) .deck {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: 3px 58px;
+    grid-template-areas: "seek seek" "now controls";
+    padding: 0;
+    background: var(--c-void, #b9e313);
+    & .seek {
+      margin: 0;
+      height: 3px;
+    }
+    & .seek::before,
+    & .seek-head {
+      display: none;
+    }
+    & .seek-lit {
+      top: 0;
+    }
+    & :is(.readout, .aux, .controls > button:first-child, .play-label) {
+      display: none;
+    }
+    & .controls {
+      gap: 0;
+      padding: 0;
+    }
+    & .controls > button {
+      flex: none;
+      width: 58px;
+      height: 58px;
+      background: none;
+    }
+    & .controls > .play {
+      width: 62px;
+      padding: 0;
+      background: var(--chalk);
+    }
+  }
+  #root:has(> .cloud) .deck-now {
+    display: grid !important;
+    grid-area: now;
+    grid-template-columns: 58px minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+    & img {
+      width: 58px;
+      height: 58px;
+      object-fit: cover;
+    }
+    & :is(b, small) {
+      display: block;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    & b {
+      font-size: 15px;
+      font-weight: 600;
+    }
+    & small {
+      font-size: 13px;
+      color: var(--dim);
+    }
+  }
+
+  /* ───────── the panel ───────── */
+  .look {
+    grid-template: auto auto / minmax(0, 1fr);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .look-cover {
+    height: min(100vw, 100vh - 410px);
+  }
+  .look-x {
+    width: 50px;
+    height: 50px;
+    justify-content: center;
+    padding: 0;
+  }
+  .look-x svg.lucide {
+    width: 20px;
+    height: 20px;
+  }
+  .look-body {
+    padding: 14px var(--m0, 20px) 16px;
+  }
+  .look-facts {
+    font-size: 15px;
+  }
+  .plate-key {
+    height: 48px;
+    padding: 0 14px;
+  }
+  .plate-key.main {
+    height: 54px;
+    justify-content: center;
+  }
+  .plate-key .key {
+    display: none !important;
+  }
+  .plate-key > b {
+    font-size: 15px;
+  }
+
+  /* ───────── now and then ───────── */
+  .more-sheet {
+    position: fixed;
+    inset: auto 0 var(--m-foot);
+    z-index: 21;
+    display: block;
+    padding: 4px 0 0;
+    background: var(--pick);
+    color: var(--pick-ink);
+    animation: sheet-up 220ms var(--slide);
+    --text: #151517;
+    --ink: #c4ef1c;
+    --chalk: #151517;
+    --c-slab: #cfd1d6;
+  }
+  .more-sheet > .board > .plank {
+    height: 56px;
+    gap: 14px;
+    padding: 0 20px;
+  }
+  .more-sheet > .board i {
+    display: grid;
+    width: 22px;
+  }
+  .more-sheet svg {
+    width: 21px;
+    height: 21px;
+    fill: currentColor;
+  }
+  .more-sheet svg.lucide {
+    fill: none;
+  }
+  .more-sheet .plank > b {
+    font-size: 16px;
+  }
+  .more-sheet .tab {
+    width: auto;
+    min-width: 56px;
+    padding: 0 16px;
+    background: #bfc1c7;
+    color: #151517;
+    font-size: 14px;
+    pointer-events: none;
+  }
+  .more-sheet select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    opacity: 0;
+  }
+}
+
+/* the rows need less room than they did: a small window keeps its other half */
+@media (min-aspect-ratio: 1/1) {
+  #root:has(> .cloud) {
+    --lw: clamp(
+      640px,
+      calc(100vw - 38vw * var(--z-cover, 1)),
+      max(640px, 100vw - 320px)
+    );
+  }
+}
+
+/* ═══════════════════ fingers on a wide screen ═══════════════════ */
+[data-os="android"] {
+  &
+    :is(
+      .item-no,
+      .look .key,
+      .cmd-end > .arc-switch .key,
+      .rail-back .key,
+      .updn
+    ) {
+    display: none;
+  }
+  & .item-icon {
+    display: grid;
+  }
+  & .item-icon svg.lucide {
+    width: 18px;
+    height: 18px;
+  }
+}
+@media (min-width: 700px) {
+  [data-os="android"] {
+    & .cloud > nav .plank,
+    & .cloud > nav > div > .gap-row {
+      height: 46px;
+    }
+    & .cloud > nav .tab > span:not(:empty) + svg {
+      display: none;
+    }
+    & .cloud > nav .tab {
+      width: 46px;
+    }
+    & .songrow.board {
+      height: 54px;
+    }
+    & .songrow.board > .plank,
+    & .songrow.board > .tab {
+      height: 50px;
+    }
+    & .songrow.board > .plank img,
+    & .on-air {
+      width: 50px;
+      height: 50px;
+    }
+    & .songrow.board > .tab {
+      width: 50px;
+      clip-path: none;
+    }
+    & .songrow.board:not(.on, .pin) > .tab {
+      background: var(--c-slab-hi, rgba(21, 21, 23, 0.17));
+      color: var(--text);
+    }
+    & .big {
+      height: 50px;
+    }
+    & .big > button:not(:first-child) {
+      width: 54px;
+    }
+    & .plate-key {
+      height: 46px;
+    }
+  }
+}
+
+/* a phone that lies on its side: the library takes all of it, and what is chosen comes in
+   from the right with its cover beside its keys */
+@media (max-height: 500px) and (min-aspect-ratio: 1/1) {
+  :root {
+    --top: 36px;
+    --head: 0px;
+  }
+  #root:has(> .cloud) {
+    --lw: 100vw;
+    & .plate,
+    & .seam {
+      visibility: hidden;
+    }
+    & > .topbar {
+      visibility: hidden;
+    }
+    & > .topbar:has(.global.open) {
+      visibility: visible;
+      height: 52px;
+    }
+  }
+  #root:has(> .cloud) {
+    grid-template-rows: 0 minmax(0, 1fr) auto auto;
+    & > .cloud {
+      grid-row: 1 / 3;
+      margin: 0;
+    }
+  }
+  .cloud > :is(nav, article) {
+    padding-top: 12px;
+  }
+  .cloud > article {
+    padding-right: var(--m0);
+  }
+  .cloud .head {
+    grid-template-columns: 76px minmax(0, 1fr);
+    & > img {
+      width: 76px;
+      height: 76px;
+    }
+    & > h2 {
+      --most: 40px;
+    }
+    & > .big {
+      margin-top: 10px;
+    }
+  }
+  .deck {
+    grid-template-rows: var(--seek) 50px;
+  }
+  .look.idle {
+    display: none;
+  }
+  .look-dim {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    background: rgba(5, 4, 9, 0.55);
+  }
+  .look {
+    position: fixed;
+    inset: 0 0 0 auto;
+    z-index: 21;
+    width: min(640px, 78vw);
+    grid-template: minmax(0, 1fr) / 38% minmax(0, 1fr);
+    animation: sheet-left 240ms var(--slide);
+  }
+  .look-cover {
+    height: 100%;
+  }
+  .look-cover img {
+    width: 100%;
+    height: auto;
+  }
+  .look-body {
+    padding: 14px 18px;
+    overflow: auto;
+  }
+  [data-os="android"] .plate-key {
+    height: 42px;
+  }
+  @keyframes sheet-left {
+    from {
+      transform: translateX(100%);
+    }
+  }
+}
+
+/* a narrow window: the way back is its key alone, and a name goes before its artist */
+@media (max-width: 1120px) and (min-aspect-ratio: 1/1) {
+  .rail-back > button > span {
+    display: none;
+  }
+}
+@media (max-width: 1080px) and (min-width: 700px) and (min-aspect-ratio: 1/1) {
+  .songrow.board > .plank > b {
+    min-width: 0;
+    max-width: 72%;
+  }
+  .songrow.board > .plank > span {
+    flex: 1 1 0;
+  }
+}
+/* fingers on a tablet that lies on its side: every key of the panel stays in sight */
+@media (min-width: 900px) and (min-height: 501px) and (min-aspect-ratio: 1/1) {
+  [data-os="android"] .look-cover {
+    height: min(100cqw, 100cqh - 330px);
+  }
+}
+
+/* what is open is black here as well, and not underlined */
+@media (min-width: 700px) {
+  .tally button:is([aria-expanded="true"], [aria-pressed="true"]) {
+    background: var(--chalk);
+    color: var(--ink);
+  }
+  .tally-lyrics[aria-expanded="true"]::after {
+    display: none;
+  }
+}
+/* the words of an empty place stand on its own ground, clear of the line */
+.cloud :is(.library, article) > p {
+  display: block;
+  min-height: 0;
+  padding: 14px 16px;
+  border: 0;
+  background: var(--c-slab, rgba(21, 21, 23, 0.085));
+  text-align: left;
+  font-size: 14px;
+}
+.cloud .head > p {
+  padding: 0;
+  background: none;
+}
+:is(.list, .lyrics, .bay .manifest, .bay .manifest *) {
+  scrollbar-width: none;
+}
+
+/* the song of the queue that somebody looks at */
+.list > button.eyed {
+  background: linear-gradient(var(--pick) 0 0) 0 0 / 100% calc(100% - 4px)
+    no-repeat;
+  color: #4d5058;
+}
+.list > button.eyed :is(b, small) {
+  color: var(--pick-ink);
+}
+
+/* the column can be searched as soon as there is a lot in it */
+/* the key stands beside the first of the headings */
+.sift-at {
+  position: relative;
+  z-index: 1;
+}
+.cloud > nav > .sift-at + div {
+  margin-top: 0;
+}
+.sift-key {
+  position: absolute;
+  top: 0;
+  right: 2px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 20px;
+  border: 0;
+  padding: 0;
+  color: var(--dim);
+}
+.sift-key:hover {
+  color: var(--text);
+}
+.sift-key svg {
+  width: 16px;
+  height: 16px;
+}
+.cloud > nav > .big.sift {
+  height: 36px;
+  margin: 0;
+}
+.cloud > nav > .big.sift button {
+  width: 36px;
+}
+.cloud > nav .sign {
+  color: var(--ink);
+  width: 100%;
+  padding: 0 12px;
+}
+.item-no:empty {
+  display: none;
+}
+/* waiting for songs takes a moment before it is shown at all */
+.look-acts[aria-busy] {
+  animation: look-wait 640ms steps(2, jump-none) 300ms infinite alternate;
+}
+@keyframes look-wait {
+  to {
+    opacity: 0.45;
+  }
+}
+@media (max-width: 699px) and (max-aspect-ratio: 1/1) {
+  .sift-key {
+    top: -8px;
+    right: 0;
+    width: 54px;
+    height: 34px;
+  }
+  .cloud > nav > .big.sift {
+    height: 54px;
+  }
+  .cloud > nav > .big.sift button {
+    width: 54px;
+  }
+  .cloud > nav .sign {
+    height: 54px;
+    justify-content: center;
+  }
+}
+
+/* ═══════════════════ sizes that somebody has chosen (sizes.ts) ═══════════════════ */
+@media (min-width: 700px) {
+  html[data-sized] {
+    & .rail {
+      height: auto;
+      min-height: 44px;
+    }
+    & .rail > button {
+      flex: none;
+    }
+    /* large words do not fit beside each other: the keys go over the navigation */
+    &:is([data-big~="nav"], [data-big~="keys"]) .deck > .cmd {
+      position: static;
+      justify-content: flex-end;
+      height: 30px;
+    }
+    &[data-big~="nav"] .rail-back .key {
+      display: none;
+    }
+  }
+}
+html[data-sized] {
+  & .look-body {
+    zoom: var(--z-library, 1);
+  }
+  /* no room for all of a row: the name of the song goes before the rest */
+  &[data-big~="library"] .songrow.board > .plank {
+    & > b {
+      flex: 0 1000 auto;
+      min-width: min(60%, 7em);
+    }
+    & > small {
+      flex: 0 1 auto;
+      min-width: 0;
+      overflow: hidden;
+    }
+  }
+}
+/* the cover gives what the larger keys take */
+@media (min-width: 900px) and (min-height: 501px) and (min-aspect-ratio: 1/1) {
+  html[data-sized] .look-cover {
+    height: max(90px, min(100cqw, 100cqh - 290px * var(--z-library, 1)));
+  }
+}
+@media (min-width: 700px) and (min-aspect-ratio: 1/1) {
+  /* under a smaller cover the words would lie beneath the seam's block */
+  html[data-big~="library"] .look-body {
+    padding-left: max(
+      28px,
+      calc((var(--block) / 2 + 14px) / var(--z-library, 1))
+    );
+  }
+}
+@container (max-width: 240px) {
+  .big > button:first-child > b {
+    font-size: 0;
+  }
+}
+@media (max-width: 699px) and (max-aspect-ratio: 1/1) {
+  html[data-sized] {
+    --m-foot: calc(58px * var(--z-nav, 1) + env(safe-area-inset-bottom, 0px));
+    & .rail {
+      height: calc(var(--m-foot) / var(--zz));
+    }
+    /* the words before the signs */
+    &[data-big~="nav"] .item-icon,
+    &[data-big~="tally"] .tally .sprite {
+      display: none;
+    }
+    &[data-big~="tally"] .tally button {
+      padding: 0 6px;
+    }
+  }
+}

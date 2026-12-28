@@ -8,22 +8,18 @@ import {
   useMemo,
   useRef,
   useState,
-  type MouseEvent,
+  type ReactNode,
   type RefObject,
 } from 'react'
 import {
   AudioLines,
-  ChevronLeft,
   Play,
   Plus,
   RefreshCw,
   X,
-  Minus,
-  ListPlus,
-  ListStart,
-  Folder as FolderIcon,
-  FolderPlus,
   Shuffle,
+  ArrowRight,
+  ListFilter,
 } from 'lucide-react'
 import {
   addFolder,
@@ -36,12 +32,16 @@ import {
   useFolders,
   useReading,
 } from './folders'
-import { MvMark, Tall } from './frame'
+import { Tall, tallWidth } from './frame'
 import { linkOf } from './links'
 import { queued } from './queued'
 import { Shelf, zoom } from './shelf'
 import { Drawer } from './drawer'
 import { pullOut, pushIn } from './pull'
+import { clock, HAND, Key, TALL, useMedia } from './frame'
+import { held } from './hold'
+import { typing } from './space'
+import { Panel, type Act, type Seen } from './panel'
 
 type Named = { id: number; name: string }
 /** a number of 19 digits is a text */
@@ -145,6 +145,12 @@ type Left = {
 type Place = { row: number; at: number; n?: number }
 /** The way through the library. It closes for every song that is picked, and opens
     again at the same place. */
+type Chosen =
+  | { kind: 'song'; song: Song }
+  | { kind: 'list'; list: List; songs?: Song[] }
+  | { kind: 'album' | 'artist'; album: Hit; songs?: Song[] }
+  | { kind: 'folder'; folder: Folder; songs?: Song[] }
+  | { kind: 'me' }
 export type Trail = {
   pages: Page[]
   left: WeakMap<object, Left>
@@ -156,6 +162,8 @@ export type Trail = {
   asked?: boolean
   /** to the first page of all, while the library is open */
   home?: () => void
+  /** one page back */
+  back?: () => void
 }
 export const trail = (): Trail => ({
   pages: [],
@@ -327,45 +335,46 @@ export function Credits({
     </div>
   )
 }
-/** What can be done with a song. It is looked up when it is done, so a row need not be
-    made anew because something else on the page has changed: the page is, four times a
-    second while a song plays. */
 type Acts = {
   play: (song: Song) => void
-  enqueue: (song: Song, next: boolean) => () => void
-  visit: (page: Page) => void
-  task: (task: Task) => void
+  look: (song: Song) => void
 }
+/** A picture, a name and who it is by; and one key joined to it, that brings all the rest. */
 const SongRow = memo(function SongRow({
   s,
   n,
   on,
+  pin,
   still,
-  editable,
   acts,
 }: {
   s: Song
   n?: number
   on: boolean
+  pin: boolean
   still: boolean
-  editable: boolean
   /** its words are in this language */
   lang: string
   acts: RefObject<Acts>
 }) {
   return (
     <div
-      className={'songrow with-queue' + (on ? ' on' : '')}
+      className={'songrow board' + (on ? ' on' : '') + (pin ? ' pin' : '')}
       aria-current={on || undefined}
       data-n={n}
+      data-id={s.id}
       data-still={still || undefined}
+      {...held(() => acts.current.look(s))}
+      // the arrow is not there before the pointer is, and a quick hand is
+      onClick={(e) => e.target === e.currentTarget && acts.current.look(s)}
     >
-      <button
-        onClick={(e) => {
-          single(e)
-          acts.current.play(s)
-        }}
-      >
+      {pin && (
+        <span className="updn" aria-hidden="true">
+          <Key>↑</Key>
+          <Key>↓</Key>
+        </span>
+      )}
+      <button className="plank" onClick={() => acts.current.play(s)}>
         <Cover url={s.cover} />
         {on && (
           <i className="on-air" aria-hidden="true">
@@ -373,72 +382,31 @@ const SongRow = memo(function SongRow({
           </i>
         )}
         <b>{s.title}</b>
-        {s.mv && <MvMark />}
-        {s.vip && <span>VIP</span>}
+        <span>{s.artist}</span>
+        <small>
+          {!!s.mv && <em>MV</em>}
+          {s.vip && <em>VIP</em>}
+          {clock(s.duration)}
+        </small>
       </button>
-      <Credits song={s} visit={(page) => acts.current.visit(page)} />
-      <small>
-        {Math.floor(s.duration / 60)}:
-        {String(Math.floor(s.duration % 60)).padStart(2, '0')}
-      </small>
-      <div className="queue-actions">
-        {[tr('下一首播放'), tr('加入队尾')].map((action, i) => (
-          <button
-            key={action}
-            title={action}
-            aria-label={action + ' ' + s.title}
-            onClick={(e) =>
-              queued(
-                e.currentTarget,
-                '「' +
-                  s.title +
-                  '」' +
-                  (i ? tr('已加入队尾') : tr('将在下一首播放')),
-                acts.current.enqueue(s, i === 0),
-              )
-            }
-          >
-            {i ? <ListPlus /> : <ListStart />}
-          </button>
-        ))}
-      </div>
       <button
-        aria-label={tr('添加') + ' ' + s.title}
-        onClick={() =>
-          acts.current.task({ kind: 'add', songs: [s], label: s.title })
-        }
+        className="tab"
+        aria-label={tr('查看') + ' ' + s.title}
+        aria-pressed={pin}
+        onClick={() => acts.current.look(s)}
       >
-        <Plus />
+        <ArrowRight />
       </button>
-      {editable && (
-        <button
-          aria-label={tr('移除') + ' ' + s.title}
-          onClick={() => acts.current.task({ kind: 'del', song: s })}
-        >
-          <Minus />
-        </button>
-      )}
     </div>
   )
 })
 type Task =
-  | { kind: 'create' | 'rename' | 'delete' | 'copy' }
+  | { kind: 'create' }
+  /** of a list that need not be open */
+  | { kind: 'rename' | 'delete'; list?: List }
+  | { kind: 'copy'; songs: Song[]; label: string }
   | { kind: 'del'; song: Song }
   | { kind: 'add'; songs: Song[]; label: string }
-/** The library closes under the pointer once a song is picked. For whoever is
-    used to double clicks, the second one must not press what stands there now. */
-function single(first: MouseEvent) {
-  if (!first.detail) return
-  const again = (e: globalThis.MouseEvent) => {
-    if (Math.hypot(e.clientX - first.clientX, e.clientY - first.clientY) > 6)
-      return
-    e.stopPropagation()
-    e.preventDefault()
-  }
-  window.addEventListener('click', again, true)
-  setTimeout(() => window.removeEventListener('click', again, true), 500)
-}
-
 export function Cloud({
   source,
   trail,
@@ -449,6 +417,12 @@ export function Cloud({
   mixed,
   playOne,
   enqueue,
+  keep,
+  liked,
+  heart,
+  film,
+  playing,
+  deep,
   local,
   persist,
   refreshLikes,
@@ -472,6 +446,16 @@ export function Cloud({
   playOne: (song: Song) => void
   /** what is given back takes it out again */
   enqueue: (song: Song, next: boolean) => () => void
+  /** asks for the playlist that it is to go on */
+  keep: (song: Song) => void
+  liked: (song: Song) => boolean
+  heart: (song: Song) => void
+  /** plays its video */
+  film: (song: Song) => void
+  /** what is on, for as long as nothing is chosen */
+  playing: Seen
+  /** there is a page to go back to */
+  deep: (on: boolean) => void
   local: List[]
   persist: (lists: List[]) => boolean
   refreshLikes: (lists: List[]) => Promise<void>
@@ -551,6 +535,8 @@ export function Cloud({
   }, [page])
   /** To another page: a new one, or one from before as it was left. */
   function go(pages: Page[]) {
+    choose(undefined)
+    setSifting(false)
     here.current()
     const left = trail.left.get(pages.at(-1) || FIRST)
     turn(pages)
@@ -562,6 +548,12 @@ export function Cloud({
     preset.current = ''
   }
   const all = [...lists, ...local]
+  /** what somebody has chosen: it stands on the other half */
+  const [chosen, choose] = useState<Chosen>()
+  const [sifting, setSifting] = useState(false)
+  /** the word that the column is searched for, once somebody has asked for that */
+  const [sought, seek] = useState<string>()
+  const narrow = useMedia(HAND)
   // a file of this computer can only go on a list of this computer
   const files = task?.kind === 'add' && task.songs.some((s) => s.file)
   const owned = all.filter(
@@ -619,12 +611,17 @@ export function Cloud({
       })
   }, [])
   useEffect(() => {
+    deep(!!page)
+    trail.back = () => {
+      go(history.slice(0, -1))
+      setMessage('')
+    }
     trail.home = () => {
       if (page) go([])
       else scroller(article.current!).scrollTop = 0
       setMessage('')
     }
-    return () => (trail.home = undefined)
+    return () => (trail.home = trail.back = undefined)
   })
   const loaded = useRef(revision)
   useEffect(() => {
@@ -756,7 +753,7 @@ export function Cloud({
     const target =
       kind === 'add'
         ? owned.find((l) => l.id === Number(form.get('target')))
-        : selected
+        : ('list' in task && task.list) || selected
     const createTarget = task.kind === 'add' && form.get('target') === 'new'
     if (
       (createTarget || ['create', 'copy', 'rename'].includes(kind)) &&
@@ -771,7 +768,11 @@ export function Cloud({
       (kind === 'create' && form.get('where') === 'local')
     ) {
       const songs =
-        task.kind === 'add' ? task.songs : kind === 'copy' ? detail!.songs : []
+        task.kind === 'add'
+          ? task.songs
+          : task.kind === 'copy'
+            ? task.songs
+            : []
       const list = {
         id: -Date.now(),
         name,
@@ -807,7 +808,12 @@ export function Cloud({
           cover: songs[0]?.cover,
         }
         if (!persist(local.map((l) => (l.id === target.id ? list : l)))) return
-        if (kind !== 'add' || selected?.id === list.id) show(list)
+        if (
+          kind !== 'add'
+            ? !page || selected?.id === list.id
+            : selected?.id === list.id
+        )
+          show(list)
       }
     } else {
       if (kind !== 'create' && !target) return
@@ -855,40 +861,533 @@ export function Cloud({
       : undefined
   const kept = !!album && albums.some((a) => a.id === album.id)
   const openAlbum = (id: number | string) => () => visit({ type: 'album', id })
-  const tile = (a: Hit) => (
-    <button key={a.id} onClick={openAlbum(a.id)}>
-      <Cover url={a.cover} size={320} />
-      <b>{a.name}</b>
-      <small>
-        {[a.subtitle, a.count ? a.count + ' ' + tr('首') : '']
-          .filter(Boolean)
-          .join('　/　')}
-      </small>
-    </button>
-  )
   const acts = useRef<Acts>(null!)
+  const same = (a: Chosen, b?: Chosen) => !!b && keyOf(a) === keyOf(b)
+  /** Once more on the same: it goes back. */
+  const pin = (next: Chosen) => {
+    setMessage('')
+    choose((old) => (same(next, old) ? undefined : next))
+  }
   acts.current = {
     // the filter only finds the song: the whole list plays on
     play: (s) => {
+      choose(undefined)
       if (search) playOne(s)
       else if (detail) play(detail.songs, detail.songs.indexOf(s))
     },
-    enqueue,
-    visit,
-    task: setTask,
+    look: (song) => pin({ kind: 'song', song }),
   }
+  const aim = (task && 'list' in task && task.list) || selected
+  /** the songs of a list that is not open */
+  async function songsOf(c: Chosen): Promise<Song[]> {
+    if (c.kind === 'list')
+      return c.list.songs || c.songs || cloud('songs', c.list.id)
+    if (c.kind === 'album' || c.kind === 'artist')
+      return c.songs || (await cloud(c.kind, c.album.id)).songs
+    if (c.kind === 'folder')
+      return c.songs || (await openFolder(c.folder)).songs
+    return c.kind === 'song' ? [c.song] : []
+  }
+  // how many there are, and how long that takes, comes after the picture
+  const wanted =
+    chosen && chosen.kind !== 'song' && chosen.kind !== 'me' && !chosen.songs
+      ? chosen
+      : undefined
+  useEffect(() => {
+    if (!wanted) return
+    let stale = false
+    songsOf(wanted).then(
+      (songs) =>
+        !stale &&
+        choose((old) => (old === wanted ? { ...wanted, songs } : old)),
+      (e) => fault('CHORUS', e),
+    )
+    return () => {
+      stale = true
+    }
+  }, [wanted])
+  const every = (c: Chosen, f: (songs: Song[]) => void) => () =>
+    void run(async () => {
+      const songs = await songsOf(c)
+      if (songs.length) f(songs)
+      else setMessage(tr('没有可播放的歌曲'))
+    })
+  const keyOfRow = (id: number) =>
+    article.current?.querySelector<HTMLElement>(
+      `.songrow[data-id="${id}"] > .tab`,
+    )
+  const put = (songs: Song[], next: boolean) => (key: HTMLElement) => {
+    const undo = (next ? [...songs].reverse() : songs).map((s) =>
+      enqueue(s, next),
+    )
+    const name =
+      songs.length > 1
+        ? songs.length + ' ' + tr('首')
+        : '「' + songs[0].title + '」'
+    queued(
+      keyOfRow(songs[0].id) || key,
+      name + (next ? tr('将在下一首播放') : tr('已加入队尾')),
+      songs.length > 1 ? undefined : undo[0],
+    )
+    // what became of it is told under the panel
+    if (matchMedia(TALL).matches) choose(undefined)
+  }
+  async function refreshAll() {
+    const fresh = await sync()
+    await refreshLikes(fresh)
+    refresh(revision + 1)
+  }
+  function songActs(s: Song): Act[] {
+    const list: (Act | false)[] = [
+      {
+        key: 'ENTER',
+        code: 'Enter',
+        label: tr('播放'),
+        main: true,
+        run: () => acts.current.play(s),
+      },
+      { key: 'N', code: 'KeyN', label: tr('下一首播放'), run: put([s], true) },
+      { key: 'Q', code: 'KeyQ', label: tr('加入队尾'), run: put([s], false) },
+      { key: 'A', code: 'KeyA', label: tr('加入歌单'), run: () => keep(s) },
+      {
+        key: 'H',
+        code: 'KeyH',
+        label: tr('喜欢'),
+        on: liked(s),
+        run: () => heart(s),
+      },
+      !!s.mv && {
+        key: 'M',
+        code: 'KeyM',
+        label: tr('看 MV'),
+        run: () => film(s),
+      },
+      !!editable && {
+        key: 'DEL',
+        code: 'Delete',
+        label: tr('从歌单移除'),
+        bad: true,
+        run: () => setTask({ kind: 'del', song: s }),
+      },
+    ]
+    return list.filter((a): a is Act => !!a)
+  }
+  function listActs(c: Chosen): Act[] {
+    const list = c.kind === 'list' ? c.list : undefined
+    const own = list?.own && !list.special && (!outside || !!list.songs)
+    const mine = c.kind === 'album' && !shelf.some((a) => a.id === c.album.id)
+    const have = c.kind === 'album' && albums.some((a) => a.id === c.album.id)
+    const all: (Act | false | undefined)[] = [
+      {
+        key: 'ENTER',
+        code: 'Enter',
+        label: tr('播放全部'),
+        main: true,
+        run: every(c, (songs) => play(songs)),
+      },
+      { key: 'R', code: 'KeyR', label: tr('随机播放'), run: every(c, mixed) },
+      {
+        key: 'Q',
+        code: 'KeyQ',
+        label: tr('加入队尾'),
+        run: (key) => every(c, (songs) => put(songs, false)(key))(),
+      },
+      {
+        key: 'A',
+        code: 'KeyA',
+        label: tr('加入歌单'),
+        run: every(c, (songs) =>
+          setTask({ kind: 'add', songs, label: nameOf(c) }),
+        ),
+      },
+      // what is on this device already needs no copy
+      c.kind !== 'folder' &&
+        !list?.songs && {
+          key: 'C',
+          code: 'KeyC',
+          label: tr('另存到本机'),
+          run: every(c, (songs) =>
+            setTask({ kind: 'copy', songs, label: nameOf(c) }),
+          ),
+        },
+      own && {
+        key: 'E',
+        code: 'KeyE',
+        label: tr('重命名'),
+        run: () => setTask({ kind: 'rename', list }),
+      },
+      own && {
+        key: 'DEL',
+        code: 'Delete',
+        label: tr('删除歌单'),
+        bad: true,
+        run: () => setTask({ kind: 'delete', list }),
+      },
+      c.kind === 'folder' && {
+        key: 'U',
+        code: 'KeyU',
+        label: tr('重新扫描'),
+        run: () => (
+          choose({ kind: 'folder', folder: c.folder }),
+          refresh(revision + 1)
+        ),
+      },
+      c.kind === 'folder' && {
+        key: 'I',
+        code: 'KeyI',
+        label: tr('添加音乐文件夹'),
+        run: newFolder,
+      },
+      c.kind === 'folder' &&
+        !!c.folder.id && {
+          key: 'DEL',
+          code: 'Delete',
+          label: tr('移除文件夹'),
+          hint: tr('只从列表移除，文件本身不会改动。'),
+          bad: true,
+          run: () => run(async () => (await dropFolder(c.folder.id), go([]))),
+        },
+      c.kind === 'album' &&
+        mine && {
+          key: 'H',
+          code: 'KeyH',
+          label: have ? tr('取消收藏') : tr('收藏专辑'),
+          on: have,
+          run: () =>
+            collect(
+              have
+                ? albums.filter((a) => a.id !== c.album.id)
+                : [c.album, ...albums],
+            ),
+        },
+    ]
+    return all.filter((a): a is Act => !!a)
+  }
+  const me: Act[] = user
+    ? [
+        {
+          key: 'U',
+          code: 'KeyU',
+          label: tr('同步歌单'),
+          main: true,
+          run: () => run(refreshAll),
+        },
+        ...(outside
+          ? [
+              {
+                key: 'E',
+                code: 'KeyE',
+                label: tr('官网管理'),
+                run: () =>
+                  void run(
+                    async () => (await cloud('manage'), await sync(), go([])),
+                  ),
+              },
+            ]
+          : []),
+        {
+          key: 'DEL',
+          code: 'Delete',
+          label: tr('退出登录'),
+          bad: true,
+          run: () =>
+            run(
+              async () => (
+                await cloud('logout'),
+                logout(),
+                know(null, []),
+                go([])
+              ),
+            ),
+        },
+      ]
+    : []
+  const nameOf = (c: Chosen) =>
+    c.kind === 'song'
+      ? c.song.title
+      : c.kind === 'list'
+        ? c.list.id === 0 && c.list.songs
+          ? tr(c.list.name)
+          : c.list.name
+        : c.kind === 'album' || c.kind === 'artist'
+          ? c.album.name
+          : c.kind === 'folder'
+            ? c.folder.id
+              ? c.folder.name
+              : tr(c.folder.name)
+            : user?.name || tr(names[source])
+  const long = (songs?: Song[]) => {
+    const all = (songs || []).reduce((n, s) => n + s.duration, 0)
+    return Math.max(1, Math.round(all / 60)) + ' ' + tr('分钟')
+  }
+  const many = (n?: number) => (n === undefined ? '…' : n + ' ' + tr('首'))
+  const kindOf = (c: Chosen) =>
+    c.kind === 'me'
+      ? tr(names[source])
+      : c.kind === 'folder'
+        ? tr('本机音乐')
+        : c.kind === 'album' || c.kind === 'artist'
+          ? tr(c.kind === 'album' ? '专辑' : '歌手')
+          : c.kind === 'list' && c.list.songs
+            ? tr('本机歌单')
+            : tr(names[source])
+  const spot = rows.findIndex(
+    (s) => chosen?.kind === 'song' && s.id === chosen.song.id,
+  )
+  /** what is open, as something that can be chosen */
+  const whole: Chosen | undefined = !detail
+    ? undefined
+    : folder
+      ? { kind: 'folder', folder, songs: detail.songs }
+      : selected
+        ? {
+            kind: 'list',
+            list: { ...selected, cover: detail.cover || selected.cover },
+            songs: detail.songs,
+          }
+        : album
+          ? { kind: 'album', album, songs: detail.songs }
+          : page?.type === 'artist'
+            ? {
+                kind: 'artist',
+                album: { id: page.id, name: detail.name, cover: detail.cover },
+                songs: detail.songs,
+              }
+            : undefined
+  /** what its maker has written about it, once it is open */
+  const about = !!whole && same(whole, chosen) && detail?.description
+  const seen: Seen = !chosen
+    ? playing
+    : {
+        busy,
+        foot: about && (
+          <p className="look-about" title={about}>
+            {about}
+          </p>
+        ),
+        id: keyOf(chosen),
+        title: nameOf(chosen),
+        cover:
+          chosen.kind === 'song'
+            ? chosen.song.cover
+            : chosen.kind === 'list'
+              ? chosen.list.cover || chosen.songs?.[0]?.cover
+              : chosen.kind === 'album' || chosen.kind === 'artist'
+                ? chosen.album.cover
+                : chosen.kind === 'folder'
+                  ? chosen.songs?.[0]?.cover
+                  : lists.find((l) => l.special)?.cover,
+        place:
+          spot >= 0
+            ? String(spot + 1).padStart(2, '0') +
+              ' / ' +
+              String(rows.length).padStart(2, '0')
+            : undefined,
+        acts:
+          chosen.kind === 'song'
+            ? songActs(chosen.song)
+            : chosen.kind === 'me'
+              ? me
+              : listActs(chosen),
+        facts:
+          chosen.kind === 'song' ? (
+            <>
+              {chosen.song.artists.map((a, i) =>
+                a.id ? (
+                  <button
+                    key={i}
+                    onClick={() => visit({ type: 'artist', id: a.id })}
+                  >
+                    {a.name}
+                  </button>
+                ) : (
+                  <span key={i}>{a.name}</span>
+                ),
+              )}
+              {chosen.song.album &&
+                (chosen.song.album.id ? (
+                  <button
+                    onClick={() =>
+                      visit({ type: 'album', id: chosen.song.album!.id })
+                    }
+                  >
+                    {chosen.song.album.name}
+                  </button>
+                ) : (
+                  <span>{chosen.song.album.name}</span>
+                ))}
+              <span>{clock(chosen.song.duration)}</span>
+              {chosen.song.vip && <span>VIP</span>}
+            </>
+          ) : chosen.kind === 'me' ? (
+            <>
+              <span>{kindOf(chosen)}</span>
+              {user && (
+                <span>
+                  {lists.length} {tr('张歌单')}
+                </span>
+              )}
+            </>
+          ) : (
+            <>
+              <span>{kindOf(chosen)}</span>
+              <span>{many(chosen.songs?.length)}</span>
+              {!!chosen.songs?.length && <span>{long(chosen.songs)}</span>}
+            </>
+          ),
+      }
+  /** The next one of what can be chosen, in the list or in the column beside it. */
+  function step(by: 1 | -1) {
+    if (chosen && chosen.kind !== 'song') {
+      const all = [
+        ...document.querySelectorAll<HTMLElement>(
+          '.cloud > nav .board[data-key]',
+        ),
+      ]
+      const i = all.findIndex((el) => el.dataset.key === keyOf(chosen))
+      const next = all[i + by]
+      next?.querySelector<HTMLElement>('.tab')?.click()
+      next?.scrollIntoView({ block: 'nearest' })
+      return
+    }
+    if (!rows.length) return
+    const from =
+      spot >= 0 ? spot : rows.findIndex((s) => s.id === now) - (by > 0 ? 1 : -1)
+    const song = rows[Math.min(rows.length - 1, Math.max(0, from + by))]
+    if (!song || (chosen && song === rows[spot])) return
+    choose({ kind: 'song', song })
+    // the row that the mouse happens to be on is not meant
+    document.documentElement.classList.remove('mouse')
+    requestAnimationFrame(() =>
+      keyOfRow(song.id)?.parentElement!.scrollIntoView({ block: 'nearest' }),
+    )
+  }
+  const hand = useRef<(e: KeyboardEvent) => void>(() => {})
+  hand.current = (e) => {
+    if (e.ctrlKey || e.altKey || e.metaKey || typing(e.target)) return
+    if (document.querySelector('dialog[open], .notice-pick')) return
+    if (/ring-(view|drag|snap)/.test(document.documentElement.className)) return
+    const done = () => {
+      e.preventDefault()
+      e.stopImmediatePropagation()
+    }
+    if (e.code === 'ArrowDown' || e.code === 'ArrowUp') {
+      done()
+      return step(e.code === 'ArrowDown' ? 1 : -1)
+    }
+    if (e.code === 'Escape') {
+      // the panel of the sizes takes it for itself
+      if (document.querySelector('.sizer')) return
+      done()
+      if (chosen) choose(undefined)
+      else if (page) trail.back?.()
+      else close()
+      return
+    }
+    if (!chosen || e.repeat) return
+    // a key that has the focus is pressed by itself
+    if (
+      e.code === 'Enter' &&
+      (e.target as Element).closest?.('.look, .cmd, .rail, .deck')
+    )
+      return
+    const act = seen.acts.find((a) => a.code === e.code)
+    if (!act) return
+    done()
+    act.run(
+      document.querySelector<HTMLElement>(`.look [data-code="${act.code}"]`)!,
+    )
+  }
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => hand.current(e)
+    window.addEventListener('keydown', key, true)
+    return () => window.removeEventListener('keydown', key, true)
+  }, [])
+  /** One slab of the column: a name, and how many. */
+  const slab = (
+    c: Chosen,
+    count: ReactNode,
+    open: () => void,
+    active: boolean,
+    cover?: string,
+  ) => (
+    <div
+      className={
+        'board' + (active ? ' at' : '') + (same(c, chosen) ? ' pin' : '')
+      }
+      key={keyOf(c)}
+      data-key={keyOf(c)}
+      {...held(() => pin(c))}
+    >
+      <button className="plank" onClick={open}>
+        {cover !== undefined && <Cover url={cover || undefined} />}
+        <b>{nameOf(c)}</b>
+      </button>
+      <button
+        className="tab"
+        aria-label={tr('查看') + ' ' + nameOf(c)}
+        onClick={() => pin(c)}
+      >
+        <span style={{ '--d': String(count).length } as React.CSSProperties}>
+          {count}
+        </span>
+        <ArrowRight />
+      </button>
+    </div>
+  )
+  const listSlab = (l: List) =>
+    slab(
+      { kind: 'list', list: l },
+      l.count,
+      () => show(l),
+      selected?.id === l.id,
+      l.cover || '',
+    )
+  const tile = (a: Hit) => (
+    <button className="tile" key={a.id} onClick={openAlbum(a.id)}>
+      <Cover url={a.cover} size={320} />
+      <span>
+        <b>{a.name}</b>
+        <small>{a.count || ''}</small>
+      </span>
+    </button>
+  )
   const row = (s: Song, i: number, n?: number, quiet = i >= still) => (
     <SongRow
       key={i}
       s={s}
       n={n}
       on={s.id === now}
+      pin={chosen?.kind === 'song' && chosen.song.id === s.id}
       still={quiet}
-      editable={!!editable}
       lang={document.documentElement.lang}
       acts={acts}
     />
   )
+  /** what the platform asks for, and what went wrong: where somebody is looking */
+  const notes = (
+    <>
+      {outside && !user && !search && (
+        <small>{tr('请在官网点击登录并确认，完成后窗口会自动关闭。')}</small>
+      )}
+      {source === 'kugou' && !page && (
+        <small>
+          {tr(
+            '酷狗网页看不到个人歌单。在酷狗里分享歌单，把链接粘贴到搜索框就能打开。',
+          )}
+        </small>
+      )}
+    </>
+  )
+  const status = !task && (message || (busy && !page)) && (
+    <p role="status">
+      <Said text={message || '正在同步…'} report />
+    </p>
+  )
+  const fits = (name: string) =>
+    !sought || name.toLowerCase().includes(sought.trim().toLowerCase())
+  const found = (l: List) => fits(nameOf({ kind: 'list', list: l }))
+  const plenty = all.length + collected.length > 9
   const labels = {
     create: tr('新建歌单'),
     rename: tr('重命名'),
@@ -898,603 +1397,560 @@ export function Cloud({
     del: tr('移除歌曲'),
   }
   return (
-    <section className="cloud">
-      <nav>
-        <div className="railhead">
-          {tr('音乐库')}
-          <button
-            title={tr('新建歌单')}
-            onClick={() => setTask({ kind: 'create' })}
-          >
-            <Plus />
-            {tr('新建歌单')}
-          </button>
-        </div>
-        <button onClick={() => show(hot)}>{tr('浏览公开歌单 · 热歌榜')}</button>
-        {hasFolders() && (
-          <div className="folders">
-            <h4>{tr('本机音乐')}</h4>
-            {[...(folders.length > 1 ? [EVERY] : []), ...folders].map((f) => (
+    <>
+      <section className="cloud" data-page={page ? page.type : 'home'}>
+        <nav>
+          {narrow && !page && notes}
+          {narrow && !page && status}
+          {!user && (
+            <div>
               <button
-                key={f.id}
-                className={folder?.id === f.id ? 'active' : ''}
-                title={f.path}
-                onClick={() => {
-                  setMessage('')
-                  go([{ type: 'folder', folder: f }])
-                }}
-              >
-                <FolderIcon />
-                <b>{f.id ? f.name : tr(f.name)}</b>
-                <small>
-                  {f.id ? f.count : folders.reduce((n, x) => n + x.count, 0)}
-                </small>
-              </button>
-            ))}
-            <button disabled={busy} onClick={newFolder}>
-              <FolderPlus />
-              <b>{tr('添加音乐文件夹')}</b>
-            </button>
-          </div>
-        )}
-        {[
-          { label: tr('本机歌单'), some: local },
-          { label: tr('我创建的'), some: lists.filter((l) => l.own) },
-          { label: tr('我收藏的'), some: lists.filter((l) => !l.own) },
-        ].map(
-          ({ label, some }) =>
-            // a head with nothing under it only takes the room of the songs
-            some.length > 0 && (
-              <div key={label}>
-                <h4>{label}</h4>
-                {some.map((l) => (
-                  <button
-                    key={l.id}
-                    className={selected?.id === l.id ? 'active' : ''}
-                    onClick={() => show(l)}
-                  >
-                    <Cover url={l.cover} />
-                    <b>{l.id === 0 && l.songs ? tr(l.name) : l.name}</b>
-                    <small>{l.count}</small>
-                  </button>
-                ))}
-              </div>
-            ),
-        )}
-        {collected.length > 0 && (
-          <div>
-            <h4>{tr('收藏的专辑')}</h4>
-            {collected.map((a) => (
-              <button
-                key={a.id}
-                className={album?.id === a.id ? 'active' : ''}
-                title={a.subtitle}
-                onClick={() => {
-                  setMessage('')
-                  go([{ type: 'album', id: a.id }])
-                }}
-              >
-                <Cover url={a.cover} />
-                <b>{a.name}</b>
-                <small>{a.count || ''}</small>
-              </button>
-            ))}
-          </div>
-        )}
-      </nav>
-      <article ref={article}>
-        <div className="tools">
-          {page && (
-            <button
-              aria-label={tr('返回')}
-              data-back=""
-              onClick={() => {
-                go(history.slice(0, -1))
-                setMessage('')
-              }}
-            >
-              <ChevronLeft />
-            </button>
-          )}
-          {user ? (
-            <>
-              <b>{user.name}</b>
-              <button
+                className="plate-key main sign"
                 disabled={busy}
-                onClick={() =>
-                  run(async () => {
-                    const fresh = await sync()
-                    await refreshLikes(fresh)
-                    go([])
-                    if (selected) {
-                      const item = [...local, ...fresh, hot].find(
-                        (l) => l.id === selected.id,
-                      )
-                      if (item) show(item)
-                    }
-                    refresh(revision + 1)
-                  })
-                }
+                onClick={() => run(signIn)}
               >
-                <RefreshCw />
-                {tr('同步歌单')}
+                <b>{tr(signs[source])}</b>
               </button>
-              <button
-                disabled={busy}
-                onClick={() =>
-                  run(async () => {
-                    await cloud('logout')
-                    logout()
-                    know(null, [])
-                    go([])
-                  })
-                }
-              >
-                {tr('退出登录')}
-              </button>
-            </>
-          ) : (
-            <button
-              disabled={busy}
-              className="acid"
-              onClick={() => run(signIn)}
-            >
-              {tr(signs[source])}
-            </button>
-          )}
-          {outside && user && (
-            <button
-              disabled={busy}
-              onClick={() =>
-                run(async () => {
-                  await cloud('manage')
-                  await sync()
-                  go([])
-                })
-              }
-            >
-              {tr('官网管理')}
-            </button>
-          )}
-          {!search && (
-            <input
-              aria-label={tr('筛选')}
-              placeholder={page ? tr('筛选歌曲、歌手或专辑') : tr('筛选歌单')}
-              value={query}
-              onChange={(e) => filter(e.target.value)}
-            />
-          )}
-          <button
-            style={{ marginLeft: search ? 'auto' : 0 }}
-            aria-label={tr('关闭')}
-            onClick={close}
-          >
-            <X />
-          </button>
-        </div>
-        {outside && !user && !search && (
-          <small>{tr('请在官网点击登录并确认，完成后窗口会自动关闭。')}</small>
-        )}
-        {source === 'kugou' && !page && (
-          <small>
-            {tr(
-              '酷狗网页看不到个人歌单。在酷狗里分享歌单，把链接粘贴到搜索框就能打开。',
-            )}
-          </small>
-        )}
-        {detail?.note && <small role="note">{tr(detail.note)}</small>}
-        {!task && (message || busy) && (
-          <p role="status">
-            <Said text={message || '正在同步…'} report />
-          </p>
-        )}
-        {search && (
-          <div className="tools results">
-            <b title={search.keyword}>{search.keyword}</b>
-            {(Object.keys(categories) as Search['kind'][])
-              .filter((kind) => !link || kind === search.kind)
-              .map((kind) => (
-                <button
-                  key={kind}
-                  className={kind === search.kind ? 'active' : ''}
-                  onClick={() => changeSearch({ ...search, kind, offset: 0 })}
-                >
-                  {tr(categories[kind])}
-                </button>
-              ))}
-            {/* a link leads to one playlist, or to none */}
-            {!link && (
-              <small>
-                {detail?.total ?? '…'} {tr('条')}
-              </small>
-            )}
-          </div>
-        )}
-        {search && mine.length > 0 && (
-          <div className="library mine">
-            <h4>
-              {tr('本机音乐')}
-              <span>{mine.length}</span>
-              {mine.length > FEW && (
-                <button
-                  onClick={() => {
-                    preset.current = search.keyword
-                    const [only] = folders
-                    visit({
-                      type: 'folder',
-                      folder: folders.length > 1 ? EVERY : only,
-                    })
-                  }}
-                >
-                  {tr('查看全部')}
-                </button>
-              )}
-            </h4>
-            {mine.slice(0, FEW).map((s, i) => row(s, i))}
-            <h4>{tr(names[source])}</h4>
-          </div>
-        )}
-        {!page ? (
-          <div className="overview">
-            <h2>
-              {tr('全部歌单')} <span>{all.length + 1}</span>
-            </h2>
-            <div className="tiles">
-              {[...all, hot]
-                .filter((l) => matches(l.name))
-                .map((l) => (
-                  <button key={l.id} onClick={() => show(l)}>
-                    <Cover url={l.cover} size={320} />
-                    <b>{l.id === 0 && l.songs ? tr(l.name) : l.name}</b>
-                    <small>
-                      {l.songs
-                        ? tr('本机')
-                        : l === hot
-                          ? tr('公开榜单')
-                          : l.own
-                            ? tr(names[source]) + ' ' + tr('· 创建')
-                            : tr(names[source]) + ' ' + tr('· 收藏')}
-                      　/　{l.count} {tr('首')}
-                    </small>
-                  </button>
-                ))}
             </div>
-            {collected.length > 0 && (
-              <>
-                <h2>
-                  {tr('收藏的专辑')} <span>{collected.length}</span>
-                </h2>
-                <div className="tiles">
-                  {collected
-                    .filter((a) => matches(a.name + ' ' + (a.subtitle || '')))
-                    .map(tile)}
-                </div>
-              </>
-            )}
-          </div>
-        ) : detail ? (
-          <>
-            {!search && (
-              <div className="summary">
-                <Cover
-                  url={detail.cover || detail.songs[0]?.cover}
-                  size={320}
-                />
-                <div>
-                  <span>
-                    {page.type === 'album'
-                      ? tr('专辑 / ALBUM')
-                      : page.type === 'artist'
-                        ? tr('歌手 / ARTIST')
-                        : folder
-                          ? tr('本机音乐')
-                          : selected?.songs
-                            ? tr('本机歌单')
-                            : tr(names[source])}
-                    　·　{detail.songs.length} {tr('首')}
-                  </span>
-                  <h2>
-                    <Tall
-                      text={selected?.id === 0 ? tr(detail.name) : detail.name}
-                    />
-                  </h2>
-                  {detail.description && <p>{detail.description}</p>}
-                  <div className="tools">
-                    <button
-                      className="acid"
-                      disabled={!rows.length}
-                      onClick={() => play(rows)}
-                    >
-                      <Play />
-                      {query ? tr('播放筛选结果') : tr('播放全部')}
-                    </button>
-                    <button
-                      disabled={rows.length < 2}
-                      onClick={() => mixed(rows)}
-                    >
-                      <Shuffle />
-                      {tr('随机播放')}
-                    </button>
-                    {folder && (
-                      <button
-                        onClick={() => {
-                          setMessage('')
-                          refresh(revision + 1)
-                        }}
-                      >
-                        <RefreshCw />
-                        {tr('重新扫描')}
-                      </button>
-                    )}
-                    {!!folder?.id && (
-                      <button
-                        title={tr('只从列表移除，文件本身不会改动。')}
-                        onClick={() =>
-                          run(async () => {
-                            await dropFolder(folder.id)
-                            go([])
-                          })
-                        }
-                      >
-                        {tr('移除文件夹')}
-                      </button>
-                    )}
-                    {album && !shelf.some((a) => a.id === album.id) && (
-                      <button
-                        aria-pressed={kept}
-                        onClick={() =>
-                          collect(
-                            kept
-                              ? albums.filter((a) => a.id !== album.id)
-                              : [album, ...albums],
-                          )
-                        }
-                      >
-                        {kept ? <Minus /> : <Plus />}
-                        {kept ? tr('取消收藏') : tr('收藏专辑')}
-                      </button>
-                    )}
-                    {!selected?.songs && !folder && (
-                      <button onClick={() => setTask({ kind: 'copy' })}>
-                        {tr('另存到本机')}
-                      </button>
-                    )}
-                    {editable &&
-                      (!outside || selected.songs) &&
-                      !selected.special && (
-                        <>
-                          <button onClick={() => setTask({ kind: 'rename' })}>
-                            {tr('重命名')}
-                          </button>
-                          <button onClick={() => setTask({ kind: 'delete' })}>
-                            {tr('删除歌单')}
-                          </button>
-                        </>
-                      )}
-                  </div>
-                </div>
+          )}
+          {sought !== undefined ? (
+            <div className="big sift">
+              <input
+                autoFocus
+                aria-label={tr('筛选歌单')}
+                placeholder={tr('筛选歌单')}
+                value={sought}
+                onChange={(e) => seek(e.target.value)}
+                onKeyDown={(e) => e.key === 'Escape' && seek(undefined)}
+              />
+              <button aria-label={tr('关闭')} onClick={() => seek(undefined)}>
+                <X />
+              </button>
+            </div>
+          ) : (
+            plenty && (
+              <div className="sift-at">
+                <button
+                  className="sift-key"
+                  aria-label={tr('筛选歌单')}
+                  title={tr('筛选歌单')}
+                  onClick={() => seek('')}
+                >
+                  <ListFilter />
+                </button>
               </div>
-            )}
-            {!!detail.albums?.length && !query && (
-              <div className="albums" data-wide={detail.wide || undefined}>
-                <h4>
-                  {tr('专辑')}
-                  <span>{detail.albums.length}</span>
-                  {detail.albums.length > 4 && (
+            )
+          )}
+          {hasFolders() && !sought && (
+            <div>
+              <h4>{tr('本机音乐')}</h4>
+              {[...(folders.length > 1 ? [EVERY] : []), ...folders].map((f) =>
+                slab(
+                  { kind: 'folder', folder: f },
+                  f.id ? f.count : folders.reduce((n, x) => n + x.count, 0),
+                  () => {
+                    setMessage('')
+                    go([{ type: 'folder', folder: f }])
+                  },
+                  folder?.id === f.id,
+                ),
+              )}
+              <button className="gap-row" disabled={busy} onClick={newFolder}>
+                {tr('添加音乐文件夹')}
+              </button>
+            </div>
+          )}
+          {[
+            { label: tr('本机歌单'), some: local.filter(found) },
+            {
+              label: tr('我创建的'),
+              some: lists.filter((l) => l.own && found(l)),
+              more: !sought,
+            },
+            {
+              label: tr('我收藏的'),
+              some: [...lists.filter((l) => !l.own), hot].filter(found),
+            },
+          ].map(
+            ({ label, some, more }) =>
+              (some.length > 0 || more) && (
+                <div key={label}>
+                  <h4>{label}</h4>
+                  {some.map(listSlab)}
+                  {more && (
                     <button
-                      onClick={() =>
-                        setDetail({ ...detail, wide: !detail.wide })
-                      }
+                      className="gap-row"
+                      onClick={() => setTask({ kind: 'create' })}
                     >
-                      {detail.wide ? tr('收起') : tr('查看全部')}
+                      {tr('新建歌单')}
                     </button>
                   )}
-                </h4>
-                <div className="tiles">
-                  {detail.albums
-                    .slice(0, detail.wide ? undefined : 9)
-                    .map(tile)}
                 </div>
-                <h4>{tr('热门歌曲')}</h4>
-              </div>
-            )}
-            {search && search.kind !== 'song' ? (
-              <div className="library hits">
-                {other ? (
-                  <div className="tools">
-                    <p>{tr('这是另一个平台的链接，切换过去就能打开。')}</p>
-                    <button
-                      className="acid"
-                      onClick={() => elsewhere(other, search)}
-                    >
-                      {tr('切换并打开')} · {tr(names[other])}
-                    </button>
-                  </div>
-                ) : (
-                  !detail.items?.length && <p>{tr('没有匹配结果')}</p>
+              ),
+          )}
+          {collected.some((a) => fits(a.name)) && (
+            <div>
+              <h4>{tr('收藏的专辑')}</h4>
+              {collected
+                .filter((a) => fits(a.name))
+                .map((a) =>
+                  slab(
+                    { kind: 'album', album: a },
+                    a.count || '',
+                    () => {
+                      setMessage('')
+                      go([{ type: 'album', id: a.id }])
+                    },
+                    album?.id === a.id,
+                    a.cover || '',
+                  ),
                 )}
-                {detail.items?.map((hit, i) => (
-                  <div
-                    className="songrow"
-                    key={hit.id}
-                    data-still={i >= still || undefined}
-                  >
-                    <button onClick={() => visit(resultPage(hit))}>
-                      <Cover url={hit.cover} />
-                      <b>{hit.name}</b>
-                    </button>
-                    <small>{hit.subtitle}</small>
-                    <button
-                      disabled={busy}
-                      aria-label={tr('播放') + ' ' + hit.name}
-                      onClick={() => openResult(hit, 'play')}
-                    >
-                      <Play />
-                      {search.kind === 'artist'
-                        ? tr('播放热门')
-                        : tr('播放全部')}
-                    </button>
-                    <button
-                      aria-label={tr('添加') + ' ' + hit.name}
-                      disabled={busy}
-                      onClick={() => openResult(hit, 'add')}
-                    >
-                      <Plus />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            ) : rows.length ? (
-              <Shelf
-                key={history.length + ' ' + detail.name}
-                count={rows.length}
-                first={trail.left.get(page || FIRST)?.n ?? -1}
-                port={scroller}
+            </div>
+          )}
+          {user && !sought && (
+            <div>
+              <h4>{tr('我的账号')}</h4>
+              {slab({ kind: 'me' }, '', () => pin({ kind: 'me' }), false)}
+            </div>
+          )}
+        </nav>
+        <article ref={article}>
+          {!(narrow && !page) && notes}
+          {search && (
+            <header className="head">
+              <h2
+                style={
+                  {
+                    '--em': tallWidth(search.keyword).all,
+                  } as React.CSSProperties
+                }
+                title={search.keyword}
               >
-                {(n, quiet) => row(rows[n], n, n, quiet || n >= still)}
-              </Shelf>
-            ) : (
-              <div className="library">
-                <p>
-                  {folder && !detail.songs.length
-                    ? tr('这个文件夹里没有能播放的音乐。')
-                    : tr('没有匹配的歌曲')}
-                </p>
+                <Tall text={search.keyword} />
+              </h2>
+              <div className="kinds" role="tablist">
+                {(Object.keys(categories) as Search['kind'][])
+                  .filter((kind) => !link || kind === search.kind)
+                  .map((kind) => (
+                    <button
+                      key={kind}
+                      role="tab"
+                      aria-selected={kind === search.kind}
+                      onClick={() =>
+                        changeSearch({ ...search, kind, offset: 0 })
+                      }
+                    >
+                      <b>{tr(categories[kind])}</b>
+                      {kind === search.kind && !link && (
+                        <small>{detail?.total ?? '…'}</small>
+                      )}
+                    </button>
+                  ))}
               </div>
-            )}
-            {search &&
-              !link &&
-              (detail.asked || 30) < (detail.total || 0) &&
-              (stuck ? (
-                <button className="find-more" onClick={find}>
-                  <RefreshCw />
+            </header>
+          )}
+          {page && !search && (
+            <header className="head">
+              <Cover
+                url={
+                  whole
+                    ? seenCover(whole) || detail?.songs[0]?.cover
+                    : detail?.cover || detail?.songs[0]?.cover
+                }
+                size={320}
+              />
+              <h2
+                style={
+                  {
+                    '--em': tallWidth(
+                      detail?.name || selected?.name || folder?.name || '',
+                    ).all,
+                  } as React.CSSProperties
+                }
+                title={detail?.name}
+              >
+                <Tall
+                  text={
+                    selected?.id === 0 && selected.songs
+                      ? tr(selected.name)
+                      : detail?.name || selected?.name || folder?.name || ' '
+                  }
+                />
+              </h2>
+              <p>
+                {[
+                  whole && kindOf(whole),
+                  many(detail?.songs.length),
+                  !!detail?.songs.length && long(detail.songs),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+              {sifting ? (
+                <div className="big sift">
+                  <input
+                    autoFocus
+                    aria-label={tr('筛选')}
+                    placeholder={tr('筛选歌曲、歌手或专辑')}
+                    value={query}
+                    onChange={(e) => (
+                      choose(undefined),
+                      filter(e.target.value)
+                    )}
+                    onKeyDown={(e) => {
+                      if (e.key !== 'Escape') return
+                      filter('')
+                      setSifting(false)
+                    }}
+                  />
+                  <small>{rows.length}</small>
+                  <button
+                    aria-label={tr('关闭')}
+                    onClick={() => {
+                      filter('')
+                      setSifting(false)
+                    }}
+                  >
+                    <X />
+                  </button>
+                </div>
+              ) : (
+                <div className="big">
+                  <button disabled={!rows.length} onClick={() => play(rows)}>
+                    <Play />
+                    <b>{query ? tr('播放筛选结果') : tr('播放全部')}</b>
+                  </button>
+                  <button
+                    aria-label={tr('随机播放')}
+                    title={tr('随机播放')}
+                    disabled={rows.length < 2}
+                    onClick={() => mixed(rows)}
+                  >
+                    <Shuffle />
+                  </button>
+                  <button
+                    aria-label={tr('筛选')}
+                    title={tr('筛选歌曲、歌手或专辑')}
+                    onClick={() => setSifting(true)}
+                  >
+                    <ListFilter />
+                  </button>
+                  {whole && (
+                    <button
+                      aria-label={tr('更多')}
+                      title={tr('更多')}
+                      aria-pressed={same(whole, chosen)}
+                      onClick={() => pin(whole)}
+                    >
+                      <ArrowRight />
+                    </button>
+                  )}
+                </div>
+              )}
+            </header>
+          )}
+          {detail?.note && <small role="note">{tr(detail.note)}</small>}
+          {!(narrow && !page) && status}
+          {search && mine.length > 0 && (
+            <div className="library mine">
+              <h4>
+                {tr('本机音乐')} <small>{mine.length}</small>
+                {mine.length > FEW && (
+                  <button
+                    onClick={() => {
+                      preset.current = search.keyword
+                      const [only] = folders
+                      visit({
+                        type: 'folder',
+                        folder: folders.length > 1 ? EVERY : only,
+                      })
+                    }}
+                  >
+                    {tr('查看全部')}
+                  </button>
+                )}
+              </h4>
+              {mine.slice(0, FEW).map((s, i) => row(s, i))}
+              <h4>{tr(names[source])}</h4>
+            </div>
+          )}
+          {!page ? (
+            <div className="overview">
+              <h2>
+                <Tall text={tr('全部歌单')} />
+              </h2>
+              <div className="tiles">
+                {[...all, hot].filter(found).map((l) => (
+                  <button className="tile" key={l.id} onClick={() => show(l)}>
+                    <Cover
+                      url={l.cover || (l === hot ? './2.jpg' : undefined)}
+                      size={320}
+                    />
+                    <span>
+                      <b>{l.id === 0 && l.songs ? tr(l.name) : l.name}</b>
+                      <small>{l.count}</small>
+                    </span>
+                  </button>
+                ))}
+                {collected.filter((a) => fits(a.name)).map(tile)}
+              </div>
+            </div>
+          ) : detail ? (
+            <>
+              {!!detail.albums?.length && !query && (
+                <div className="albums" data-wide={detail.wide || undefined}>
+                  <h4>
+                    {tr('专辑')} <small>{detail.albums.length}</small>
+                    {detail.albums.length > 4 && (
+                      <button
+                        onClick={() =>
+                          setDetail({ ...detail, wide: !detail.wide })
+                        }
+                      >
+                        {detail.wide ? tr('收起') : tr('查看全部')}
+                      </button>
+                    )}
+                  </h4>
+                  <div className="tiles">
+                    {detail.albums
+                      .slice(0, detail.wide ? undefined : 9)
+                      .map(tile)}
+                  </div>
+                </div>
+              )}
+              {search && search.kind !== 'song' ? (
+                <div className="library hits">
+                  {other ? (
+                    <div className="tools">
+                      <p>{tr('这是另一个平台的链接，切换过去就能打开。')}</p>
+                      <button
+                        className="acid"
+                        onClick={() => elsewhere(other, search)}
+                      >
+                        {tr('切换并打开')} · {tr(names[other])}
+                      </button>
+                    </div>
+                  ) : (
+                    !detail.items?.length && <p>{tr('没有匹配结果')}</p>
+                  )}
+                  {detail.items?.map((hit, i) => (
+                    <div
+                      className="songrow board"
+                      key={hit.id}
+                      data-still={i >= still || undefined}
+                    >
+                      <button
+                        className="plank"
+                        onClick={() => visit(resultPage(hit))}
+                      >
+                        <Cover url={hit.cover} />
+                        <b>{hit.name}</b>
+                        <span>{hit.subtitle}</span>
+                        <small>{hit.count ? many(hit.count) : ''}</small>
+                      </button>
+                      <button
+                        className="tab"
+                        disabled={busy}
+                        aria-label={tr('播放') + ' ' + hit.name}
+                        title={
+                          search.kind === 'artist'
+                            ? tr('播放热门')
+                            : tr('播放全部')
+                        }
+                        onClick={() => openResult(hit, 'play')}
+                      >
+                        <Play />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : rows.length ? (
+                <Shelf
+                  key={history.length + ' ' + detail.name}
+                  count={rows.length}
+                  first={trail.left.get(page || FIRST)?.n ?? -1}
+                  port={scroller}
+                >
+                  {(n, quiet) => row(rows[n], n, n, quiet || n >= still)}
+                </Shelf>
+              ) : (
+                <div className="library">
+                  <p>
+                    {folder && !detail.songs.length
+                      ? tr('这个文件夹里没有能播放的音乐。')
+                      : !detail.songs.length
+                        ? editable
+                          ? tr('歌单还是空的。选一首歌，再选「加入歌单」。')
+                          : tr('没有可播放的歌曲')
+                        : tr('没有匹配的歌曲')}
+                  </p>
+                </div>
+              )}
+              {search &&
+                !link &&
+                (detail.asked || 30) < (detail.total || 0) &&
+                (stuck ? (
+                  <button className="find-more" onClick={find}>
+                    <RefreshCw />
+                    {tr('重新加载')}
+                  </button>
+                ) : (
+                  <More key={detail.asked} show={find} />
+                ))}
+            </>
+          ) : (
+            <p>
+              {folder && reading && !message ? (
+                tr('正在读取') +
+                ' ' +
+                reading.done +
+                ' / ' +
+                reading.total +
+                '…'
+              ) : message ? (
+                <button
+                  onClick={() => {
+                    setMessage('')
+                    refresh(revision + 1)
+                  }}
+                >
                   {tr('重新加载')}
                 </button>
               ) : (
-                <More key={detail.asked} show={find} />
-              ))}
-          </>
-        ) : (
-          <p>
-            {folder && reading && !message ? (
-              tr('正在读取') + ' ' + reading.done + ' / ' + reading.total + '…'
-            ) : message ? (
-              <button
-                onClick={() => {
-                  setMessage('')
-                  refresh(revision + 1)
-                }}
-              >
-                {tr('重新加载')}
-              </button>
-            ) : (
-              tr('读取中…')
-            )}
-          </p>
-        )}
-      </article>
-      {task && (
-        <Editor
-          title={labels[task.kind]}
-          cancel={() => {
-            setTask(undefined)
-            setNewTarget(false)
-            setMessage('')
-          }}
-        >
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              const form = new FormData(e.currentTarget)
-              void run(() => apply(form))
+                tr('读取中…')
+              )}
+            </p>
+          )}
+        </article>
+        {task && (
+          <Editor
+            title={labels[task.kind]}
+            cancel={() => {
+              setTask(undefined)
+              setNewTarget(false)
+              setMessage('')
             }}
           >
-            {task.kind === 'create' && (
-              <select name="where">
-                <option value="local">{tr('本机')}</option>
-                {user && !outside && (
-                  <option value="cloud">{tr('网易云 · 新建私密歌单')}</option>
-                )}
-              </select>
-            )}
-            {['create', 'copy', 'rename'].includes(task.kind) && (
-              <input
-                name="name"
-                placeholder={tr('歌单名')}
-                required
-                maxLength={40}
-                defaultValue={
-                  task.kind === 'create' ? '' : detail?.name.slice(0, 40)
-                }
-              />
-            )}
-            {task.kind === 'add' && (
-              <>
-                <p>
-                  {task.label} · {task.songs.length} {tr('首')}
-                </p>
-                <select
-                  name="target"
-                  aria-label={tr('目标歌单')}
-                  key={owned.map((l) => l.id).join(',')}
-                  disabled={busy}
-                  onChange={(e) => setNewTarget(e.target.value === 'new')}
-                >
-                  {owned.map((l) => (
-                    <option key={l.id} value={l.id}>
-                      {l.songs ? tr('本机') : tr(names[source])} ·{' '}
-                      {l.id === 0 && l.songs ? tr(l.name) : l.name}
-                    </option>
-                  ))}
-                  <option value="new">{tr('＋ 新建本机歌单并加入')}</option>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                const form = new FormData(e.currentTarget)
+                void run(() => apply(form))
+              }}
+            >
+              {task.kind === 'create' && (
+                <select name="where">
+                  <option value="local">{tr('本机')}</option>
+                  {user && !outside && (
+                    <option value="cloud">{tr('网易云 · 新建私密歌单')}</option>
+                  )}
                 </select>
-                {(newTarget || !owned.length) && (
-                  <input
-                    name="name"
-                    required
-                    placeholder={tr('歌单名')}
-                    maxLength={40}
-                  />
-                )}
-              </>
-            )}
-            {['del', 'delete', 'rename'].includes(task.kind) && (
-              <p>
-                {selected?.songs
-                  ? tr('本机')
-                  : tr('将直接修改') + tr(names[source]) + tr('账号')}{' '}
-                · {selected?.name}{' '}
-                {task.kind === 'del' && ' / ' + task.song.title}
-              </p>
-            )}
-            {message && (
-              <p role="status">
-                <Said text={message} report />
-              </p>
-            )}
-            <div className="tools">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setTask(undefined)
-                  setNewTarget(false)
-                  setMessage('')
-                }}
-              >
-                {tr('取消')}
-              </button>
-              <button className="acid" disabled={busy}>
-                {tr('确认')}
-                {labels[task.kind]}
-              </button>
-            </div>
-          </form>
-        </Editor>
-      )}
-    </section>
+              )}
+              {['create', 'copy', 'rename'].includes(task.kind) && (
+                <input
+                  name="name"
+                  ref={(el) => {
+                    setTimeout(() => el?.select(), 60)
+                  }}
+                  placeholder={tr('歌单名')}
+                  required
+                  maxLength={40}
+                  defaultValue={
+                    task.kind === 'create'
+                      ? ''
+                      : (task.kind === 'copy'
+                          ? task.label
+                          : ('list' in task && task.list?.name) ||
+                            detail?.name ||
+                            ''
+                        ).slice(0, 40)
+                  }
+                />
+              )}
+              {task.kind === 'add' && (
+                <>
+                  <p>
+                    {task.label} · {task.songs.length} {tr('首')}
+                  </p>
+                  <select
+                    name="target"
+                    aria-label={tr('目标歌单')}
+                    key={owned.map((l) => l.id).join(',')}
+                    disabled={busy}
+                    onChange={(e) => setNewTarget(e.target.value === 'new')}
+                  >
+                    {owned.map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {l.songs ? tr('本机') : tr(names[source])} ·{' '}
+                        {l.id === 0 && l.songs ? tr(l.name) : l.name}
+                      </option>
+                    ))}
+                    <option value="new">{tr('＋ 新建本机歌单并加入')}</option>
+                  </select>
+                  {(newTarget || !owned.length) && (
+                    <input
+                      name="name"
+                      required
+                      placeholder={tr('歌单名')}
+                      maxLength={40}
+                    />
+                  )}
+                </>
+              )}
+              {['del', 'delete', 'rename'].includes(task.kind) && (
+                <p>
+                  {aim?.songs
+                    ? tr('本机')
+                    : tr('将直接修改') + tr(names[source]) + tr('账号')}{' '}
+                  · {aim?.name} {task.kind === 'del' && ' / ' + task.song.title}
+                </p>
+              )}
+              {message && (
+                <p role="status">
+                  <Said text={message} report />
+                </p>
+              )}
+              <div className="tools">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setTask(undefined)
+                    setNewTarget(false)
+                    setMessage('')
+                  }}
+                >
+                  {tr('取消')}
+                </button>
+                <button className="acid" disabled={busy}>
+                  {tr('确认')}
+                  {labels[task.kind]}
+                </button>
+              </div>
+            </form>
+          </Editor>
+        )}
+      </section>
+      <Panel seen={seen} move={step} close={() => choose(undefined)} />
+    </>
   )
 }
+const keyOf = (c: Chosen) =>
+  c.kind === 'song'
+    ? 's' + c.song.id
+    : c.kind === 'list'
+      ? 'l' + c.list.id
+      : c.kind === 'album' || c.kind === 'artist'
+        ? (c.kind === 'album' ? 'a' : 'p') + c.album.id
+        : c.kind === 'folder'
+          ? 'f' + c.folder.id
+          : 'me'
+const seenCover = (c: Chosen) =>
+  c.kind === 'list'
+    ? c.list.cover
+    : c.kind === 'album' || c.kind === 'artist'
+      ? c.album.cover
+      : undefined
 /** so many songs of this device stand over what the platform has */
 const FEW = 6
 /** The end of what is there: seen, or nearly, it brings some more. */

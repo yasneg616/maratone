@@ -7,6 +7,7 @@ import android.content.ClipData;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
+import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.net.ConnectivityManager;
@@ -100,6 +101,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         live = this;
+        turnable();
         files = new Files(this);
         root = new FrameLayout(this);
         root.setBackgroundColor(getColor(R.color.ink));
@@ -107,6 +109,13 @@ public class MainActivity extends Activity {
         boolean debug = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
         WebView.setWebContentsDebuggingEnabled(debug);
         start("");
+    }
+
+    /** A phone that unfolds is a tablet from then on. */
+    @Override
+    public void onConfigurationChanged(Configuration now) {
+        super.onConfigurationChanged(now);
+        turnable();
     }
 
     /** `gone`: what became of the page before this one, for the page to tell. */
@@ -250,7 +259,16 @@ public class MainActivity extends Activity {
                 : View.SYSTEM_UI_FLAG_VISIBLE);
         if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        setRequestedOrientation(on
+        turnable();
+    }
+
+    /**
+     * Which ways up the page may be: a tablet's always all of them, and with it the system
+     * turns left and right of its loudspeakers. A phone stays upright, but for the wall.
+     */
+    private void turnable() {
+        boolean large = getResources().getConfiguration().smallestScreenWidthDp >= 600;
+        setRequestedOrientation(whole || large
                 ? ActivityInfo.SCREEN_ORIENTATION_FULL_USER
                 : ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT);
     }

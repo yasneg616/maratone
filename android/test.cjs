@@ -10,6 +10,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { chromium, _android } = require('playwright-core')
 const chinese = require('../test-chinese.cjs')
+const library = require('../test-library.cjs')
 const { lit } = require('./points.cjs')
 const { songs } = require('../test-music.cjs')
 
@@ -333,8 +334,18 @@ async function test(part) {
   }
   // a page reached through adb is not known to have a touch screen
   const tap = (what) => (device ? what.click() : what.tap())
-  const press = (name) =>
-    tap(page.getByRole('button', { name, exact: true }).first())
+  /** One of the rows behind 更多, where a phone keeps what is needed now and then. */
+  const more = async (name) => {
+    const rail = page.locator('.rail')
+    await tap(rail.getByRole('button', { name: '更多', exact: true }))
+    await page.waitForTimeout(500)
+    return page.locator('.more-sheet .board', { hasText: name })
+  }
+  const narrow = () => (page.viewportSize()?.width ?? 400) < 700
+  const press = async (name) =>
+    ['设置', '添加音频', '音源通道'].includes(name) && narrow()
+      ? tap((await more(name)).locator('.plank'))
+      : tap(page.getByRole('button', { name, exact: true }).first())
   const title = () => page.textContent('h1')
   const sound = () =>
     page.evaluate(() => {
@@ -554,14 +565,18 @@ async function test(part) {
       'android',
     )
     // only what can be played here is offered
-    assert.equal(await page.locator('.swap option').count(), 3)
-    assert.equal(await page.locator('.desk-switch').count(), 1)
+    const swap = await more('切换平台')
+    assert.equal(await swap.locator('option').count(), 3)
+    assert.equal(await page.locator('.more-sheet .board').count(), 5)
+    await shot('more')
+    await page.evaluate(() => shell.back())
+    await page.waitForSelector('.more-sheet', { state: 'detached' })
     await fits()
     await page.waitForTimeout(2500)
     await shot('main')
 
     // the block between the cover and the title makes room for the search
-    await press('打开搜索')
+    await press('搜索')
     await page.waitForTimeout(900)
     const [field, block] = await page.evaluate(() =>
       ['.global input', '.seam'].map((one) => {
@@ -578,6 +593,21 @@ async function test(part) {
     await shot('search')
     await page.keyboard.press('Escape')
     await page.waitForFunction(() => !document.querySelector('.global.open'))
+    // over an open list it hides what is under it, and the title stays
+    await press('播放队列')
+    await press('搜索')
+    await page.waitForTimeout(500)
+    assert.deepEqual(
+      await page.evaluate(() => [
+        getComputedStyle(document.querySelector('.topbar')).backgroundColor,
+        document.querySelector('.title').checkVisibility(),
+      ]),
+      ['rgb(21, 21, 23)', true],
+      'The search over an open list',
+    )
+    await page.keyboard.press('Escape')
+    await page.waitForFunction(() => !document.querySelector('.global.open'))
+    await press('播放队列')
 
     // the built-in songs, the notification's keys and the seek bar
     const first = await title()
@@ -1055,7 +1085,10 @@ async function test(part) {
       }
       if (!optional) throw Error('The system does not show ' + words)
     }
+    // the page is another one after the app has been started again
+    const lib = () => library(page)
     const add = page.getByRole('button', { name: '添加音乐文件夹' })
+    const folders = () => page.locator('.cloud nav [data-key^=f]')
     const open = async () => {
       await tap(page.locator('.rail button').nth(1))
       await add.waitFor()
@@ -1075,7 +1108,7 @@ async function test(part) {
       }
     }
     await page.waitForTimeout(900)
-    assert.equal(await page.locator('.folders button').count(), 1)
+    assert.equal(await folders().count(), 0)
     assert.ok(await add.isEnabled(), 'it waits for a folder that never comes')
 
     if (!device) await page.evaluate((to) => (told.folder = to), music)
@@ -1116,7 +1149,7 @@ async function test(part) {
     // the name of a song and who sings it stand under each other
     for (const one of await row.all()) {
       const [name, who] = await one.evaluate((row) =>
-        ['b', '.credits'].map((part) => {
+        ['b', '.plank > span'].map((part) => {
           const words = document.createRange()
           words.selectNodeContents(row.querySelector(part))
           const { top, bottom } = words.getBoundingClientRect()
@@ -1131,8 +1164,37 @@ async function test(part) {
     await fits()
     await shot('folder')
 
+    // a finger that stays on a song brings up what can be done with it, and the back
+    // key takes that away before it goes anywhere else
+    const at = await row.nth(1).boundingBox()
+    await page.evaluate(
+      ([x, y]) => {
+        const row = document.elementFromPoint(x, y)
+        const say = (type) =>
+          row.dispatchEvent(
+            new PointerEvent(type, {
+              bubbles: true,
+              pointerType: 'touch',
+              clientX: x,
+              clientY: y,
+            }),
+          )
+        say('pointerdown')
+        setTimeout(() => say('pointerup'), 600)
+      },
+      [at.x + 120, at.y + 20],
+    )
+    await lib().look.locator('h2').filter({ hasText: '晨光' }).waitFor()
+    await page.waitForTimeout(800)
+    await fits()
+    await shot('folder-song')
+    assert.equal(await page.evaluate(() => shell.back()), true)
+    await lib().look.waitFor({ state: 'detached' })
+    assert.equal(await row.count(), 3, 'the list is still there')
+
     await tap(row.first().locator('button').first())
     await moving()
+    await tap(page.locator('.rail button').first())
     assert.equal(await title(), '夜航')
     // any part of it can be gone to
     await page.evaluate(
@@ -1141,7 +1203,6 @@ async function test(part) {
     await page.waitForFunction(
       () => document.querySelector('audio').currentTime > 20.3,
     )
-    await tap(page.locator('.rail button').first())
     await tap(page.getByRole('button', { name: '歌词', exact: true }).first())
     await page.getByText('第二句').first().waitFor()
     await shot('folder-words')
@@ -1181,16 +1242,14 @@ async function test(part) {
     await moving()
     await page.evaluate(() => shell.command('toggle'))
     await tap(page.locator('.rail button').nth(1))
-    await tap(
-      page.locator('.folders').getByRole('button', { name: 'MARATONE 测试' }),
-    )
+    await tap(folders().locator('.plank', { hasText: 'MARATONE 测试' }))
     await page.locator('.songrow').nth(2).waitFor()
     assert.equal(await read(), '夜航,晨光,深海 #1')
 
     // a file that has gone is gone here too, and the rest stays
     if (device) await shell(`rm '${music}/a.wav'`)
     else fs.rmSync(path.join(box, music, 'a.wav'))
-    await press('重新扫描')
+    await lib().list('重新扫描')
     await page.waitForFunction(
       () => document.querySelectorAll('.songrow').length === 2,
     )
@@ -1198,17 +1257,15 @@ async function test(part) {
     // taken away as a whole, it says so
     if (device) await shell(`mv '${music}' '${music} weg'`)
     else fs.renameSync(path.join(box, music), path.join(box, music + ' weg'))
-    await press('重新扫描')
+    await lib().list('重新扫描')
     await page.getByText(/找不到这个文件夹/).waitFor()
     await shot('folder-gone')
     if (device) await shell(`mv '${music} weg' '${music}'`)
     else fs.renameSync(path.join(box, music + ' weg'), path.join(box, music))
-    await press('重新扫描')
+    await lib().list('重新扫描')
     await page.locator('.songrow').nth(1).waitFor()
-    await press('移除文件夹')
-    await page.waitForFunction(
-      () => document.querySelectorAll('.folders button').length === 1,
-    )
+    await lib().list('移除文件夹')
+    await folders().waitFor({ state: 'detached' })
     if (device) {
       // and the system knows that it is not read any more
       const rights = await shell('dumpsys activity permissions')
@@ -1237,13 +1294,16 @@ async function test(part) {
       await page.evaluate(() => shell.back())
       await page.waitForTimeout(800)
     }
-    await page.selectOption('select[aria-label=音乐平台]', name)
+    await (await more('切换平台')).locator('select').selectOption(name)
     await page.waitForTimeout(600)
+    // it was this one already: nothing has changed, and the sheet is still there
+    if (await page.locator('.more-sheet').count())
+      await page.evaluate(() => shell.back())
+    await page.waitForSelector('.more-sheet', { state: 'detached' })
     await tap(page.locator('.rail button').nth(1))
     // the halves move in steps, and between two of them they look like at rest
     await page.waitForTimeout(500)
-    await tap(page.getByRole('button', { name: /^浏览公开歌单/ }))
-    await page.locator('.songrow').nth(3).waitFor({ timeout: 30000 })
+    await chart()
     await fits()
     await page.waitForTimeout(1200)
     await shot(name)
@@ -1271,15 +1331,18 @@ async function test(part) {
       assert.match(to, /^https:\/\/y\.music\.163\.com\/.*\bid=3778678/)
       assert.equal(found.items[0].id, 3778678)
     }
-    if (!device) await signIn(name)
-    else if (name === 'cloud') await wayBack()
+    if (!device) {
+      await signIn(name)
+      await chart()
+    } else if (name === 'cloud') await wayBack()
     // a song of the chart plays, and the rest of the chart comes after it
     const free = page.locator('.songrow').filter({ hasNotText: 'VIP' })
-    const filmed = free.filter({ has: page.locator('.mv') })
+    const filmed = free.filter({ hasText: 'MV' })
     const video = name === 'cloud' && (await filmed.count()) > 0
     const row = (video ? filmed : free).first()
     await tap(row.locator('button').first())
     await moving()
+    await tap(page.locator('.rail button').first())
     const queue = await page.locator('.tally, .bay').first().textContent()
     const src = await page.evaluate(
       () => new URL(document.querySelector('audio').src).hostname,
@@ -1356,7 +1419,7 @@ async function test(part) {
     await page.evaluate(() => shell.back())
     await page.waitForSelector('.arc', { state: 'detached' })
     // answered for good in the settings: neither asked nor played
-    await tap(page.locator('.tune'))
+    await press('设置')
     const pick = page.locator('select[aria-label="使用流量时播放 MV"]')
     await pick.scrollIntoViewIfNeeded()
     await shot('settings')
@@ -1401,7 +1464,12 @@ async function test(part) {
     await page.evaluate(() => Native.shut())
     await page.waitForTimeout(500)
   }
+  const chart = async () => {
+    await tap(page.locator('.cloud nav .plank', { hasText: /热歌榜|排行榜/ }))
+    await page.locator('.songrow').nth(3).waitFor({ timeout: 30000 })
+  }
   async function signIn(name) {
+    await library(page).home()
     await page
       .getByRole('button', { name: /官网登录/ })
       .first()
@@ -1440,7 +1508,7 @@ async function test(part) {
     await page.waitForTimeout(500)
     await fits()
     await shot(name + '-signed-in')
-    await press('退出登录')
+    await library(page).account('退出登录')
     await page
       .getByRole('button', { name: /官网登录/ })
       .first()
@@ -1449,8 +1517,6 @@ async function test(part) {
       await page.evaluate(() => told.forget),
       name === 'qq' ? 'qq.com' : '163.com',
     )
-    await tap(page.getByRole('button', { name: /^浏览公开歌单/ }))
-    await page.locator('.songrow').nth(3).waitFor({ timeout: 30000 })
   }
   /** From one song to the next the phone is never told that it is paused: it would let
       go of what keeps it awake, and with the screen off the next song never came
@@ -1505,7 +1571,16 @@ async function test(part) {
     await page.waitForTimeout(1500)
     const it = (what) => page.evaluate(what)
     const until = (what) => page.waitForFunction(what)
-    const key = page.locator('.desk-switch')
+    const key = {
+      tap: async () => tap((await more('桌面歌词')).locator('.plank')),
+    }
+    const pressed = async () => {
+      const row = (await more('桌面歌词')).locator('.plank')
+      const is = await row.getAttribute('aria-pressed')
+      await page.evaluate(() => shell.back())
+      await page.waitForSelector('.more-sheet', { state: 'detached' })
+      return is
+    }
     const command = (word, value) =>
       page.evaluate(
         ([word, value]) => shell.command(word, value),
@@ -1521,7 +1596,7 @@ async function test(part) {
     // the system has to allow it first
     await tap(key)
     assert.match(await it(() => told.asked), /MARATONE/)
-    assert.equal(await key.getAttribute('aria-pressed'), 'false')
+    assert.equal(await pressed(), 'false')
     await it(() => shell.floating(false))
     assert.match(await it(() => told.said), /没有得到允许/)
     assert.equal(await it(() => told.look.on), false)
@@ -1531,7 +1606,7 @@ async function test(part) {
       shell.floating(true)
     })
     await until(() => told.look.on)
-    assert.equal(await key.getAttribute('aria-pressed'), 'true')
+    assert.equal(await pressed(), 'true')
     assert.match(await it(() => told.said), /离开播放器/)
     await until(() => told.words.lines.length === 3)
     assert.deepEqual(await it(() => told.words.lines[1]), {
@@ -1837,6 +1912,9 @@ async function test(part) {
       await shell('svc wifi enable')
       await shell(`am start -W -n ${APP}/.MainActivity`)
     }
+    // the library may still be open
+    await page.waitForSelector('h1, .cloud', { state: 'attached' })
+    if (await page.locator('.cloud').count()) await library(page).leave()
     await page.waitForSelector('h1', { state: 'attached' })
     const own = {
       player,

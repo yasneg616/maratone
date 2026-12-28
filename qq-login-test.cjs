@@ -6,6 +6,7 @@ const path = require('node:path')
 const fs = require('node:fs')
 const assert = require('node:assert/strict')
 const chinese = require('./test-chinese.cjs')
+const library = require('./test-library.cjs')
 
 const accounts = {
   // 19 digits: as a JavaScript number it would be somebody else's
@@ -135,7 +136,7 @@ async function test(kind) {
     assert.ok(asked.length >= 2)
     assert.deepEqual([...new Set(asked)], [String(id)])
     await p.screenshot({ path: `test-output/qq-signed-in-${kind}.png` })
-    await click('退出登录')
+    await library(p).account('退出登录')
     await p
       .getByRole('button', { name: 'QQ 音乐官网登录', exact: true })
       .waitFor()
