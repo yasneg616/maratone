@@ -522,7 +522,7 @@ dialog,
   background: var(--ink);
   -webkit-app-region: drag;
 }
-.topbar :is(button, input) {
+.topbar :is(button, input, select) {
   -webkit-app-region: no-drag;
 }
 /* the settings key: a sign as heavy as the lens next to it */
@@ -1172,7 +1172,7 @@ html:not(.ring-view) .plate-head .codes {
   align-items: center;
   gap: 10px;
 }
-.plate-tools :is(button, input) {
+.plate-tools :is(button, input, select) {
   -webkit-app-region: no-drag;
 }
 /* there is room beside it here: the line itself grows */

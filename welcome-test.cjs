@@ -163,10 +163,23 @@ const parts = {
       await start(async ({ app, page, slab, gone, kept }) => {
         await slab(2).waitFor()
         await page.waitForTimeout(500)
+        // these websites are far away from some computers, and nothing is told of a
+        // window before its page begins to answer: here it does so at once
+        await app.evaluate(({ session }) => {
+          for (const name of ['persist:netease-web', 'persist:qq-music'])
+            session
+              .fromPartition(name)
+              .protocol.handle('https', ({ headers }) =>
+                /text\/html/.test(headers.get('accept'))
+                  ? new Response('<title>Sign in</title>', {
+                      headers: { 'content-type': 'text/html' },
+                    })
+                  : Response.error(),
+              )
+        })
         const opened = app.waitForEvent('window')
         for (const key of keys) await page.keyboard.press(key)
         const website = await opened
-        // that it is the right one is enough: it can take long to load
         await website.waitForURL((url) => url.hostname.endsWith(site), {
           waitUntil: 'commit',
         })

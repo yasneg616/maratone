@@ -657,6 +657,96 @@ const parts = {
       assert.equal(await page.evaluate(() => sent), waits ? all.length : 0)
     }
   },
+
+  /** What Spotify has found: shelves of cards under a few songs, or, for some accounts,
+      one list of everything with a single shelf in it (issue 26). The names of the keys
+      are in the listener's language. */
+  async found({ open, read }) {
+    for (const [plays, menu] of [
+      ['播放', '更多选项'],
+      ['を再生', 'その他のオプション'],
+      ['재생하기', '추가 옵션'],
+    ])
+      for (const list of [false, true]) {
+        const page = await open('/search/x', { at: 'https://open.spotify.com' })
+        await page.evaluate(
+          ([plays, menu, list]) => {
+            window.pressed = []
+            window.press = (what) => pressed.push(what)
+            const art = '<img src="https://i.scdn.co/image/1">'
+            const by = '<a href="/artist/9">Somebody</a>'
+            const keys = `<button aria-label="＋" aria-checked="false"></button><button data-testid="more-button" aria-haspopup="menu" aria-label="${menu}"></button>`
+            const key = (name, more = '') =>
+              `<button ${more} aria-label="${name} ${plays}" onclick="press('${name}')"></button>`
+            /** a row of the list of everything */
+            const row = (kind, name, played = true) =>
+              `<div role="row"><div data-encore-id="listRow" role="group"><div data-testid="media">${art}${played ? key(name) : ''}</div>` +
+              `<div data-testid="title"><a href="/${kind}/1${name}" onclick="press('open ${name}');return false"><p>${name}</p></a></div>` +
+              `<div data-testid="subtitle">${/track|album/.test(kind) ? by : ''}</div>${keys}</div></div>`
+            const song = (name, played = true) =>
+              `<div data-testid="tracklist-row"><div aria-colindex="1">${art}${played ? key(name) : ''}</div><a href="/track/1${name}">${name}</a>${by}${keys}</div>`
+            const card = (kind, name) =>
+              `<div data-encore-id="card">${art}<a href="/${kind}/1${name}">${name}</a>${key(name, 'data-testid="play-button"')}</div>`
+            // a heading is a row too, and leads to all of its kind
+            const head = (name) =>
+              `<div data-encore-id="listRow"><a href="/search/x/${name}">${name}</a></div>`
+            document.body.innerHTML =
+              // the listener's own lists beside it are none of what was found
+              '<nav><div data-encore-id="listRow"><div data-testid="media"></div><a href="/album/7">Mine</a></div></nav><main>' +
+              (list
+                ? row('artist', 'Band') +
+                  card('playlist', 'Shelf') +
+                  row('show', 'Talk') +
+                  row('user', 'Person', false) +
+                  row('playlist', 'List') +
+                  row('track', 'One') +
+                  row('album', 'Record') +
+                  row('track', 'Two') +
+                  row('track', 'Gone', false)
+                : head('tracks') +
+                  song('One') +
+                  song('Two') +
+                  song('Gone', false) +
+                  head('playlists') +
+                  card('playlist', 'Shelf')) +
+              '</main>'
+          },
+          [plays, menu, list],
+        )
+        const { entries } = await read(page)
+        assert.deepEqual(
+          entries
+            .filter((e) => e.kind !== 'library')
+            .map((e) => [e.kind, e.title, e.artist || ''].join(' ').trim()),
+          [
+            'song One Somebody',
+            'song Two Somebody',
+            ...(list
+              ? [
+                  'artist Band',
+                  'playlist Shelf',
+                  'open Talk',
+                  'open Person',
+                  'playlist List',
+                  'album Record Somebody',
+                ]
+              : ['playlist Shelf']),
+          ],
+          plays,
+        )
+        const pick = async (title) => {
+          const { id } = entries.find((e) => e.title === title)
+          await read(page, 'pick', id)
+          return page.evaluate(() => pressed.splice(0))
+        }
+        assert.deepEqual(await pick('Two'), ['Two'])
+        if (list) {
+          assert.deepEqual(await pick('Record'), ['Record'])
+          assert.deepEqual(await pick('List'), ['open List'])
+          assert.deepEqual(await pick('Talk'), ['open Talk'])
+        }
+      }
+  },
 }
 
 async function test() {

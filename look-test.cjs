@@ -57,6 +57,29 @@ async function test() {
     const looked = (text) =>
       lib.look.locator('h2').filter({ hasText: text }).waitFor()
     const settled = () => p.waitForTimeout(350)
+    /** The strip at the top moves the window. What can be pressed there has to say that
+        it is no part of that, or the system takes the press (issue 27); the clicks of a
+        test never pass the system, so they would not notice. */
+    async function pressable() {
+      const [strips, lost] = await p.evaluate(() => {
+        const region = (e) =>
+          getComputedStyle(e).getPropertyValue('-webkit-app-region')
+        const seen = (s) =>
+          [...document.querySelectorAll(s)].filter((e) => e.checkVisibility())
+        return [
+          seen('header').filter((e) => region(e) === 'drag').length,
+          seen('button, select, input, a[href]')
+            .filter((e) => {
+              while (e && !/drag/.test(region(e))) e = e.parentElement
+              return e && region(e) === 'drag'
+            })
+            .map((e) => e.ariaLabel || e.className),
+        ]
+      })
+      assert.ok(strips, 'nothing here moves the window')
+      assert.deepEqual(lost, [], 'they only move the window')
+    }
+    await pressable()
 
     // ── the system has its animations off, and so has somebody those of the page: the
     // ring is still theirs ──
@@ -72,6 +95,7 @@ async function test() {
     await p.waitForSelector('html[data-still]')
     await key('o')
     await p.waitForSelector('html.ring-view')
+    await pressable()
     await p.evaluate(() => localStorage.removeItem('still-told'))
     await key('Space')
     const why = p.locator('output', { hasText: '系统关掉了动画' })

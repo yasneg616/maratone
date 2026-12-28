@@ -43,14 +43,23 @@
       "a[href*=\"/playlist/\"]"
     ],
     "listName": ["[id^=\"listrow-title-\"]"],
-    "song": ["[data-testid=tracklist-row]"],
+    "song": [
+      "[data-testid=tracklist-row]",
+      "main [data-encore-id=listRow]:has(a[href*=\"/track/\"])"
+    ],
     "songName": ["a[href*=\"/track/\"]", "[data-testid=track-title]"],
     "songArtist": ["a[href*=\"/artist/\"]"],
     "songPlay": ["button[aria-label]"],
     "songMore": ["[data-testid=more-button]"],
-    "card": ["[data-encore-id=card]"],
+    "card": [
+      "[data-encore-id=card]",
+      "main [data-encore-id=listRow]:has([data-testid=media]):not(:has(a[href*=\"/track/\"]))"
+    ],
     "cardName": ["[data-encore-id=text]"],
-    "cardPlay": ["button[data-testid=play-button]"],
+    "cardPlay": [
+      "button[data-testid=play-button]",
+      "[data-encore-id=listRow]:not(:has(a[href*=\"/show/\"])) [data-testid=media] button"
+    ],
     "listTitle": ["main h1", "[data-testid=entityTitle] h1", "[role=main] h1"],
     "lyrics": ["[data-testid=lyrics-button]"],
     "line": [

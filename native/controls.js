@@ -147,9 +147,11 @@ function readPlayer(
     enabled(bar) && bar.max > 0
       ? [Number(bar.value) / 1000, Number(bar.max) / 1000]
       : clock()
+  // what the key of a song that plays is called, on Spotify's pages
+  const pauses = /pause|暂停|暫停|一時停止|일시/i
   const playing = spotify
     ? session?.playbackState === 'playing' ||
-      (/pause|暂停|暫停/i.test(buttons.toggle?.ariaLabel) && duration > 0)
+      (pauses.test(buttons.toggle?.ariaLabel) && duration > 0)
     : !!(audio && !audio.paused) ||
       buttons.toggle?.classList.contains('playback-play__pause')
   const fraction = Math.max(0, Math.min(1, amount / 10000))
@@ -394,7 +396,9 @@ function readPlayer(
     const name = find('songName', row)
     const by = find('songArtist', row)
     const play = find('songPlay', row)
-    if (spotify && !/play|播放|pause|暂停|暫停/i.test(play?.ariaLabel)) continue
+    // a row that cannot be played has only the keys for liking and for its menu; their
+    // names are of no use, the page speaks the listener's language
+    if (spotify && play?.matches('[aria-checked],[aria-haspopup]')) continue
     const pos =
       row.dataset.row ??
       row.closest('[aria-rowindex]')?.getAttribute('aria-rowindex') ??
@@ -611,7 +615,7 @@ function readPlayer(
           e.title === title &&
           e.artist === artist &&
           actions.get(e.id)?.more &&
-          /pause|暂停|暫停/i.test(actions.get(e.id).button.ariaLabel || ''),
+          pauses.test(actions.get(e.id).button.ariaLabel || ''),
       )
       if (matches.length === 1) currentMore = actions.get(matches[0].id).more
     }
