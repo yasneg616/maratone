@@ -271,7 +271,9 @@ const parts = {
     )
     await start(
       async ({ page, slab, gone }) => {
-        await slab(1).waitFor()
+        // the slab is there before the player under it answers, and until then a
+        // press does nothing: on a slow computer the key came too soon
+        await slab(1).locator('button[aria-disabled=false]').waitFor()
         await page.keyboard.press('1')
         await gone()
         await plays(page, '曲目2')
