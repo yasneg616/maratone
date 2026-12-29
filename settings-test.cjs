@@ -187,6 +187,12 @@ async function updates() {
   let hold, closed
   try {
     const { app, page, open, press, says, close } = one
+    // The player asks by itself 9 s after it starts (src/update.tsx). On a slow
+    // computer that falls in the middle of what follows, and its answer takes the
+    // place of the key this test presses: it has asked today already.
+    await page.evaluate(() =>
+      localStorage.setItem('update-asked', String(Date.now())),
+    )
     const version = require('./package.json').version
     await github(app, version)
     await open('关于与更新')
