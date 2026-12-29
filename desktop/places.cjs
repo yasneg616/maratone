@@ -41,11 +41,24 @@ function clean(text) {
   return out
 }
 
-let looked = 0
+/** when the file in each folder was last asked for, in ms */
+const looked = new Map()
 /** The repairs, for the program that shows the website: at once what the last look has
-    brought, and again if there is something newer. */
-async function repairs(give) {
-  const file = path.join(app.getPath('userData'), 'places.json')
+    brought, and again if there is something newer. What another version of the
+    player has fetched is not taken: a repair for its own places can stand in the way
+    of what this one came with, which may well be newer (#26). It is asked for anew.
+    `ways` is for the test. */
+async function repairs(give, ways = {}) {
+  const {
+    folder = app.getPath('userData'),
+    version = app.getVersion(),
+    // a store of its own, in memory: no account's cookies go to GitHub
+    fetch = (url, options) =>
+      session.fromPartition('update').fetch(url, options),
+  } = ways
+  const file = path.join(folder, 'places.json')
+  // the version that fetched it
+  const by = file + '.version'
   let have = ''
   const hand = (text) => {
     const all = clean(text)
@@ -53,18 +66,19 @@ async function repairs(give) {
     return !!all
   }
   try {
-    have = await fs.promises.readFile(file, 'utf8')
-    looked ||= (await fs.promises.stat(file)).mtimeMs
-    hand(have)
+    if ((await fs.promises.readFile(by, 'utf8')) === version) {
+      have = await fs.promises.readFile(file, 'utf8')
+      if (!looked.has(folder))
+        looked.set(folder, (await fs.promises.stat(file)).mtimeMs)
+      hand(have)
+    }
   } catch {}
-  const since = Date.now() - looked
+  const since = Date.now() - (looked.get(folder) || 0)
   if (since >= 0 && since < DAY) return
-  looked = Date.now()
-  // a store of its own, in memory: no account's cookies go to GitHub
-  const store = session.fromPartition('update')
+  looked.set(folder, Date.now())
   for (const url of SOURCES) {
     try {
-      const res = await store.fetch(url, {
+      const res = await fetch(url, {
         headers: { Accept: 'application/vnd.github.raw+json' },
         credentials: 'omit',
         cache: 'no-store',
@@ -75,6 +89,7 @@ async function repairs(give) {
       if (!clean(text)) continue
       if (text !== have) hand(text)
       await fs.promises.writeFile(file, text)
+      await fs.promises.writeFile(by, version)
       return
     } catch {}
   }
