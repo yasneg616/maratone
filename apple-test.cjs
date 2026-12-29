@@ -492,6 +492,47 @@ const parts = {
     const own = JSON.parse(fs.readFileSync('native/places.json', 'utf8'))
     const kept = clean(fs.readFileSync('native/places.json', 'utf8'))
     assert.deepEqual(kept, { spotify: own.spotify, apple: own.apple })
+    // what another version fetched stands in the way of nothing: it is asked for anew,
+    // and once this version has it, it is taken at once and not asked for that day (#26)
+    const { repairs } = require('./desktop/places.cjs')
+    const where = require('node:path')
+    const temp = require('node:os').tmpdir()
+    const made = (name) =>
+      JSON.stringify({ format: 1, spotify: { song: [name] } })
+    const asked = []
+    const given = []
+    const take = (text) =>
+      given.push(JSON.parse(Buffer.from(text, 'base64')).spotify.song[0])
+    const ways = (folder) => ({
+      folder,
+      version: '0.8.13',
+      fetch: async (url) => {
+        asked.push(url)
+        return new Response(made('.new'))
+      },
+    })
+    const folders = []
+    try {
+      // as the versions before this one left it, and as one of them leaves it now
+      for (const before of [undefined, '0.8.12']) {
+        const folder = fs.mkdtempSync(where.join(temp, 'places-'))
+        folders.push(folder)
+        const file = where.join(folder, 'places.json')
+        fs.writeFileSync(file, made('.old'))
+        if (before) fs.writeFileSync(file + '.version', before)
+        given.length = asked.length = 0
+        await repairs(take, ways(folder))
+        assert.deepEqual(given, ['.new'])
+        assert.equal(asked.length, 1)
+        assert.equal(fs.readFileSync(file + '.version', 'utf8'), '0.8.13')
+      }
+      given.length = asked.length = 0
+      await repairs(take, ways(folders[1]))
+      assert.deepEqual(given, ['.new'])
+      assert.equal(asked.length, 0)
+    } finally {
+      for (const f of folders) fs.rmSync(f, { recursive: true, force: true })
+    }
   },
 
   async page({ open, read }) {
