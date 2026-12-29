@@ -1,5 +1,6 @@
 // The network goes and comes back: the start page is fetched by itself, a song that
 // broke off goes on where it was, and nothing plays that somebody has paused since.
+// After a long pause the song's address is fetched anew before it goes on.
 const { _electron } = require('playwright-core')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
@@ -250,6 +251,33 @@ async function test() {
     await p.waitForTimeout(1500)
     await called('曲目3')
     await plays(1)
+
+    // paused for long: the address is asked for anew before it goes on, so the sound
+    // does not break off once what was loaded before is heard (#28)
+    const songs = () => app.evaluate(() => globalThis.net.songs)
+    await button('暂停').click()
+    await button('播放').waitFor()
+    const rested = (await heard()).at
+    let had = await songs()
+    await button('播放').click()
+    await plays(rested)
+    assert.equal(await songs(), had, 'a short pause keeps the address')
+    await button('暂停').click()
+    await button('播放').waitFor()
+    const later = (await heard()).at
+    had = await songs()
+    // the clock goes on four minutes for as long as the key is pressed
+    await p.evaluate(() => {
+      const now = (window.realNow = Date.now)
+      Date.now = () => now() + 4 * 60000
+    })
+    await button('播放').click()
+    await p.evaluate(() => void (Date.now = window.realNow))
+    await plays(later)
+    assert((await songs()) > had, 'after a long pause it is asked for anew')
+    assert((await heard()).at < later + 4, 'it goes on where it was')
+    await said('')
+    await called('曲目3')
 
     // the song arrives too slowly for 无损: after some stops it is said, and a lower one
     // goes on at the same place
