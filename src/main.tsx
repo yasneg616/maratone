@@ -718,6 +718,10 @@ const shelves = {
 } as const
 /** for so long a song waits for the network to go on by itself, in ms */
 const PATIENCE = 15 * 60000
+/** after a pause this long, the platform's address of a song is asked for anew: the
+    connection behind the old one may be closed by then, and the sound would break
+    off as soon as what was loaded before is heard (#28), in ms */
+const STALE = 3 * 60000
 /** only the first player of a start goes on by itself, not every platform */
 let started = false
 
@@ -1213,6 +1217,8 @@ function Player({
       else goOn.current()
     }, cut.tries++)
   }
+  /** when it was paused, if it is: 0 while it plays */
+  const stopped = useRef(0)
   const goOn = useRef(() => {})
   goOn.current = () =>
     void select(index, tracks, quality, false, position, undefined, true)
@@ -1226,12 +1232,20 @@ function Player({
       audio.current!.pause()
       return
     }
-    if (!audio.current!.hasAttribute('src') || audio.current!.error) {
+    const player = audio.current!
+    if (
+      !player.hasAttribute('src') ||
+      player.error ||
+      (player.paused &&
+        track.cloudId &&
+        stopped.current &&
+        Date.now() - stopped.current > STALE)
+    ) {
       void select(index, tracks, quality, false, position)
       return
     }
-    if (audio.current!.paused) play()
-    else audio.current!.pause()
+    if (player.paused) play()
+    else player.pause()
   }
   const order = useRef(new Order()).current
   /** Where it goes on from a place in the queue. */
@@ -2078,6 +2092,7 @@ function Player({
         onPlaying={(e) => {
           active.current = track
           early.current = false
+          stopped.current = 0
           soon.rest()
           setPlaying(true)
           wait(false)
@@ -2089,6 +2104,7 @@ function Player({
           remember(e.currentTarget, true)
           // at its end the next one follows at once
           if (e.currentTarget.ended) return
+          stopped.current = Date.now()
           setPlaying(false)
           come(undefined)
         }}
