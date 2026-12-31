@@ -4296,6 +4296,13 @@ html[data-still] :is(.opening, .arc-drop, .arc-intro) {
     display: none;
   }
 }
+/* With two independent web mode keys, the track-name shortcut would only
+   keep an empty padded box here. Follow the existing narrow-deck behavior. */
+@container (max-width: 760px) {
+  .aux:has(> .mix) > .web-track {
+    display: none;
+  }
+}
 /* half of a small window: the transport draws together */
 @container (max-width: 700px) {
   .aux > .web-track {

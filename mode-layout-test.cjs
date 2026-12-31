@@ -103,7 +103,7 @@ async function test() {
     for (const source of ['spotify', 'apple']) {
       await windowSize(1240, 820)
       await reset(source)
-      for (const [w,h] of [[1240,820],[1200,820],[1024,820],[1440,820],[1600,820],[1760,900],[1762,900],[1920,900],[2040,900],[420,780]]) {
+      for (const [w,h] of [[1240,820],[1200,820],[1024,820],[1440,820],[1500,820],[1520,820],[1522,820],[1600,820],[1760,900],[1762,900],[1920,900],[2040,900],[420,780]]) {
         await windowSize(w,h)
         for (const selected of [false,true]) {
           const before = await mix.getAttribute('aria-pressed')
