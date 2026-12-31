@@ -253,6 +253,9 @@ jobs:
         run: |
           timeout 20 $ANDROID_HOME/platform-tools/adb exec-out screencap -p > test-output/android-screen.png || true
           timeout 20 $ANDROID_HOME/platform-tools/adb logcat -d > test-output/logcat.txt || true
+      - name: QQ playback with a fixed offline response
+        if: ${{ !cancelled() }}
+        run: node android/test.cjs qq-local
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
