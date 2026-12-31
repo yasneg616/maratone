@@ -2784,7 +2784,10 @@ function Player({
         ref={dialog}
         word={panel === '音源通道' ? 'SOURCE' : 'INGEST'}
         title={tr(panel)}
-        onClose={() => setPanel('')}
+        onClose={() => {
+          // A close event can arrive after the same dialog has been reopened.
+          if (!dialog.current?.open) setPanel('')
+        }}
       >
         <div className="drawer-body">
           {panel === '音源通道' ? (
