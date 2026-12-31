@@ -1,0 +1,51 @@
+name: Verify issue 37 on Windows
+on:
+  push:
+    branches: ['diagnostic/issue37-windows']
+    paths: [.github/workflows/issue37-windows.yml]
+permissions:
+  contents: read
+jobs:
+  modes:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 8cc8608f5b94ac646477ce62925982354306b763
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx install-electron
+      - uses: actions/checkout@v4
+        with:
+          ref: d57f4115deb220e64a3e66c5000e1b6d80046fa0
+          path: candidate
+          sparse-checkout: |
+            mode-layout-test.cjs
+            src/relay.css
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Build baseline and measure original renderer
+        shell: pwsh
+        run: |
+          Copy-Item candidate/mode-layout-test.cjs mode-layout-test.cjs -Force
+          npm run build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node mode-layout-test.cjs --probe
+      - name: Build candidate and verify real renderer and hit boxes
+        shell: pwsh
+        run: |
+          Copy-Item candidate/src/relay.css src/relay.css -Force
+          npm run build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node mode-layout-test.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: issue37-mode-comparison
+          path: test-output/modes-*.png
+          if-no-files-found: ignore
