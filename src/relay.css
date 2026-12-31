@@ -2440,6 +2440,12 @@ html:not(.ring-view) .plate-head .codes {
 .aux:has(> .mix) > .mode:not(.web-track) {
   flex: none;
 }
+/* Two playback modes leave less room in the deck. Spend that space on the keys
+   and volume first; keep the regular margin and spacing in a truly wide deck. */
+.aux:has(> .mix) {
+  gap: clamp(4px, calc(100cqw - 960px), 12px);
+  padding-right: clamp(12px, calc(100cqw - 920px), var(--mr));
+}
 .mode:hover:not(:disabled) {
   background: var(--chalk);
   color: var(--ink);
@@ -4294,12 +4300,6 @@ html[data-still] :is(.opening, .arc-drop, .arc-intro) {
 @container (max-width: 700px) {
   .aux > .web-track {
     display: none;
-  }
-  /* Give the two independent playback keys room before shrinking their boxes.
-     Restore the console's normal right margin as soon as the deck is wider. */
-  .aux:has(> .mix) {
-    gap: 4px;
-    padding-right: clamp(12px, calc(100cqw - 600px), var(--mr));
   }
   .readout {
     margin-right: -8px;

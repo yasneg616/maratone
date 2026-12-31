@@ -97,13 +97,13 @@ async function test() {
       const spaced = shown.every((r,n) => n === 0 || shown[n-1].right <= r.left+.5)
       const controlsFree = c.bottom <= a.top+.5 || a.bottom <= c.top+.5 || c.right <= a.left+.5
       const passed = details.every(d => d.inside && d.hits && d.icon.width >= 14.5) && contained && spaced && controlsFree
-      return { label, passed, width:innerWidth, deck:rect(deck), aux:a, controls:c, details, contained, spaced, controlsFree }
+      return { label, passed, width:innerWidth, deck:rect(deck), aux:a, controls:c, details, shown, contained, spaced, controlsFree }
     }, label)
     fs.mkdirSync('test-output', { recursive: true })
     for (const source of ['spotify', 'apple']) {
       await windowSize(1240, 820)
       await reset(source)
-      for (const [w,h] of [[1240,820],[1200,820],[1024,820],[1440,820],[1920,900],[420,780]]) {
+      for (const [w,h] of [[1240,820],[1200,820],[1024,820],[1440,820],[1600,820],[1760,900],[1762,900],[1920,900],[2040,900],[420,780]]) {
         await windowSize(w,h)
         for (const selected of [false,true]) {
           const before = await mix.getAttribute('aria-pressed')
