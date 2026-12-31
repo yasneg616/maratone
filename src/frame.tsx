@@ -670,6 +670,14 @@ function ringSlide(way: 'ring-opening' | 'ring-closing', done: () => void) {
     done()
   }
   html().classList.add(way, 'ring-hold')
+  // Start the fallback before drawing the cover: on software rendering the
+  // synchronous first picture can itself take a while. Do not keep painting
+  // an abandoned transition if the window has already reached its end.
+  ringTimer = window.setTimeout(() => {
+    if (turn !== ringTurn) return
+    burstOff()
+    end()
+  }, 1500)
   // back, it is over when the cover is there again
   if (way === 'ring-opening' || !burstOut(end))
     plate?.addEventListener('animationend', function over(e) {
@@ -682,8 +690,6 @@ function ringSlide(way: 'ring-opening' | 'ring-closing', done: () => void) {
       if (turn === ringTurn) html().classList.remove('ring-hold')
     }),
   )
-  // a window that nobody sees draws nothing
-  ringTimer = window.setTimeout(end, 1500)
 }
 function ringMove(open: boolean, from = 0) {
   const el = html()
