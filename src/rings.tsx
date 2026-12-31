@@ -711,6 +711,9 @@ export function Rings(props: {
     let gl = painter(canvas, EFFORT[level])
     /** The canvas has the window's own points, or as many as are allowed. */
     const fit = () => {
+      // Let the cover transition share the quality chosen by measured strain,
+      // not just the renderer's advertised name.
+      canvas.toggleAttribute('data-reduced', level > 0)
       const { clientWidth: w, clientHeight: h } = canvas
       const most = Math.sqrt(EFFORT[level].points / (w * h || 1))
       const scale = Math.min(devicePixelRatio, most)

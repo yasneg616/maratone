@@ -1157,6 +1157,23 @@
   .tally b {
     font-size: 17px;
   }
+  /* A long queue must not push the printed arrow onto the next key. */
+  .tally .tally-queue {
+    container-type: inline-size;
+    overflow: hidden;
+    padding-inline: 6px;
+  }
+  .tally-queue b {
+    font-size: min(17px, calc((100cqw - 31px) / var(--queue-chars) / 0.75));
+  }
+  @container (width < 130px) {
+    .tally-queue .sprite {
+      display: none;
+    }
+    .tally-queue b {
+      font-size: min(17px, calc(100cqw / var(--queue-chars) / 0.75));
+    }
+  }
   .tally button[aria-expanded="true"],
   .tally button[aria-pressed="true"] {
     background: var(--chalk);

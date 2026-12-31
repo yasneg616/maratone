@@ -51,11 +51,13 @@ const sheet = (w: number, h: number) => {
   return c
 }
 const mix = (a: number, b: number, k: number) => a + (b - a) * k
-/** The ring already limits its shader on software renderers. Its two full-size
-    transition canvases need the same courtesy, especially on Retina displays. */
+/** A named software renderer or a card whose measured ring performance has
+    already required less work. Both need bounded transition canvases. */
+const reduced = () =>
+  bySoftware() || !!document.querySelector('.plate-ring[data-reduced]')
 function pixelScale(w: number, h: number) {
   const d = Math.min(2, devicePixelRatio || 1)
-  return bySoftware() ? Math.min(d, Math.sqrt(400000 / Math.max(1, w * h))) : d
+  return reduced() ? Math.min(d, Math.sqrt(160000 / Math.max(1, w * h))) : d
 }
 /** The colours of the slabs, and two prints: crosses, and points. */
 function inks(plate: HTMLElement, d: number) {
@@ -130,13 +132,20 @@ type Paint = (t: number) => void
 /** Shows it from the first picture on, until `end`. */
 function play(mine: number, paint: Paint, end: number, done: () => void) {
   let began = 0
+  let drew = -Infinity
+  const interval = reduced() ? 1000 / 24 : 0
   const run = () => {
     if (mine !== turn) return
     // the plate waits for the ring's first picture (frame.tsx), and so does this
     if (!began && !html.classList.contains('ring-hold'))
       began = performance.now()
-    const t = began ? performance.now() - began : 0
-    paint(Math.min(t, end))
+    const t = began ? Math.min(performance.now() - began, end) : 0
+    // A held picture is still the same picture; on software renderers leave
+    // time between frames for input and compositing, but always draw the end.
+    if (t !== drew && (t === end || t - drew >= interval)) {
+      paint(t)
+      drew = t
+    }
     if (t < end) requestAnimationFrame(run)
     else done()
   }

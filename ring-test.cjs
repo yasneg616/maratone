@@ -253,35 +253,31 @@ async function slow(known) {
     // Wait for the opening transition, then measure closing, not the two
     // overlapping. Software renderers must also bound the transition canvas.
     await page.waitForSelector('.ring-paint', { state: 'detached' })
-    if (known) {
-      await page.waitForFunction(() => {
-        const img = document.querySelector('.art img')
-        return img?.complete && img.naturalWidth
+    await page.waitForFunction(() => {
+      const img = document.querySelector('.art img')
+      return img?.complete && img.naturalWidth
+    })
+    await page.evaluate(() => {
+      window.burstPixels = []
+      const watch = new MutationObserver((changes) => {
+        for (const { addedNodes } of changes)
+          for (const node of addedNodes)
+            if (node instanceof HTMLCanvasElement && node.matches('.ring-paint'))
+              window.burstPixels.push(node.width * node.height)
       })
-      await page.evaluate(() => {
-        window.burstPixels = []
-        const watch = new MutationObserver((changes) => {
-          for (const { addedNodes } of changes)
-            for (const node of addedNodes)
-              if (node instanceof HTMLCanvasElement && node.matches('.ring-paint'))
-                window.burstPixels.push(node.width * node.height)
-        })
-        watch.observe(document.querySelector('#root'), { subtree: true, childList: true })
-      })
-    }
+      watch.observe(document.querySelector('#root'), { subtree: true, childList: true })
+    })
     // the window answers while the ring turns
     const start = Date.now()
     await page.keyboard.press('o')
     await page.waitForSelector('html:not(.ring-view)', { state: 'attached' })
     const took = Date.now() - start
     assert.ok(took < 4000, 'closes after ' + took)
-    if (known) {
-      const pixels = await page.evaluate(() => window.burstPixels)
-      assert.ok(
-        pixels.length && pixels.every((n) => n > 0 && n < 401000),
-        'software transition pixels: ' + pixels,
-      )
-    }
+    const pixels = await page.evaluate(() => window.burstPixels)
+    assert.ok(
+      pixels.length && pixels.every((n) => n > 0 && n < 161000),
+      'software transition pixels: ' + pixels,
+    )
     console.log(known ? 'Known' : 'Found out', '· closes after', took, 'ms')
   } finally {
     await app.close()

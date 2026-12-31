@@ -3,7 +3,7 @@
 //                                  stand-in for MainActivity.java
 //   node android/test.cjs device   in the app itself, on the phone or emulator
 //                                  that adb sees (a debug build, already started)
-// `player`, `folder`, `words`, `wall`, `old`, `cloud`, `qq` and `kugou` behind that run only those
+// `player`, `folder`, `words`, `queue`, `wall`, `old`, `cloud`, `qq` and `kugou` behind that run only those
 // parts; the last three ask the real servers of that platform.
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
@@ -1918,6 +1918,69 @@ async function test(part) {
     await page.evaluate(() => shell.command('close'))
     await press('暂停')
   }
+  // A long queue's counter and arrow must stay inside their own key (#31).
+  async function queueKeys() {
+    const key = page.locator('.stage > .tally > .tally-queue')
+    for (const [width, height, total, at, size = 100] of [
+      [363, 735, 200, 134],
+      [363, 735, 3000, 1500],
+      [320, 640, 3000, 1500],
+      [600, 900, 200, 134],
+      [363, 735, 3000, 1500, 130],
+    ]) {
+      await page.setViewportSize({ width, height })
+      await page.evaluate(
+        ([total, at, sample, size]) => {
+          const songs = Array.from({ length: total }, (_, i) => ({
+            ...sample,
+            id: i + 1,
+          }))
+          const song = songs[at - 1]
+          localStorage.setItem('cloud-queue', JSON.stringify(songs))
+          localStorage.setItem(
+            'cloud-recent',
+            JSON.stringify([{ ...song, song, position: 0 }]),
+          )
+          localStorage.removeItem('sheet')
+          localStorage.setItem('source', 'cloud')
+          if (size === 100) localStorage.removeItem('sizes')
+          else localStorage.setItem('sizes', JSON.stringify({ tally: size }))
+        },
+        [total, at, SONG, size],
+      )
+      await page.reload()
+      await page.waitForFunction(
+        (count) =>
+          document.querySelector('.stage > .tally > .tally-queue b')
+            ?.textContent === count,
+        at + '/' + total,
+      )
+      await page.evaluate(() => document.fonts.ready)
+      for (const open of [false, true]) {
+        await page.waitForTimeout(600)
+        const outside = await key.evaluate((e) => {
+          const box = e.getBoundingClientRect()
+          return [...e.children]
+            .filter((child) => child.getClientRects().length)
+            .filter((child) => {
+              const b = child.getBoundingClientRect()
+              return b.left < box.left - 1 || b.right > box.right + 1
+            })
+            .map((child) => child.tagName)
+        })
+        assert.deepEqual(
+          outside,
+          [],
+          `${width}px, ${at}/${total} at ${size}%${open ? ', open' : ', closed'}`,
+        )
+        if (width === 600)
+          assert.equal(await key.locator('svg').isVisible(), true)
+        assert.equal(await key.getAttribute('aria-expanded'), String(open))
+        await tap(key)
+      }
+    }
+  }
+
   /** On the wall the words keep clear of the keys, however long they are and
       however large somebody has set both. */
   async function words() {
@@ -2048,6 +2111,7 @@ async function test(part) {
       player,
       folder,
       words,
+      queue: queueKeys,
       wall,
       awake,
       over: device ? overApps : over,
@@ -2071,7 +2135,7 @@ async function all() {
     'player',
     'folder',
     'over',
-    ...(device ? [] : ['words', 'wall', 'awake', 'old']),
+    ...(device ? [] : ['words', 'queue', 'wall', 'awake', 'old']),
     ...['cloud', 'qq', 'kugou'],
     ...(device ? [] : ['qq-local']),
   ]

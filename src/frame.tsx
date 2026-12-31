@@ -253,6 +253,7 @@ export function Tally({
   /** 心动模式, where the platform's songs are ours to choose */
   pulse?: { on: boolean; busy: boolean; toggle: () => void }
 }) {
+  const count = no + '/' + pad(total)
   return (
     <div className="tally">
       <Barcode seed={seed} bars={22} />
@@ -266,8 +267,11 @@ export function Tally({
         title={queue.open ? tr('收起播放队列') : tr('展开播放队列')}
         onClick={queue.toggle}
       >
-        <b aria-hidden="true">
-          <Digits text={no + '/' + pad(total)} />
+        <b
+          aria-hidden="true"
+          style={{ '--queue-chars': count.length } as CSSProperties}
+        >
+          <Digits text={count} />
         </b>
         <Sprite name="drop" />
       </button>
@@ -670,6 +674,14 @@ function ringSlide(way: 'ring-opening' | 'ring-closing', done: () => void) {
     done()
   }
   html().classList.add(way, 'ring-hold')
+  // Start the fallback before drawing the cover: on software rendering the
+  // synchronous first picture can itself take a while. Do not keep painting
+  // an abandoned transition if the window has already reached its end.
+  ringTimer = window.setTimeout(() => {
+    if (turn !== ringTurn) return
+    burstOff()
+    end()
+  }, 1500)
   // back, it is over when the cover is there again
   if (way === 'ring-opening' || !burstOut(end))
     plate?.addEventListener('animationend', function over(e) {
@@ -682,8 +694,6 @@ function ringSlide(way: 'ring-opening' | 'ring-closing', done: () => void) {
       if (turn === ringTurn) html().classList.remove('ring-hold')
     }),
   )
-  // a window that nobody sees draws nothing
-  ringTimer = window.setTimeout(end, 1500)
 }
 function ringMove(open: boolean, from = 0) {
   const el = html()
