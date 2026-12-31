@@ -330,25 +330,36 @@ class Words {
                     if (keys.getVisibility() == VISIBLE) stay();
                     break;
                 case MotionEvent.ACTION_MOVE:
-                    if (!pulled && Math.hypot(x, y) < slop) break;
-                    pulled = true;
-                    DisplayMetrics screen = getResources().getDisplayMetrics();
-                    int free = Math.max(0, screen.widthPixels - getWidth());
-                    int least = align() == Gravity.CENTER_HORIZONTAL ? -free / 2 : 0;
-                    int by = align() == Gravity.RIGHT ? -Math.round(x) : Math.round(x);
-                    place.x = Math.max(least, Math.min(least + free, wasX + by));
-                    place.y = Math.max(0, Math.min(
-                            Math.max(0, screen.heightPixels - bar.getHeight()),
-                            wasY + Math.round(y)));
-                    if (up) windows.updateViewLayout(this, place);
+                    move(x, y);
                     break;
                 case MotionEvent.ACTION_UP:
+                    // The last MOVE can be coalesced or delivered well before the
+                    // finger is lifted. Keep the actual endpoint, not that sample.
+                    move(x, y);
+                    // fall through: save the final position
                 case MotionEvent.ACTION_CANCEL:
                     if (pulled) saved.edit()
                             .putInt("x-" + side(), place.x).putInt("y-" + side(), place.y).apply();
                     break;
             }
             return pulled;
+        }
+
+        private void move(float x, float y) {
+            if (!pulled && Math.hypot(x, y) < slop) return;
+            pulled = true;
+            DisplayMetrics screen = getResources().getDisplayMetrics();
+            int free = Math.max(0, screen.widthPixels - getWidth());
+            int least = align() == Gravity.CENTER_HORIZONTAL ? -free / 2 : 0;
+            int by = align() == Gravity.RIGHT ? -Math.round(x) : Math.round(x);
+            int nextX = Math.max(least, Math.min(least + free, wasX + by));
+            int nextY = Math.max(0, Math.min(
+                    Math.max(0, screen.heightPixels - bar.getHeight()),
+                    wasY + Math.round(y)));
+            if (nextX == place.x && nextY == place.y) return;
+            place.x = nextX;
+            place.y = nextY;
+            if (up) windows.updateViewLayout(this, place);
         }
     }
 

@@ -270,8 +270,10 @@ const loaded = (img?: HTMLImageElement) => !!img?.complete && !!img.naturalWidth
 type Look = { canvas: HTMLCanvasElement; d: number }
 /** What can be seen of the cover's half, in one picture: whole, or in the two halves of
     a paused song, or in strips on their way. */
-export function look(plate: HTMLElement): Look | undefined {
-  const d = Math.min(2, devicePixelRatio || 1)
+export function look(
+  plate: HTMLElement,
+  d = Math.min(2, devicePixelRatio || 1),
+): Look | undefined {
   const w = Math.round(plate.clientWidth * d)
   const h = Math.round(plate.clientHeight * d)
   if (!w || !h) return
@@ -279,7 +281,9 @@ export function look(plate: HTMLElement): Look | undefined {
   const x = canvas.getContext('2d')!
   const running = find<HTMLCanvasElement>('.slices.on', plate)
   if (running) {
-    x.drawImage(running, (w - running.width) / 2, 0)
+    const scale = d / Math.min(2, devicePixelRatio || 1)
+    const width = running.width * scale
+    x.drawImage(running, (w - width) / 2, 0, width, running.height * scale)
     return { canvas, d }
   }
   const img = cover(plate)
