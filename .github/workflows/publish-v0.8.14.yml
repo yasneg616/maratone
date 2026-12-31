@@ -47,6 +47,24 @@ jobs:
         run: node portable-test.cjs release/MARATONE.exe previous/MARATONE.exe
       - name: Windows playback regression
         run: node test.cjs
+      # The app and its uploaded executable are already built from VERSION_SHA.
+      # Only the verified test fixture is taken from the test-only PR.
+      - uses: actions/checkout@v4
+        with:
+          ref: 2689aafb2f2dd9509af3d595299c17760d881db9
+          path: verified-test-fix
+          sparse-checkout: look-test.cjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Apply the isolated deterministic test fixture
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git -C verified-test-fix rev-parse HEAD) -ne '2689aafb2f2dd9509af3d595299c17760d881db9') { throw 'Wrong test commit' }
+          if ((git -C verified-test-fix rev-parse HEAD:look-test.cjs) -ne 'cb06da5c59af27d36685fe12db96dcbf27655987') { throw 'Wrong test fixture' }
+          Copy-Item verified-test-fix/look-test.cjs look-test.cjs -Force
+          git diff --exit-code -- . ':!look-test.cjs'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Windows drawer and queue regression
         run: |
           node look-test.cjs
@@ -188,7 +206,7 @@ jobs:
           intel=Path('out/MARATONE-macos-x64.dmg').is_file()
           row=("| macOS · Intel | [x64 DMG](https://github.com/yasneg616/maratone/releases/download/v0.8.14/MARATONE-macos-x64.dmg) | 打开后拖入「应用程序」 |" if intel else "| macOS · Intel | [上一版 v0.8.13](https://github.com/yasneg616/maratone/releases/tag/v0.8.13) | 本版未生成 Intel 安装包 |")
           verdict="通过" if os.environ['INTEL_RESULT']=='success' else "未全部通过（非阻塞）"
-          smoke="发行包取自此版本的准确提交。[构建和回归测试](https://github.com/yasneg616/maratone/actions/runs/52938045288)：Linux、Apple Silicon、Android 必需测试全部通过；Intel Mac "+verdict+"。Windows 便携包启动与从 v0.8.13 更新的测试已通过。真实平台联网测试仍可能受网络限制。"
+          smoke="发行包取自此版本的准确提交。[构建和回归测试](https://github.com/yasneg616/maratone/actions/runs/52938045288)：Linux、Apple Silicon、Android 必需测试全部通过；Intel Mac "+verdict+"。Windows 便携包启动、从 v0.8.13 更新、播放和队列的测试已通过；界面回归使用 [#36](https://github.com/yasneg616/maratone/pull/36) 的离线就绪测试，不改变发行包代码。真实平台联网测试仍可能受网络限制。"
           p.write_text(p.read_text().replace('__INTEL_ROW__',row).replace('__CI_NOTE__',smoke),encoding='utf-8')
           PY
           assets=(out/MARATONE.exe out/MARATONE-android.apk out/MARATONE-macos-arm64.dmg out/MARATONE-x86_64.AppImage out/MARATONE-x86_64.AppImage.zsync out/MARATONE-linux-x64.tar.gz out/SHA256SUMS.txt out/SHA256SUMS-test.txt)
