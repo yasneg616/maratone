@@ -117,6 +117,18 @@ async function test() {
     await chinese(p)
     await app.evaluate(platform, [SLOW, tone(LONG).toString('base64')])
     await p.evaluate(fill, [8, LONG])
+    // Observe the real preloading element, so a request being sent is not
+    // mistaken for media that is ready on a slow runner.
+    await p.addInitScript(() => {
+      window.preloads = []
+      window.Audio = new Proxy(window.Audio, {
+        construct(make, args) {
+          const audio = Reflect.construct(make, args)
+          window.preloads.push(audio)
+          return audio
+        },
+      })
+    })
     await p.reload()
     await p.locator('.bay h1', { hasText: '曲目1' }).waitFor()
     await p.evaluate(() => {
@@ -160,9 +172,13 @@ async function test() {
     }
     /** the answer for the next song is there, and its beginning */
     const loaded = (n) =>
-      until('the beginning of ' + n, async () =>
-        (await fetched()).some((name) => name.startsWith(n + '-')),
-      ).then(() => p.waitForTimeout(SLOW + 500))
+      p.waitForFunction(
+        (n) => window.preloads.some((a) =>
+          new URL(a.currentSrc || a.src || location.href).pathname.startsWith('/' + n + '-') &&
+          a.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA &&
+          a.buffered.length > 0),
+        n,
+      )
     const last = () => p.evaluate(() => window.silence.at(-1))
 
     await button('播放').click()
@@ -250,8 +266,20 @@ async function test() {
     )
     // 5 and 6 are refused, which is known before it is time: 7 follows at once
     await loaded(7)
+    // Only the playable song should reset the main media element. The two
+    // cached refusals must not stop and reload it before the next track.
+    await p.evaluate(() => {
+      const audio = document.querySelector('audio')
+      const load = audio.load
+      window.clears = 0
+      audio.load = function () {
+        if (!this.hasAttribute('src')) window.clears++
+        return load.call(this)
+      }
+    })
     await called(7)
     await plays()
+    assert.equal(await p.evaluate(() => window.clears), 1, 'one media reset')
     const over = await last()
     assert(over < SLOW, 'refused songs are passed over in time: ' + over)
     assert.deepEqual(await net(), [1, 2, 3, 3, 4, 5, 6, 7])

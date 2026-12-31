@@ -2,6 +2,7 @@ import { apartness } from './halves'
 import { cover, lay, look, sizeOf } from './acts'
 import { curve, random } from './moves'
 import { glow } from './tint'
+import { bySoftware } from './gl'
 
 /* Between the cover and the ring. On the way in the cover is drawn together, where it
    stands, into the disc that is the ring's middle, and leaves the ring behind that has
@@ -50,6 +51,12 @@ const sheet = (w: number, h: number) => {
   return c
 }
 const mix = (a: number, b: number, k: number) => a + (b - a) * k
+/** The ring already limits its shader on software renderers. Its two full-size
+    transition canvases need the same courtesy, especially on Retina displays. */
+function pixelScale(w: number, h: number) {
+  const d = Math.min(2, devicePixelRatio || 1)
+  return bySoftware() ? Math.min(d, Math.sqrt(400000 / Math.max(1, w * h))) : d
+}
 /** The colours of the slabs, and two prints: crosses, and points. */
 function inks(plate: HTMLElement, d: number) {
   const css = getComputedStyle(plate)
@@ -68,13 +75,13 @@ function inks(plate: HTMLElement, d: number) {
     return x.createPattern(c, 'repeat')!
   }
   const plus = pattern(
-    Math.round(10 * d),
+    Math.max(1, Math.round(10 * d)),
     dark,
     acid,
     new Path2D('M4 2h2v2h2v2H6v2H4V6H2V4h2z'),
   )
   const dots = pattern(
-    Math.round(4 * d),
+    Math.max(1, Math.round(4 * d)),
     blue,
     css.getPropertyValue('--chalk'),
     new Path2D('M0 0h5v5H0z'),
@@ -179,7 +186,7 @@ function gathering(from: CoverLook) {
   const p = parts()
   if (!p) return
   const { plate, img, disc } = p
-  const d = Math.min(2, devicePixelRatio || 1)
+  const d = pixelScale(from.w, from.h)
   const w = Math.round(from.w * d)
   const h = Math.round(from.h * d)
   const top = parseFloat(getComputedStyle(plate).getPropertyValue('--top')) || 0
@@ -365,14 +372,15 @@ export function burstOut(done: () => void) {
   if (!p) return false
   const { plate, disc } = p
   const mine = turn
-  const d = Math.min(2, devicePixelRatio || 1)
   const hole = disc.getBoundingClientRect()
 
-  // how it is going to stand
-  const [box, last] = split(
-    () => [plate.getBoundingClientRect(), look(plate)?.canvas] as const,
-  )
-  if (!last) return false
+  // how it is going to stand, at the same resolution as the transition
+  const [box, seen] = split(() => [
+    plate.getBoundingClientRect(),
+    look(plate, pixelScale(plate.clientWidth, plate.clientHeight)),
+  ] as const)
+  if (!seen) return false
+  const { canvas: last, d } = seen
 
   const top = parseFloat(getComputedStyle(plate).getPropertyValue('--top')) || 0
   const [w, h] = [last.width, last.height]

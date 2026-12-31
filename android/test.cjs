@@ -59,11 +59,43 @@ const lrc = (which) =>
 
 let refusing = false
 
+// A fixed QQ chart: the first song is not marked VIP but has no playable URL.
+// The next song has only standard quality. All responses stay inside the browser.
+const qqRows = Array.from({ length: 4 }, (_, i) => ({
+  id: 700 + i,
+  mid: 'Fixture' + i,
+  file: { media_mid: 'Fixture' + i },
+  title: 'QQ fixture ' + i,
+  singer: [{ mid: 'FixtureArtist', name: 'Fixture artist' }],
+  interval: 38,
+  pay: { pay_play: 0 },
+}))
+function qqAnswer(url) {
+  if (url.hostname !== 'u.y.qq.com') return
+  const request = JSON.parse(url.searchParams.get('data') || '{}')
+  const module = Object.keys(request).find((name) => name !== 'comm')
+  const param = request[module]?.param
+  const data = {
+    'musicToplist.ToplistInfoServer': () => ({ songInfoList: qqRows }),
+    'vkey.GetVkeyServer': () => ({
+      sip: ['https://fixture.qq.com/'],
+      midurlinfo: param.filename.map((filename) => ({
+        filename,
+        result: 0,
+        purl: filename === 'M500Fixture1.mp3' ? filename : '',
+      })),
+    }),
+    'music.musichallSong.PlayLyricInfo': () => ({ lyric: '', trans: '' }),
+    'music.recommend.RecommendFeed': () => ({ v_shelf: [] }),
+  }[module]?.()
+  if (data) return { [module]: { code: 0, data } }
+}
 /** What MainActivity.net does, with a jar that starts empty. */
-async function answer(route) {
+async function answer(route, offlineQQ = false) {
   const asked = route.request().headers()
   const ask = (name) => decodeURIComponent(asked[name] || '')
-  const { hostname, pathname, searchParams } = new URL(ask('x-url'))
+  const url = new URL(ask('x-url'))
+  const { hostname, pathname, searchParams } = url
   if (hostname === 'api.github.com')
     return route.fulfill({
       contentType: 'application/json',
@@ -102,6 +134,11 @@ async function answer(route) {
       contentType: 'application/octet-stream',
       body: '{"data":{"disslist":[],"cdlist":[]}}',
     })
+  }
+  if (offlineQQ) {
+    const data = qqAnswer(url)
+    if (data) return route.fulfill({ json: data })
+    return route.fulfill({ status: 502, headers: { 'x-failed': '1' } })
   }
   try {
     const res = await fetch(ask('x-url'), {
@@ -202,7 +239,7 @@ function aged() {
   delete AbortSignal.prototype.throwIfAborted
   delete Element.prototype.checkVisibility
 }
-async function browser() {
+async function browser(offlineQQ = false) {
   const channel = fs.existsSync('/usr/bin/google-chrome')
     ? 'chrome'
     : process.platform === 'win32'
@@ -256,9 +293,20 @@ async function browser() {
   })
   const own = files()
   await phone.exposeFunction('disk', (what, ...all) => own.native[what](...all))
+  // The fixture must not accidentally hit any real music service.
+  if (offlineQQ) {
+    await phone.route('**/*', (route) => route.fulfill({ status: 404 }))
+    await phone.route('https://fixture.qq.com/**', (route) =>
+      route.fulfill({
+        contentType: 'audio/wav',
+        headers: { 'Access-Control-Allow-Origin': '*' },
+        body: fs.readFileSync(path.join(__dirname, 'app/src/main/assets/0.wav')),
+      }),
+    )
+  }
   await phone.route(ORIGIN + '/**', (route) => {
     const { pathname } = new URL(route.request().url())
-    if (pathname.startsWith('/net/')) return answer(route)
+    if (pathname.startsWith('/net/')) return answer(route, offlineQQ)
     const [, kind, name] = /^\/(file|list|part)(\/.*)/.exec(pathname) || []
     if (kind) return own.answer(route, kind, decodeURIComponent(name))
     return send(route, path.join(__dirname, 'app/src/main/assets', pathname))
@@ -295,7 +343,7 @@ async function phone() {
 async function test(part) {
   let { page, box, shell, push, screen, close } = await (device
     ? phone()
-    : browser())
+    : browser(part === 'qq-local'))
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.setDefaultTimeout(process.env.CI ? 60000 : device ? 30000 : 8000)
@@ -1341,7 +1389,29 @@ async function test(part) {
     const video = name === 'cloud' && (await filmed.count()) > 0
     const row = (video ? filmed : free).first()
     await tap(row.locator('button').first())
-    await moving()
+    try {
+      await moving()
+    } catch (error) {
+      // A live platform may refuse a guest or the runner's region. Keep only
+      // useful playback state, never the signed stream URL or cookies.
+      console.log(
+        name,
+        'live audio did not start:',
+        await page.evaluate(() => {
+          const audio = document.querySelector('audio')
+          return {
+            title: document.querySelector('h1')?.textContent,
+            paused: audio?.paused,
+            readyState: audio?.readyState,
+            networkState: audio?.networkState,
+            mediaError: audio?.error?.code,
+            sourceHost: audio?.currentSrc ? new URL(audio.currentSrc).hostname : '',
+            message: document.querySelector('output')?.textContent,
+          }
+        }),
+      )
+      throw error
+    }
     await tap(page.locator('.rail button').first())
     const queue = await page.locator('.tally, .bay').first().textContent()
     const src = await page.evaluate(
@@ -1385,6 +1455,41 @@ async function test(part) {
     await shot(name + '-artist')
     await page.evaluate(() => shell.command('toggle'))
     if (video) await data()
+  }
+  // Run with `node android/test.cjs qq-local` (the browser, not a live phone).
+  async function qqLocal() {
+    await page.evaluate(() => localStorage.setItem('qq-quality', 'lossless'))
+    await (await more('切换平台')).locator('select').selectOption('qq')
+    await page.waitForSelector('.more-sheet', { state: 'detached' })
+    await tap(page.locator('.rail button').nth(1))
+    await chart()
+    const rows = page.locator('.songrow')
+    assert.equal(await rows.count(), qqRows.length)
+    // A refusal is useful feedback, and must not masquerade as playing.
+    await tap(rows.filter({ hasText: 'QQ fixture 0' }).locator('button').first())
+    await tap(page.locator('.rail button').first())
+    await page.getByText(/QQ 音乐未授权这首歌/).first().waitFor()
+    assert.equal((await sound()).paused, true)
+    await tap(page.locator('.rail button').nth(1))
+    await rows.filter({ hasText: 'QQ fixture 1' }).waitFor()
+    await tap(rows.filter({ hasText: 'QQ fixture 1' }).locator('button').first())
+    await moving()
+    await tap(page.locator('.rail button').first())
+    assert.match(await title(), /QQ fixture 1/)
+    assert.equal(
+      await page.locator('select[aria-label=音质]').inputValue(),
+      'lossless',
+    )
+    assert.match(
+      await page.locator('.quality small').textContent(),
+      /实际 标准 · 128 kbps/,
+    )
+    assert.equal(
+      await page.locator('audio').evaluate((a) => a.src),
+      'https://fixture.qq.com/M500Fixture1.mp3',
+    )
+    assert.equal((await sound()).paused, false)
+    await fits()
   }
   /** Over mobile data no video is fetched before that was agreed to. */
   async function data() {
@@ -1736,23 +1841,38 @@ async function test(part) {
           .map(Number)
       return { x, y, right, bottom, loose: !/NOT_TOUCHABLE/.test(own) }
     }
+    const waitFrame = async (wanted, message) => {
+      const end = Date.now() + 10000
+      let seen
+      do {
+        seen = await frame()
+        if (seen && wanted(seen)) return seen
+        await new Promise((done) => setTimeout(done, 150))
+      } while (Date.now() < end)
+      assert.fail(message + ': ' + JSON.stringify(seen))
+    }
+    const centre = ({ x, y, right, bottom }) =>
+      [Math.round((x + right) / 2), Math.round((y + bottom) / 2)]
     assert.equal(await frame(), undefined, 'over the player itself')
     await shell('input keyevent KEYCODE_HOME')
-    await page.waitForTimeout(2500)
-    const short = await frame()
-    assert.ok(short?.loose, 'no words over the home screen')
+    const short = await waitFrame(
+      (f) => f.loose && f.bottom > f.y,
+      'no words over the home screen',
+    )
     await shot('over-short')
-    // a pull moves them, a touch brings out their keys
-    const x = Math.round((short.x + short.right) / 2)
-    const y = Math.round((short.y + short.bottom) / 2)
+    // A pull moves them to the finger's endpoint; a touch brings out their keys.
+    const [x, y] = centre(short)
     await shell(`input swipe ${x} ${y} ${x} ${y + 300} 600`)
-    await page.waitForTimeout(700)
-    const down = await frame()
-    assert.ok(Math.abs(down.y - short.y - 300) < 60, 'pulled to ' + down.y)
-    await shell(`input tap ${x} ${y + 300}`)
-    await page.waitForTimeout(700)
-    const open = await frame()
-    assert.ok(open.bottom - open.y > down.bottom - down.y + 60, 'no keys')
+    const down = await waitFrame(
+      (f) => Math.abs(f.y - short.y - 300) < 60,
+      'expected a 300px pull from ' + JSON.stringify(short),
+    )
+    console.log('words pull:', short, down)
+    await shell('input tap ' + centre(down).join(' '))
+    await waitFrame(
+      (f) => f.bottom - f.y > down.bottom - down.y + 60,
+      'no keys',
+    )
     await shot('over-keys')
     // to the next line, which is long
     await page.evaluate(() => shell.command('seek', 29))
@@ -1772,9 +1892,15 @@ async function test(part) {
     await page.evaluate(() => shell.command('seek', 1))
     // the keys have gone by themselves
     await page.waitForTimeout(5000)
-    await shell(`input tap ${x} ${y + 300}`)
-    await page.waitForTimeout(700)
-    const { x: left, bottom } = await frame()
+    const shut = await waitFrame(
+      (f) => f.bottom - f.y <= down.bottom - down.y + 60,
+      'keys did not close',
+    )
+    await shell('input tap ' + centre(shut).join(' '))
+    const { x: left, bottom } = await waitFrame(
+      (f) => f.bottom - f.y > shut.bottom - shut.y + 60,
+      'no keys to lock',
+    )
     await shell(
       `input tap ${Math.round(left + 265 * dp)} ${Math.round(bottom - 22 * dp)}`,
     )
@@ -1926,6 +2052,7 @@ async function test(part) {
       awake,
       over: device ? overApps : over,
       old,
+      'qq-local': qqLocal,
     }[part]
     await (own ? own() : platform(part))
     assert.deepEqual(errors, [])
@@ -1946,6 +2073,7 @@ async function all() {
     'over',
     ...(device ? [] : ['words', 'wall', 'awake', 'old']),
     ...['cloud', 'qq', 'kugou'],
+    ...(device ? [] : ['qq-local']),
   ]
   const named = every.filter((part) => process.argv.includes(part))
   const parts = named.length ? named : every
