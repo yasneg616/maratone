@@ -1,0 +1,45 @@
+name: Diagnose Windows look test
+on:
+  push:
+    branches: [release/v0.8.14]
+    paths: [.github/workflows/diagnose-look.yml, diagnose-look.cjs]
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx install-electron
+      - run: npm run dist
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - run: New-Item -ItemType Directory -Force test-output | Out-Null
+      - name: Observe original timing without changing application
+        run: node diagnose-look.cjs
+        env:
+          LOOK_DIAG_PROBE: '1'
+      - name: Reproduce missed key with artificial guest-account delay
+        run: node diagnose-look.cjs
+        env:
+          LOOK_DIAG_PROBE: '1'
+          LOOK_DIAG_MOCK: '1'
+      - name: Same delay with readiness gate and all original assertions
+        run: node diagnose-look.cjs
+        env:
+          LOOK_DIAG_MOCK: '1'
+          LOOK_DIAG_WAIT: '1'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: look-diagnostic-output
+          path: test-output/*-failed.png
+          if-no-files-found: ignore
