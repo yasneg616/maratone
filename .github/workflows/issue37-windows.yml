@@ -22,7 +22,7 @@ jobs:
       - run: npx install-electron
       - uses: actions/checkout@v4
         with:
-          ref: d57f4115deb220e64a3e66c5000e1b6d80046fa0
+          ref: 849fc9ffebade1d5e631d9fb2d9d83b5c9c74698
           path: candidate
           sparse-checkout: |
             mode-layout-test.cjs
