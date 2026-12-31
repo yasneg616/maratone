@@ -278,7 +278,7 @@ async function slow(known) {
     if (known) {
       const pixels = await page.evaluate(() => window.burstPixels)
       assert.ok(
-        pixels.length && pixels.every((n) => n > 0 && n < 401000),
+        pixels.length && pixels.every((n) => n > 0 && n < 161000),
         'software transition pixels: ' + pixels,
       )
     }

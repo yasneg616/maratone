@@ -258,7 +258,13 @@ async function test(fx) {
     await push(on, 70, async () =>
       assert.deepEqual(await spine(), { ...rest, x: rest.x + 70 }),
     )
-    await p.waitForTimeout(300)
+    // The 200ms return can begin on a later compositor frame; wait for
+    // the pointer-up state and its actual animation, then demand exact geometry.
+    await p.waitForFunction(() => {
+      const d = document.querySelector('dialog[open]')
+      return d && !d.style.translate &&
+        !d.getAnimations().some((a) => a.pending || a.playState === 'running')
+    }, null, { timeout: 5000 })
     assert.deepEqual(await spine(), rest)
     assert.match(
       await p.locator('.setup nav [aria-current]').textContent(),

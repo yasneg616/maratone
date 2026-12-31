@@ -109,6 +109,14 @@ async function start(work, { opening = 'off', before = {}, size } = {}) {
     await app.close()
   }
 }
+// The slab can be visible before the starting connection and modal focus
+// are ready. A key then has intentionally not been accepted yet.
+const ready = (page) =>
+  page.waitForFunction(() => {
+    const dialog = document.querySelector('dialog.welcome[data-awake]:modal')
+    return dialog?.contains(document.activeElement) &&
+      !!dialog.querySelector('.slab[data-way="chart"] button[aria-disabled="false"]')
+  })
 const plays = (page, name) =>
   page.waitForFunction((name) => {
     const a = document.querySelector('audio')
@@ -121,6 +129,7 @@ const parts = {
   async chart() {
     await start(async ({ page, slab, gone, kept }) => {
       await slab(1).waitFor()
+      await ready(page)
       await page.waitForTimeout(900)
       await page.screenshot({ path: 'test-output/welcome.png' })
       // nothing under it answers: no key, and nothing that Tab comes to
@@ -162,6 +171,7 @@ const parts = {
     ])
       await start(async ({ app, page, slab, gone, kept }) => {
         await slab(2).waitFor()
+        await ready(page)
         await page.waitForTimeout(500)
         // these websites are far away from some computers, and nothing is told of a
         // window before its page begins to answer: here it does so at once
@@ -201,6 +211,7 @@ const parts = {
     fs.copyFileSync('public/0.wav', path.join(music, '我的歌.wav'))
     await start(async ({ app, page, slab, gone, kept }) => {
       await slab(3).waitFor()
+      await ready(page)
       const pick = (paths) =>
         app.evaluate(({ dialog }, paths) => {
           dialog.showOpenDialog = async () => ({
@@ -226,6 +237,7 @@ const parts = {
     await start(
       async ({ app, page, slab, gone, kept }) => {
         await slab(3).waitFor()
+        await ready(page)
         await page.waitForTimeout(700)
         const cut = await page.evaluate(() =>
           [...document.querySelectorAll('.slab')].flatMap((slab) => {
@@ -249,6 +261,7 @@ const parts = {
     )
     await start(async ({ app, page, slab, gone }) => {
       await slab(1).waitFor()
+      await ready(page)
       await app.evaluate(() => (globalThis.dead = true))
       await page.keyboard.press('1')
       await gone()
@@ -272,6 +285,7 @@ const parts = {
     await start(
       async ({ page, slab, gone }) => {
         await slab(1).waitFor()
+        await ready(page)
         await page.keyboard.press('1')
         await gone()
         await plays(page, '曲目2')
