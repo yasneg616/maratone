@@ -10,7 +10,7 @@
     "dist:linux": "npm run build && electron-builder --linux --x64 --publish never && node desktop/appimage.cjs",
     "build:android": "tsc --noEmit && vite build --config android/vite.config.mjs",
     "start": "npm run build && electron .",
-    "test:players": "npm run build && node connections-test.cjs",
+    "test:players": "npm run build && node mode-layout-test.cjs && node connections-test.cjs",
     "test:qq": "npm run build && node qq-test.cjs && node qq-login-test.cjs",
     "test:kugou": "npm run build && node kugou-test.cjs",
     "test:portable": "npm run dist && node portable-test.cjs",

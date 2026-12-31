@@ -2435,6 +2435,11 @@ html:not(.ring-view) .plate-head .codes {
   font-size: 12px;
   white-space: nowrap;
 }
+/* The web players have separate shuffle and repeat keys. They cannot yield their
+   own box to the surrounding flex row: the non-shrinking SVG would spill out. */
+.aux:has(> .mix) > .mode:not(.web-track) {
+  flex: none;
+}
 .mode:hover:not(:disabled) {
   background: var(--chalk);
   color: var(--ink);
@@ -4289,6 +4294,12 @@ html[data-still] :is(.opening, .arc-drop, .arc-intro) {
 @container (max-width: 700px) {
   .aux > .web-track {
     display: none;
+  }
+  /* Give the two independent playback keys room before shrinking their boxes.
+     Restore the console's normal right margin as soon as the deck is wider. */
+  .aux:has(> .mix) {
+    gap: 4px;
+    padding-right: clamp(12px, calc(100cqw - 600px), var(--mr));
   }
   .readout {
     margin-right: -8px;
