@@ -46,6 +46,34 @@ async function test() {
       localStorage.setItem('playlists', JSON.stringify(lists))
       localStorage.setItem('source', 'cloud')
     })
+    // These lists and tracks belong to the test, and startup must not depend on a real
+    // NetEase request. Hold the guest-account response until just before playback.
+    await app.evaluate(({ session }) => {
+      const store = session.fromPartition('persist:netease-web')
+      const accountReady = new Promise((done) => {
+        store.lookRelease = done
+      })
+      store.fetch = async (url, opts) => {
+        if (url.endsWith('nuser/account/get')) {
+          await accountReady
+          return Response.json({ code: 200, profile: null })
+        }
+        if (url.endsWith('player/url/v1')) {
+          const ids = JSON.parse(new URLSearchParams(opts.body).get('ids'))
+          return Response.json({
+            data: [{
+              code: 200, id: ids[0],
+              url: 'https://m10.music.126.net/mock.wav', level: 'standard',
+            }],
+          })
+        }
+        throw Error('Unexpected offline look test request')
+      }
+    })
+    const wav = fs.readFileSync('public/1.wav')
+    await p.route('https://m10.music.126.net/mock.wav', (r) =>
+      r.fulfill({ status: 200, body: wav, contentType: 'audio/wav' }),
+    )
     await p.reload()
     await p.waitForSelector('.opening', { state: 'detached' })
     await p.locator('.rail > button').first().waitFor()
@@ -97,7 +125,18 @@ async function test() {
     await p.waitForSelector('html.ring-view')
     await pressable()
     await p.evaluate(() => localStorage.removeItem('still-told'))
+    // Space is ignored while the home request is pending; wait for the actual
+    // enabled control and playable, paused demo, rather than a fixed delay.
+    await app.evaluate(({ session }) =>
+      session.fromPartition('persist:netease-web').lookRelease(),
+    )
+    await p.waitForFunction(() => {
+      const play = document.querySelector('.deck .play')
+      const audio = document.querySelector('audio')
+      return play && !play.disabled && audio?.readyState >= 2 && audio.paused
+    })
     await key('Space')
+    await p.waitForFunction(() => !document.querySelector('audio').paused)
     const why = p.locator('output', { hasText: '系统关掉了动画' })
     await why.first().waitFor()
     await key('o')
