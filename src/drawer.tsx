@@ -135,7 +135,9 @@ export function Drawer({
       ref={own}
       className={('drawer ' + className).trim()}
       aria-label={title}
-      onClose={onClose}
+      // the system says so a moment after it has closed: opened again meanwhile, by a
+      // key pressed at once, it is no longer closed, and what was put in stays
+      onClose={(e) => e.currentTarget.open || onClose?.()}
       onCancel={onCancel}
       // beside the drawer: on its backdrop
       onPointerDown={(e) => e.target === e.currentTarget && close()}
