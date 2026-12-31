@@ -253,6 +253,7 @@ export function Tally({
   /** 心动模式, where the platform's songs are ours to choose */
   pulse?: { on: boolean; busy: boolean; toggle: () => void }
 }) {
+  const count = no + '/' + pad(total)
   return (
     <div className="tally">
       <Barcode seed={seed} bars={22} />
@@ -266,8 +267,11 @@ export function Tally({
         title={queue.open ? tr('收起播放队列') : tr('展开播放队列')}
         onClick={queue.toggle}
       >
-        <b aria-hidden="true">
-          <Digits text={no + '/' + pad(total)} />
+        <b
+          aria-hidden="true"
+          style={{ '--queue-chars': count.length } as CSSProperties}
+        >
+          <Digits text={count} />
         </b>
         <Sprite name="drop" />
       </button>
