@@ -51,11 +51,13 @@ const sheet = (w: number, h: number) => {
   return c
 }
 const mix = (a: number, b: number, k: number) => a + (b - a) * k
-/** The ring already limits its shader on software renderers. Its two full-size
-    transition canvases need the same courtesy, especially on Retina displays. */
+/** A named software renderer or a card whose measured ring performance has
+    already required less work. Both need bounded transition canvases. */
+const reduced = () =>
+  bySoftware() || !!document.querySelector('.plate-ring[data-reduced]')
 function pixelScale(w: number, h: number) {
   const d = Math.min(2, devicePixelRatio || 1)
-  return bySoftware() ? Math.min(d, Math.sqrt(160000 / Math.max(1, w * h))) : d
+  return reduced() ? Math.min(d, Math.sqrt(160000 / Math.max(1, w * h))) : d
 }
 /** The colours of the slabs, and two prints: crosses, and points. */
 function inks(plate: HTMLElement, d: number) {
@@ -131,7 +133,7 @@ type Paint = (t: number) => void
 function play(mine: number, paint: Paint, end: number, done: () => void) {
   let began = 0
   let drew = -Infinity
-  const interval = bySoftware() ? 1000 / 24 : 0
+  const interval = reduced() ? 1000 / 24 : 0
   const run = () => {
     if (mine !== turn) return
     // the plate waits for the ring's first picture (frame.tsx), and so does this
