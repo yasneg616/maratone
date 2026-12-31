@@ -1841,23 +1841,38 @@ async function test(part) {
           .map(Number)
       return { x, y, right, bottom, loose: !/NOT_TOUCHABLE/.test(own) }
     }
+    const waitFrame = async (wanted, message) => {
+      const end = Date.now() + 10000
+      let seen
+      do {
+        seen = await frame()
+        if (seen && wanted(seen)) return seen
+        await new Promise((done) => setTimeout(done, 150))
+      } while (Date.now() < end)
+      assert.fail(message + ': ' + JSON.stringify(seen))
+    }
+    const centre = ({ x, y, right, bottom }) =>
+      [Math.round((x + right) / 2), Math.round((y + bottom) / 2)]
     assert.equal(await frame(), undefined, 'over the player itself')
     await shell('input keyevent KEYCODE_HOME')
-    await page.waitForTimeout(2500)
-    const short = await frame()
-    assert.ok(short?.loose, 'no words over the home screen')
+    const short = await waitFrame(
+      (f) => f.loose && f.bottom > f.y,
+      'no words over the home screen',
+    )
     await shot('over-short')
-    // a pull moves them, a touch brings out their keys
-    const x = Math.round((short.x + short.right) / 2)
-    const y = Math.round((short.y + short.bottom) / 2)
+    // A pull moves them to the finger's endpoint; a touch brings out their keys.
+    const [x, y] = centre(short)
     await shell(`input swipe ${x} ${y} ${x} ${y + 300} 600`)
-    await page.waitForTimeout(700)
-    const down = await frame()
-    assert.ok(Math.abs(down.y - short.y - 300) < 60, 'pulled to ' + down.y)
-    await shell(`input tap ${x} ${y + 300}`)
-    await page.waitForTimeout(700)
-    const open = await frame()
-    assert.ok(open.bottom - open.y > down.bottom - down.y + 60, 'no keys')
+    const down = await waitFrame(
+      (f) => Math.abs(f.y - short.y - 300) < 60,
+      'expected a 300px pull from ' + JSON.stringify(short),
+    )
+    console.log('words pull:', short, down)
+    await shell('input tap ' + centre(down).join(' '))
+    await waitFrame(
+      (f) => f.bottom - f.y > down.bottom - down.y + 60,
+      'no keys',
+    )
     await shot('over-keys')
     // to the next line, which is long
     await page.evaluate(() => shell.command('seek', 29))
@@ -1877,9 +1892,15 @@ async function test(part) {
     await page.evaluate(() => shell.command('seek', 1))
     // the keys have gone by themselves
     await page.waitForTimeout(5000)
-    await shell(`input tap ${x} ${y + 300}`)
-    await page.waitForTimeout(700)
-    const { x: left, bottom } = await frame()
+    const shut = await waitFrame(
+      (f) => f.bottom - f.y <= down.bottom - down.y + 60,
+      'keys did not close',
+    )
+    await shell('input tap ' + centre(shut).join(' '))
+    const { x: left, bottom } = await waitFrame(
+      (f) => f.bottom - f.y > shut.bottom - shut.y + 60,
+      'no keys to lock',
+    )
     await shell(
       `input tap ${Math.round(left + 265 * dp)} ${Math.round(bottom - 22 * dp)}`,
     )

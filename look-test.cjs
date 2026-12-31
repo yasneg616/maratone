@@ -166,6 +166,24 @@ async function test() {
       await key('Escape')
       await dialog.waitFor({ state: 'detached' })
     }
+    // The close event is queued, not dispatched by close() itself. Reopen the
+    // same drawer before it arrives, as a quick 3, Escape, 4 can do.
+    await key('3')
+    const drawer = p.locator('dialog[open]')
+    await drawer.getByText('音源通道').first().waitFor()
+    await drawer.evaluate(async (d) => {
+      const closed = new Promise((done) =>
+        d.addEventListener('close', done, { once: true }),
+      )
+      d.close()
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit4', key: '4' }))
+      await closed
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+    })
+    assert.equal(await drawer.getAttribute('aria-label'), '添加音频')
+    await drawer.getByText('添加音频').first().waitFor()
+    await key('Escape')
+    await drawer.waitFor({ state: 'detached' })
     // it is where it was left; pressed again, the number leads to all lists
     await lib.open('夜航')
     await key('1')

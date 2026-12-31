@@ -1301,6 +1301,20 @@ function Player({
     /** by itself, after the network was gone */
     back = false,
   ) {
+    const next = (i + list.length) % list.length
+    const item = list[next]
+    const known = item.cloudId ? soon.take(item.uid, wanted(level)) : undefined
+    // Refusals already known before the song ended need no intermediate player
+    // reset, render or media load. Only the first playable song is selected.
+    if (pass?.left && known && !known.url) {
+      const { tracks } = latest.current
+      const here = tracks.findIndex((t) => t.uid === item.uid)
+      const [all, at] = here < 0 ? [list, next] : [tracks, here]
+      return select(beside(at, pass.way, all), all, level, false, 0, {
+        ...pass,
+        left: pass.left - 1,
+      })
+    }
     setLoadingHome(false)
     if (!back) {
       wait(false)
@@ -1311,7 +1325,6 @@ function Player({
     }
     const token = ++request.current
     early.current = false
-    const next = (i + list.length) % list.length
     if (mode === 'shuffle' && !pass && !changing && next !== index)
       order.leave(track.uid)
     setIndex(next)
@@ -1319,7 +1332,6 @@ function Player({
       setPosition(start)
       setActual(undefined)
     }
-    const item = list[next]
     const player = audio.current!
     if (!changing) {
       detach(player)
@@ -1331,7 +1343,6 @@ function Player({
         player.load()
       }
       try {
-        const known = soon.take(item.uid, wanted(level))
         // a refusal counts for passing over, not for somebody who wants this one
         const had = known?.url || pass ? known : undefined
         const result = had || (await ask(item, wanted(level)))
@@ -2784,7 +2795,10 @@ function Player({
         ref={dialog}
         word={panel === '音源通道' ? 'SOURCE' : 'INGEST'}
         title={tr(panel)}
-        onClose={() => setPanel('')}
+        onClose={() => {
+          // A close event can arrive after the same dialog has been reopened.
+          if (!dialog.current?.open) setPanel('')
+        }}
       >
         <div className="drawer-body">
           {panel === '音源通道' ? (
