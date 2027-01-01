@@ -1,0 +1,213 @@
+# One-time release for v0.8.15; this workflow remains on release/v0.8.15 only.
+name: publish v0.8.15
+on:
+  push:
+    branches: [release/v0.8.15]
+    paths: [.github/workflows/publish-v0.8.15.yml]
+permissions:
+  contents: read
+concurrency:
+  group: maratone-release-v0.8.15
+  cancel-in-progress: false
+env:
+  GH_REPO: yasneg616/maratone
+  VERSION_SHA: 4c0a1388d45b7334aa0e03cbee8112af22e83df6
+  BUILD_RUN: '53102701876'
+jobs:
+  windows:
+    if: github.repository == 'yasneg616/maratone'
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 4c0a1388d45b7334aa0e03cbee8112af22e83df6
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx install-electron
+      - name: Build the portable release
+        run: npm run dist
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Download and verify previous executable
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force previous,test-output | Out-Null
+          gh release download v0.8.14 --repo $env:GH_REPO --pattern MARATONE.exe --dir previous
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((Get-FileHash previous/MARATONE.exe -Algorithm SHA256).Hash.ToLower() -ne '3cbe4efa05b26d03148a623be08aa83410c11800926dde63be61687e1b938065') { throw 'Previous release hash mismatch' }
+      - name: Test the executable and update from 0.8.14
+        run: node portable-test.cjs release/MARATONE.exe previous/MARATONE.exe
+      - name: Windows playback regression
+        run: node test.cjs
+      - name: Windows drawer and queue regression
+        run: |
+          node look-test.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node queue-test.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node mode-layout-test.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows-v0.8.15
+          path: release/MARATONE.exe
+          if-no-files-found: error
+  publish:
+    if: github.repository == 'yasneg616/maratone'
+    needs: windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-windows-v0.8.15
+          path: out
+      - name: Verify the exact main build and gather its packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          run_json=$(gh api "repos/$GH_REPO/actions/runs/$BUILD_RUN")
+          jq -e --arg sha "$VERSION_SHA" '.head_sha == $sha and .head_branch == "main" and .event == "push" and .name == "build"' <<< "$run_json"
+          for attempt in $(seq 1 105); do
+            status=$(gh api "repos/$GH_REPO/actions/runs/$BUILD_RUN" --jq .status)
+            if [ "$status" = completed ]; then break; fi
+            sleep 20
+          done
+          test "$status" = completed
+          gh api "repos/$GH_REPO/actions/runs/$BUILD_RUN/jobs?per_page=100" > jobs.json
+          jq -e '
+            (.jobs | length) == 7 and
+            ([.jobs[] | select(.name | contains("macos-15-intel") | not)] | length) == 6 and
+            all(.jobs[] | select(.name | contains("macos-15-intel") | not); .status == "completed" and .conclusion == "success")
+          ' jobs.json
+          intel=$(jq -r '.jobs[] | select(.name | contains("macos-15-intel")) | .conclusion' jobs.json)
+          echo "INTEL_RESULT=$intel" >> "$GITHUB_ENV"
+          for arch in linux-x64 macos-arm64 android; do
+            gh run download "$BUILD_RUN" --repo "$GH_REPO" --name "MARATONE-$arch-unstable" --dir out
+          done
+          if gh run download "$BUILD_RUN" --repo "$GH_REPO" --name MARATONE-macos-x64-unstable --dir out; then
+            test -s out/MARATONE-macos-x64.dmg
+          fi
+          cert=$("$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs out/MARATONE-android.apk)
+          grep -Fq 'SHA-256 digest: 969b3b196f069e82446c3a8e0dafd000b21aec853c86ec56bef03ff00003b317' <<< "$cert"
+          cd out
+          for f in MARATONE.exe MARATONE-android.apk MARATONE-macos-arm64.dmg MARATONE-x86_64.AppImage MARATONE-x86_64.AppImage.zsync MARATONE-linux-x64.tar.gz; do test -s "$f"; done
+          sha256sum MARATONE.exe > SHA256SUMS.txt
+          packages=(MARATONE-android.apk MARATONE-macos-arm64.dmg MARATONE-x86_64.AppImage MARATONE-x86_64.AppImage.zsync MARATONE-linux-x64.tar.gz)
+          if test -s MARATONE-macos-x64.dmg; then packages+=(MARATONE-macos-x64.dmg); fi
+          sha256sum "${packages[@]}" > SHA256SUMS-test.txt
+          sha256sum -c SHA256SUMS.txt
+          sha256sum -c SHA256SUMS-test.txt
+      - name: Create a draft, verify all uploaded files, then publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view v0.8.15 --repo "$GH_REPO" >/dev/null 2>&1; then
+            echo 'v0.8.15 already exists; do not overwrite.' >&2
+            exit 1
+          fi
+          if gh api "repos/$GH_REPO/git/ref/tags/v0.8.15" >/dev/null 2>&1; then
+            echo 'Tag already exists; do not overwrite.' >&2
+            exit 1
+          fi
+          cat > release-notes.md <<'NOTES'
+          ## MARATONE v0.8.15
+
+          ### 下载 v0.8.15
+
+          | 系统 | 发行包 | 使用方法 |
+          | --- | --- | --- |
+          | Windows x64 | [便携版 EXE](https://github.com/yasneg616/maratone/releases/download/v0.8.15/MARATONE.exe) | 双击启动 |
+          | macOS · Apple Silicon | [ARM64 DMG](https://github.com/yasneg616/maratone/releases/download/v0.8.15/MARATONE-macos-arm64.dmg) | 打开后拖入「应用程序」 |
+          __INTEL_ROW__
+          | Linux x64 | [AppImage](https://github.com/yasneg616/maratone/releases/download/v0.8.15/MARATONE-x86_64.AppImage) · [tar.gz](https://github.com/yasneg616/maratone/releases/download/v0.8.15/MARATONE-linux-x64.tar.gz) | 给 AppImage 添加执行权限，或解压 tar.gz 后启动 |
+          | Android 8.0+ | [APK](https://github.com/yasneg616/maratone/releases/download/v0.8.15/MARATONE-android.apk) | 在手机上打开安装 |
+
+          Windows 上的 v0.4.0 到 v0.8.14 可以直接在「设置 › 关于与更新」里点「更新」。
+
+          Android 的 v0.8.5 到 v0.8.14 可以直接覆盖安装，数据会保留。从 v0.8.4 或更早的版本更新，要先卸载一次旧版，登录状态和本机歌单会被清除。
+
+          **macOS、Linux 和 Android 为测试版**，支持网易云音乐、QQ 音乐和酷狗音乐。macOS 版未签名。
+
+          [Windows SHA-256](https://github.com/yasneg616/maratone/releases/download/v0.8.15/SHA256SUMS.txt) · [测试版 SHA-256](https://github.com/yasneg616/maratone/releases/download/v0.8.15/SHA256SUMS-test.txt) · [图文使用说明](https://github.com/yasneg616/maratone#readme) · [English](https://github.com/yasneg616/maratone/blob/main/README.en.md)
+
+          ### 修好的问题
+
+          - **随机播放和列表循环按钮遮挡**（#37 / #38）：修复默认窗口和紧凑窗口中按钮挤压，保留独立的随机与循环操作。Windows 实际 Electron 界面回归覆盖 13 种窗口宽度、Spotify 与 Apple Music 两种界面及两种随机播放状态，共 52 项布局与点击测试。
+          - 稳定化桌面启动阶段的键盘回归测试（#36），等待播放器真正就绪后再测试播放；不改变实际播放逻辑。
+
+          感谢提交反馈的朋友。上一版的修复见 [v0.8.14 的说明](https://github.com/yasneg616/maratone/releases/tag/v0.8.14)。
+
+          __CI_NOTE__
+
+          ### 已知限制
+
+          - Intel Mac 作为兼容性测试版维护，其性能检查不作为发版阻塞项。
+
+          - 有人反映播放时会突然没有声音，过一会又恢复。我还没有重现，如果你也遇到，请从「反馈问题」告诉我。
+          - Android 的桌面歌词和新通知栏在模拟器里测过，还没有在真机上看过。小米、vivo、OPPO 等手机可能要在系统的权限管理里另外允许悬浮窗。
+          - Spotify 和 Apple Music 的歌单、歌词是用模拟的网页测试的，还没有用真实账号测试。如果还是看不到歌单，请从「反馈问题」告诉我。
+          - 网易云账号里收藏的专辑会列在音乐库里，但还没有用真实账号确认；QQ 音乐和酷狗账号里收藏的专辑还读不到。
+          - macOS 版暂时不能改缓存目录：测试时缓存没有写进新的文件夹，所以先不提供这个设置。
+          - 在 Linux 上，桌面歌词仍由系统拖动，可能还会闪烁。
+          - 没有公开的歌单，用链接打不开。
+          - 红心、加入歌单和撤销是用模拟的账号测试的，还没有用真实账号逐个平台试过。Android 上网易云的微博和短信登录也没有用真实账号走完。
+          - Android 版在模拟器里测过，包括 Android 10、12 和 15，还没有在真机上看过。
+          - 平板横屏也只在模拟器里看过。声道方向应该会跟着屏幕转，还没有在真的平板上听过。
+          - 桌面歌词的误差是在 Windows 和 Linux 上量的。macOS 只在 GitHub 没有显卡的虚拟机上量过，那里大多在 0.2 秒以内，个别句子慢到 0.5 秒。
+          - Apple Music 和 Spotify 的播放还没有用真实的付费账号测试。遇到问题请提 Issue，写上账号地区和播放器显示的提示。
+          - 用中国大陆的网络登录外区的 Apple Music 账号时，Apple 会把网页送回中国区，仍然只有 30 秒试听。这是 Apple 的规则，播放器不绕过。
+          - 酷狗的付费歌曲和登录后的部分还没有用真实会员账号测试。
+          - 酷狗的 MV 目前可能放不出来：酷狗会要求先验证。播放器不绕过它的验证。这一版因此没能测到酷狗的登录和 MV。
+          - 没有登录或没有会员时，付费歌曲不能播放，会提示检查登录或会员状态。
+          - Spotify 和 Apple Music 由它们自己的播放器出声，均衡器、输出设备和音质设置对它们无效，也没有心动模式。
+          - MV 用的是另一个录音或剪辑时对不上，极少数歌会对错位置。
+
+          Spotify 和 Apple Music 需要 WebView2 Runtime 和 .NET Framework 4.8。各平台的播放、歌词和账号同步能力取决于账号权限、地区和网站状态。本项目与各音乐平台无官方关联。
+          NOTES
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          p=Path('release-notes.md')
+          intel=Path('out/MARATONE-macos-x64.dmg').is_file()
+          row=("| macOS · Intel | [x64 DMG](https://github.com/yasneg616/maratone/releases/download/v0.8.15/MARATONE-macos-x64.dmg) | 打开后拖入「应用程序」 |" if intel else "| macOS · Intel | [上一版 v0.8.14](https://github.com/yasneg616/maratone/releases/tag/v0.8.14) | 本版未生成 Intel 安装包 |")
+          verdict="通过" if os.environ['INTEL_RESULT']=='success' else "未全部通过（非阻塞）"
+          smoke="发行包取自此版本的准确提交。[构建和回归测试](https://github.com/yasneg616/maratone/actions/runs/53102701876)：Linux、Apple Silicon、Android 必需测试全部通过；Intel Mac "+verdict+"。Windows 便携包启动、从 v0.8.14 更新、播放和队列的测试已通过；随机播放及循环按钮 52 项实测回归通过（模拟平台响应，不使用真实账号）。真实平台联网测试仍可能受网络限制。"
+          p.write_text(p.read_text().replace('__INTEL_ROW__',row).replace('__CI_NOTE__',smoke),encoding='utf-8')
+          PY
+          assets=(out/MARATONE.exe out/MARATONE-android.apk out/MARATONE-macos-arm64.dmg out/MARATONE-x86_64.AppImage out/MARATONE-x86_64.AppImage.zsync out/MARATONE-linux-x64.tar.gz out/SHA256SUMS.txt out/SHA256SUMS-test.txt)
+          if test -s out/MARATONE-macos-x64.dmg; then assets+=(out/MARATONE-macos-x64.dmg); fi
+          test "$(find out -maxdepth 1 -type f | wc -l)" -eq "${#assets[@]}"
+          gh release create v0.8.15 --repo "$GH_REPO" --target "$VERSION_SHA" --title 'MARATONE v0.8.15' --draft --notes-file release-notes.md "${assets[@]}"
+          gh api "repos/$GH_REPO/releases?per_page=30" --paginate | jq -s 'add | map(select(.tag_name == "v0.8.15")) | first' > draft.json
+          python3 - <<'PY'
+          from pathlib import Path
+          import json,hashlib,os
+          draft=json.loads(Path('draft.json').read_text())
+          assert draft['draft'] and draft['target_commitish']==os.environ['VERSION_SHA']
+          items={p.name:p for p in Path('out').iterdir() if p.is_file()}
+          assets={a['name']:a for a in draft['assets']}
+          assert set(items)==set(assets), (list(items),list(assets))
+          for name,p in items.items():
+              a=assets[name]
+              assert a['state']=='uploaded' and a['size']==p.stat().st_size and a['size']>0,name
+              if a.get('digest'):
+                  assert a['digest']=='sha256:'+hashlib.file_digest(p.open('rb'),'sha256').hexdigest(),name
+          PY
+          gh release edit v0.8.15 --repo "$GH_REPO" --draft=false --latest
+          gh api "repos/$GH_REPO/git/ref/tags/v0.8.15" | jq -e --arg sha "$VERSION_SHA" '.object.type == "commit" and .object.sha == $sha'
+          gh release view v0.8.15 --repo "$GH_REPO" --json isDraft,url,tagName,assets
