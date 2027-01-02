@@ -52,6 +52,15 @@ export type TrayBridge = (state: {
 }) => void
 /** Where the temporary files are, and where they will be (desktop/cache.cjs). */
 type Place = { at: string; own: boolean; next: string; lost: boolean }
+/** How the desktop program reaches the network (desktop/proxy.cjs). */
+type ProxyMode = 'direct' | 'system' | 'manual'
+type ProxyProtocol = 'http' | 'https' | 'socks5'
+type ProxySettings = {
+  mode: ProxyMode
+  protocol: ProxyProtocol
+  host: string
+  port: string
+}
 /** What only the desktop shell can do (desktop/system.cjs). */
 type System = {
   (action: 'login', on?: boolean): Promise<boolean | null>
@@ -60,6 +69,7 @@ type System = {
   (action: 'cache' | 'clear'): Promise<number>
   (action: 'where' | 'move' | 'back'): Promise<Place>
   (action: 'page', name: 'home'): Promise<void>
+  (action: 'proxy', value?: ProxySettings): Promise<ProxySettings>
 }
 const shell = () =>
   window.media as unknown as { tray?: TrayBridge; system?: System }
@@ -396,6 +406,180 @@ function GlobalKeys() {
           : tr('在其他程序里也能播放、暂停和切歌。'))
       }
     />
+  )
+}
+const proxyModes = {
+  direct: '不使用代理服务器',
+  system: '使用系统代理',
+  manual: '手动配置代理',
+}
+const proxyProtocols = {
+  http: 'HTTP',
+  https: 'HTTPS',
+  socks5: 'SOCKS5',
+}
+/** The network proxy of the desktop program, for all of its requests. */
+function Proxy({ system }: { system: System }) {
+  const [saved, setSaved] = useState<ProxySettings>()
+  const [form, setForm] = useState<ProxySettings>()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(false)
+  useEffect(() => {
+    let here = true
+    void system('proxy').then(
+      (now) => {
+        if (!here) return
+        setSaved(now)
+        setForm(now)
+      },
+      () => here && setError(true),
+    )
+    return () => {
+      here = false
+    }
+  }, [])
+  function apply(next: ProxySettings, keepOnError = false) {
+    if (!saved) return
+    setForm(next)
+    setError(false)
+    setBusy(true)
+    void system('proxy', next).then(
+      (now) => {
+        setSaved(now)
+        setForm(now)
+        setBusy(false)
+      },
+      () => {
+        setError(true)
+        if (!keepOnError) setForm(saved)
+        setBusy(false)
+      },
+    )
+  }
+  if (!saved || !form)
+    return (
+      <Row
+        label={tr('代理')}
+        hint={tr(
+          error
+            ? '读取代理设置失败，请重试。'
+            : '播放、登录、歌词、封面和更新使用的网络代理。',
+        )}
+      >
+        {null}
+      </Row>
+    )
+  const mode = form.mode
+  const changed = (Object.keys(saved) as (keyof ProxySettings)[]).some(
+    (key) => saved[key] !== form[key],
+  )
+  const filled = !!form.host.trim() && !!form.port.trim()
+  const edit = (patch: Partial<ProxySettings>) => {
+    setForm({ ...form, ...patch })
+    setError(false)
+  }
+  return (
+    <>
+      <Row label={tr('代理')} hint={tr('播放、登录、歌词、封面和更新使用的网络代理。')}>
+        <label className="pick proxy-pick">
+          <span>{tr(proxyModes[mode])}</span>
+          <select
+            aria-label={tr('代理')}
+            value={mode}
+            disabled={busy}
+            onChange={(e) => {
+              const next = { ...form, mode: e.target.value as ProxyMode }
+              if (next.mode === 'manual') {
+                setForm(next)
+                setError(false)
+              } else apply(next)
+            }}
+          >
+            {(Object.keys(proxyModes) as ProxyMode[]).map((id) => (
+              <option key={id} value={id}>
+                {tr(proxyModes[id])}
+              </option>
+            ))}
+          </select>
+        </label>
+      </Row>
+      {mode === 'manual' && (
+        <form
+          className="proxy"
+          aria-busy={busy || undefined}
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (filled) apply(form, true)
+          }}
+        >
+          <label>
+            <span>{tr('代理协议')}</span>
+            <select
+              aria-label={tr('代理协议')}
+              value={form.protocol}
+              disabled={busy}
+              onChange={(e) => edit({ protocol: e.target.value as ProxyProtocol })}
+            >
+              {(Object.keys(proxyProtocols) as ProxyProtocol[]).map((id) => (
+                <option key={id} value={id}>
+                  {proxyProtocols[id]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span>{tr('代理服务器地址')}</span>
+            <input
+              type="text"
+              inputMode="url"
+              aria-label={tr('代理服务器地址')}
+              placeholder="127.0.0.1"
+              value={form.host}
+              disabled={busy}
+              spellCheck={false}
+              autoComplete="off"
+              onChange={(e) => edit({ host: e.target.value })}
+            />
+          </label>
+          <label>
+            <span>{tr('代理服务器端口')}</span>
+            <input
+              type="text"
+              inputMode="numeric"
+              aria-label={tr('代理服务器端口')}
+              placeholder="7890"
+              value={form.port}
+              disabled={busy}
+              autoComplete="off"
+              onChange={(e) => edit({ port: e.target.value })}
+            />
+          </label>
+          <button
+            type="submit"
+            className="act main"
+            disabled={busy || !filled}
+          >
+            {busy ? tr('正在保存…') : tr('保存')}
+          </button>
+        </form>
+      )}
+      {error && (
+        <small className="proxy-note proxy-error" role="alert">
+          {tr('代理设置没有保存，请检查地址和端口后重试。')}
+        </small>
+      )}
+      {!error && busy && (
+        <small className="proxy-note" role="status">
+          {tr('正在应用代理设置…')}
+        </small>
+      )}
+      {!error && !busy && changed && (
+        <small className="proxy-note">{tr('有未保存的更改。')}</small>
+      )}
+      {!error && !busy && !changed && (
+        <small className="proxy-note">{tr('已保存。')}</small>
+      )}
+    </>
   )
 }
 function Cache({ system }: { system: System }) {
@@ -846,6 +1030,7 @@ function Sheet({ report }: { report: () => void }) {
                 hint={tr('始终在其他窗口上面。')}
               />
               <GlobalKeys />
+              <Proxy system={system} />
             </>,
           ],
         ]

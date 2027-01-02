@@ -4,6 +4,7 @@ const { app, globalShortcut, ipcMain, session, shell } = require('electron')
 const { randomUUID } = require('node:crypto')
 const { createServer } = require('node:http')
 const cached = require('./cache.cjs')
+const proxy = require('./proxy.cjs')
 
 const HOME = 'https://github.com/yasneg616/maratone'
 const pages = { home: HOME }
@@ -110,6 +111,7 @@ module.exports = function system(win) {
         process.getSystemVersion(),
         process.arch,
       ].join(' '),
+    proxy: (value) => (value === undefined ? proxy.current() : proxy.change(value)),
     /** A problem that was written down (src/report.tsx). GitHub's own page shows it,
         and only there it is sent. */
     async report(url) {

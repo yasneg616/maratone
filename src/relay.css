@@ -3163,6 +3163,94 @@ dialog :is(.language, .pick) select {
   cursor: pointer;
   opacity: 0;
 }
+/* the network proxy: the same rows and controls as the rest of the settings */
+.proxy-pick {
+  max-width: 230px;
+}
+.proxy {
+  display: grid;
+  grid-template-columns: minmax(88px, 0.7fr) minmax(0, 1.7fr) minmax(74px, 0.7fr) auto;
+  align-items: end;
+  gap: 10px;
+  padding: 14px 0 8px;
+  border-top: 1px solid var(--line);
+}
+.proxy label {
+  display: grid;
+  gap: 6px;
+  min-height: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  font-weight: 400;
+  cursor: default;
+}
+.proxy label:hover {
+  border-color: transparent;
+  color: inherit;
+}
+.proxy label > span {
+  font-size: 12px;
+  color: var(--dim);
+}
+dialog .proxy input,
+dialog .proxy select {
+  width: 100%;
+  height: 38px;
+  margin: 0;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background-color: var(--slab);
+  font: 600 12px/1 var(--ui);
+  color: var(--text);
+  outline: 0;
+}
+dialog .proxy input:focus,
+dialog .proxy select:focus {
+  border-color: var(--acid);
+}
+dialog .proxy input::placeholder {
+  color: var(--dim);
+  font-weight: 400;
+}
+dialog .proxy input:disabled,
+dialog .proxy select:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+dialog .proxy button {
+  height: 38px;
+  padding: 0 16px;
+}
+.proxy-note {
+  display: block;
+  padding: 2px 0 4px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.proxy-note.proxy-error {
+  color: var(--pink);
+}
+/* in the narrow settings drawer, keep labels and fields readable */
+@container drawer (width < 640px) {
+  .proxy {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .proxy button {
+    justify-self: end;
+  }
+}
+@container drawer (width >= 540px) and (width < 680px) {
+  .setting:has(> .proxy-pick) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .setting:has(> .proxy-pick) > .proxy-pick {
+    align-self: flex-end;
+  }
+}
 .remote {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
