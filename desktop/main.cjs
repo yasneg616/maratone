@@ -4,6 +4,7 @@ const path = require('node:path')
 // before anything is handled
 require('./where.cjs')
 const place = require('./place.cjs')
+const proxy = require('./proxy.cjs')
 
 ipcMain.handle('session', async (_, action) => {
   if (
@@ -55,7 +56,8 @@ const windows = process.platform === 'win32'
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
   require('./cache.cjs').settle()
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
+    await proxy.start()
     const at = place.last()
     const win = new BrowserWindow({
       ...at,

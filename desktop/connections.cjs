@@ -5,6 +5,7 @@ const { createInterface } = require('node:readline')
 const { AsyncLocalStorage } = require('node:async_hooks')
 const { forPage } = require('./cache.cjs')
 const { repairs } = require('./places.cjs')
+const proxy = require('./proxy.cjs')
 
 // Spotify and Apple Music play in WebView2, which only Windows has
 const platforms =
@@ -37,12 +38,21 @@ module.exports = function connections(win) {
   function openWeb() {
     const hwnd = win.getNativeWindowHandle().readBigUInt64LE().toString()
     const exe = join(__dirname, '../native/out/MusicView.exe')
+    const environment = { ...process.env, ...forPage(active) }
+    const flags = proxy.webArguments()
+    if (flags)
+      environment.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = [
+        environment.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS,
+        flags,
+      ]
+        .filter(Boolean)
+        .join(' ')
     const child = spawn(
       exe,
       [hwnd, active, join(app.getPath('userData'), 'embedded', active)],
       {
         windowsHide: true,
-        env: { ...process.env, ...forPage(active) },
+        env: environment,
       },
     )
     browser = child
@@ -186,6 +196,34 @@ module.exports = function connections(win) {
       return
     browser.stdin.write([command, ...values].join(' ') + '\n')
   })
+  // WebView2 reads its proxy when it starts. A platform that is already open
+  // gets a new browser with the same profile and the newly chosen proxy.
+  function reproxy() {
+    if (
+      switching ||
+      !browser ||
+      !['spotify', 'apple'].includes(active) ||
+      win.isDestroyed()
+    )
+      return
+    switching = true
+    void closeWeb().then(
+      () => {
+        switching = false
+        if (
+          !browser &&
+          ['spotify', 'apple'].includes(active) &&
+          !win.isDestroyed()
+        )
+          openWeb()
+      },
+      () => {
+        switching = false
+      },
+    )
+  }
+  const stopProxy = proxy.watch(reproxy)
+  win.on('closed', stopProxy)
   // Each async operation keeps the signal it started with, including pagination.
   function gate(...sources) {
     return {
